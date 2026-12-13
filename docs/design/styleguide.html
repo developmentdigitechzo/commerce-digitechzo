@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DigiTechzo Commerce style guide (static reference)</title>
+<style>
+/* Self-contained: no external requests, no JS, system fonts only. Values mirror docs/DESIGN.md.
+   EXISTING = present in src/app/globals.css or src/components/ui.tsx. PROPOSED = defined here only. */
+:root{
+  --font-sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --font-serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --navy-950:#070f1f;--navy-900:#0b1b33;--navy-800:#12284a;--navy-700:#1b3762;
+  --g-900:#1f2328;--g-700:#3d444d;--g-500:#656d76;--g-400:#848c95;--g-300:#c9ced6;--g-200:#dfe3e8;--g-100:#eef1f4;--g-50:#f7f8fa;
+  --a-700:#0b6e66;--a-600:#0f8277;--a-500:#14a394;--a-100:#d6f3ef;--a-50:#eefaf8;
+  --s-700:#1a7f37;--s-50:#e9f7ee;--w-700:#8a5a00;--w-50:#fff6e0;--d-700:#b42318;--d-50:#fdecea;--i-700:#1f5fae;--i-50:#eaf2fd;
+  --radius-md:6px;--radius-card:8px;--radius-xl:12px;
+  --shadow-pop:0 4px 12px rgba(11,27,51,.12);--shadow-modal:0 12px 32px rgba(11,27,51,.20);
+  --dur-fast:120ms;--dur-base:200ms;--ease:cubic-bezier(.2,0,0,1);
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--g-50);color:var(--g-900);font:14px/20px var(--font-sans);-webkit-font-smoothing:antialiased}
+:focus-visible{outline:2px solid var(--a-600);outline-offset:2px}
+.on-dark :focus-visible{outline-color:#fff;outline-offset:-2px}
+.wrap{max-width:72rem;margin:0 auto;padding:16px}
+@media(min-width:640px){.wrap{padding:24px}}
+h1{font-size:20px;line-height:28px;font-weight:600;letter-spacing:-.01em;color:var(--navy-900);margin:0}
+h2{font-size:16px;line-height:24px;font-weight:600;color:var(--navy-900);margin:0 0 4px}
+h3{font-size:14px;line-height:20px;font-weight:600;color:var(--navy-900);margin:0 0 8px}
+p{margin:0}
+.meta{font-size:12px;line-height:16px;color:var(--g-500)}
+code,.mono{font-family:var(--font-mono);font-size:12px}
+section.sg{margin-top:32px}
+section.sg>header{display:flex;flex-direction:column;gap:2px;margin-bottom:12px;border-bottom:1px solid var(--g-200);padding-bottom:8px}
+.tag{display:inline-block;border:1px solid var(--g-400);border-radius:var(--radius-md);padding:0 6px;font-size:11px;line-height:16px;color:var(--g-700);background:#fff;white-space:nowrap}
+.tag.new{border-color:var(--a-700);color:var(--a-700)}
+.grid{display:grid;gap:12px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}
+.card{background:#fff;border:1px solid var(--g-200);border-radius:var(--radius-card);padding:16px;min-width:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.stack{display:flex;flex-direction:column;gap:12px}
+.lbl{font-size:12px;line-height:16px;color:var(--g-500);margin-bottom:4px;display:block}
+/* swatches */
+.sw{border:1px solid var(--g-200);border-radius:var(--radius-card);overflow:hidden;background:#fff;min-width:0}
+.sw .c{height:44px}
+.sw .t{padding:6px 8px;font-size:12px;line-height:16px;overflow-wrap:anywhere}
+.sw .t b{display:block;font-weight:600}
+.pairs{width:100%;border-collapse:collapse;font-size:12px}
+.pairs th,.pairs td{padding:6px 8px;border-bottom:1px solid var(--g-200);text-align:left;vertical-align:middle}
+.pairs th{color:var(--g-500);font-weight:500;background:var(--g-50)}
+.chip-s{display:inline-block;padding:2px 8px;border-radius:var(--radius-md);font-weight:500}
+.scroll{overflow-x:auto}
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:var(--radius-md);border:1px solid transparent;font:500 14px/20px var(--font-sans);white-space:nowrap;cursor:pointer;transition:background-color var(--dur-fast) var(--ease),border-color var(--dur-fast) var(--ease);text-decoration:none}
+.btn.sm{padding:0 12px}
+@media(min-width:768px) and (pointer:fine){.btn{min-height:40px}.btn.sm{min-height:32px}}
+.btn svg{width:18px;height:18px}
+.btn-primary{background:var(--navy-900);color:#fff}
+.btn-primary:hover,.btn-primary.is-hover{background:var(--navy-800)}
+.btn-primary.is-active,.btn-primary:active{background:var(--navy-950)}
+.btn-secondary{background:#fff;color:var(--g-900);border-color:var(--g-400)}
+.btn-secondary:hover,.btn-secondary.is-hover{background:var(--g-100)}
+.btn-secondary.is-active,.btn-secondary:active{background:var(--g-200)}
+.btn-ghost{background:transparent;color:var(--g-700)}
+.btn-ghost:hover,.btn-ghost.is-hover{background:var(--g-100)}
+.btn-danger{background:#fff;color:var(--d-700);border-color:rgba(180,35,24,.4)}
+.btn-danger:hover,.btn-danger.is-hover{background:var(--d-50)}
+.btn-danger-solid{background:var(--d-700);color:#fff}
+.btn.is-focus{outline:2px solid var(--a-600);outline-offset:2px}
+.btn[disabled]{background:var(--g-100);color:var(--g-500);border-color:var(--g-200);cursor:not-allowed}
+.spin{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ibtn{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:var(--radius-md);border:1px solid var(--g-400);background:#fff;color:var(--g-900)}
+.ibtn svg{width:18px;height:18px}
+/* fields */
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-size:14px;font-weight:500}
+.ctl{min-height:44px;width:100%;border-radius:var(--radius-md);border:1px solid var(--g-400);background:#fff;padding:0 12px;font:16px/24px var(--font-sans);color:var(--g-900)}
+@media(min-width:768px){.ctl{min-height:40px;font-size:14px;line-height:20px}}
+textarea.ctl{padding:8px 12px;min-height:88px;resize:vertical}
+.ctl::placeholder{color:var(--g-500)}
+.ctl:hover,.ctl.is-hover{border-color:var(--g-500)}
+.ctl:focus,.ctl.is-focus{border-color:var(--a-600);outline:2px solid var(--a-600);outline-offset:0}
+.ctl.err{border-color:var(--d-700)}
+.ctl[disabled]{background:var(--g-100);color:var(--g-500);border-color:var(--g-300)}
+.hint{font-size:12px;line-height:16px;color:var(--g-500)}
+.errtxt{font-size:12px;line-height:16px;font-weight:500;color:var(--d-700);display:flex;gap:4px;align-items:flex-start}
+.errtxt svg{width:14px;height:14px;margin-top:1px;flex:none}
+.opt{display:flex;align-items:center;gap:12px;min-height:44px}
+.opt input{width:20px;height:20px;accent-color:var(--a-600);margin:0}
+.sw-toggle{position:relative;width:44px;height:24px;border-radius:12px;background:var(--g-500);flex:none;border:0;padding:0}
+.sw-toggle::after{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform var(--dur-fast) var(--ease)}
+.sw-toggle[aria-checked=true]{background:var(--a-700)}
+.sw-toggle[aria-checked=true]::after{transform:translateX(20px)}
+/* chips */
+.chip{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:0 12px;border:1px solid var(--g-400);border-radius:var(--radius-md);background:#fff;color:var(--g-700);font-size:14px;text-decoration:none}
+@media(min-width:768px) and (pointer:fine){.chip{min-height:36px}}
+.chip[aria-current=true]{background:var(--navy-900);border-color:var(--navy-900);color:#fff}
+/* badges */
+.badge{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;border:1px solid;border-radius:var(--radius-md);padding:2px 8px;font-size:12px;line-height:16px;font-weight:500}
+.badge svg{width:14px;height:14px;flex:none}
+.b-neutral{background:var(--g-100);color:var(--g-700);border-color:var(--g-200)}
+.b-info{background:var(--i-50);color:var(--i-700);border-color:rgba(31,95,174,.2)}
+.b-progress{background:var(--i-50);color:var(--i-700);border-color:rgba(31,95,174,.2)}
+.b-success{background:var(--s-50);color:var(--s-700);border-color:rgba(26,127,55,.2)}
+.b-warning{background:var(--w-50);color:var(--w-700);border-color:rgba(138,90,0,.25)}
+.b-danger{background:var(--d-50);color:var(--d-700);border-color:rgba(180,35,24,.2)}
+/* alerts */
+.alert{display:flex;gap:8px;border:1px solid;border-radius:var(--radius-md);padding:10px 12px;font-size:14px}
+.alert svg{width:18px;height:18px;flex:none;margin-top:1px}
+.alert b{display:block}
+.a-danger{background:var(--d-50);color:var(--d-700);border-color:rgba(180,35,24,.3)}
+.a-warning{background:var(--w-50);color:var(--w-700);border-color:rgba(138,90,0,.3)}
+.a-success{background:var(--s-50);color:var(--s-700);border-color:rgba(26,127,55,.3)}
+.a-info{background:var(--i-50);color:var(--i-700);border-color:rgba(31,95,174,.3)}
+/* empty / skeleton */
+.empty{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;border:1px dashed var(--g-300);border-radius:var(--radius-card);background:#fff;padding:32px 24px}
+.empty .ic{width:40px;height:40px;border-radius:var(--radius-md);background:var(--g-100);color:var(--g-700);display:flex;align-items:center;justify-content:center}
+.empty .ic svg{width:22px;height:22px}
+.empty p{max-width:24rem;color:var(--g-700)}
+.skel{background:var(--g-200);border-radius:var(--radius-md);animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.5}}
+/* stepper */
+.stepper{display:flex;flex-wrap:wrap;gap:8px 4px;list-style:none;margin:0;padding:0;counter-reset:s}
+.stepper li{display:flex;align-items:center;gap:8px;min-height:32px;font-size:13px;color:var(--g-700)}
+.stepper li::before{counter-increment:s;content:counter(s);display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;border:1px solid var(--g-400);font-size:12px;font-weight:600;background:#fff;flex:none}
+.stepper li.done::before{content:"\2713";background:var(--a-700);border-color:var(--a-700);color:#fff}
+.stepper li.cur{font-weight:600;color:var(--navy-900)}
+.stepper li.cur::before{border-color:var(--navy-900);background:var(--navy-900);color:#fff}
+.stepper li:not(:last-child)::after{content:"";width:16px;height:1px;background:var(--g-400);margin-left:4px}
+.stepper-m{display:none;font-size:13px;margin-top:6px;color:var(--g-700)}
+@media(max-width:639px){.stepper{gap:4px}.stepper li:not(.cur){font-size:0;gap:0}.stepper li:not(.cur)::after{width:8px;margin-left:4px}.stepper li.cur{font-size:13px}.stepper-m{display:block}}
+/* tabs */
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--g-200);overflow-x:auto}
+.tabs a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:0 12px;color:var(--g-700);text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap}
+.tabs a[aria-current=page]{color:var(--navy-900);font-weight:600;border-bottom-color:var(--navy-900)}
+/* list rows */
+.rows{list-style:none;margin:0;padding:0;border:1px solid var(--g-200);border-radius:var(--radius-card);background:#fff}
+.rows li{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:8px 16px;border-bottom:1px solid var(--g-200)}
+.rows li:last-child{border-bottom:0}
+.num{font-variant-numeric:tabular-nums;text-align:right}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th{text-align:left;font-size:12px;font-weight:500;color:var(--g-500);background:var(--g-50);padding:10px 16px;border-bottom:1px solid var(--g-200);white-space:nowrap}
+.tbl td{padding:12px 16px;border-bottom:1px solid var(--g-200);white-space:nowrap}
+.tbl th.r,.tbl td.r{text-align:right}
+/* dialog mock */
+.scrim{background:rgba(7,15,31,.5);border-radius:var(--radius-card);padding:24px 12px;display:flex;justify-content:center}
+.dlg{background:#fff;border-radius:var(--radius-xl);box-shadow:var(--shadow-modal);padding:20px;width:100%;max-width:26rem}
+.dlg .acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:16px}
+/* app mock */
+.phone{width:100%;max-width:390px;border:1px solid var(--g-300);border-radius:20px;overflow:hidden;background:var(--g-50);display:flex;flex-direction:column;min-height:560px;position:relative}
+.phone .top{height:56px;background:#fff;border-bottom:1px solid var(--g-200);display:flex;align-items:center;gap:8px;padding:0 12px}
+.phone .body{padding:16px;flex:1;display:flex;flex-direction:column;gap:12px}
+.bnav{display:grid;grid-template-columns:repeat(7,1fr);background:var(--navy-900);padding:4px 0 8px}
+.bnav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;min-width:44px;color:var(--g-300);font-size:11px;line-height:14px;text-decoration:none;border-radius:var(--radius-md)}
+.bnav a svg{width:20px;height:20px}
+.bnav a[aria-current=page]{color:#fff;font-weight:600}
+.bnav a[aria-current=page] svg{color:var(--a-500)}
+.savebar{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--g-200);padding:8px 16px;display:flex;gap:8px}
+.savebar .btn{flex:1}
+.desk{border:1px solid var(--g-300);border-radius:var(--radius-card);overflow:hidden;display:grid;grid-template-columns:200px 1fr;background:var(--g-50);min-height:300px}
+.desk aside{background:var(--navy-900);padding:12px 8px;color:var(--g-300)}
+.desk aside a{display:flex;align-items:center;gap:8px;min-height:36px;padding:0 8px;border-radius:var(--radius-md);color:var(--g-300);text-decoration:none;font-size:14px}
+.desk aside a svg{width:18px;height:18px}
+.desk aside a[aria-current=page]{background:rgba(255,255,255,.1);color:#fff;font-weight:500}
+.desk aside a[aria-current=page] svg{color:var(--a-500)}
+.desk aside .grp{font-size:12px;color:#9098a5;padding:8px 8px 4px}
+@media(max-width:700px){.desk{grid-template-columns:1fr}.desk aside{display:none}}
+/* z / motion demos */
+.scale{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.scale div{background:var(--navy-900);color:#fff;border-radius:var(--radius-md);display:flex;align-items:center;justify-content:center;font-size:12px}
+/* ============ storefront apparel sample ============ */
+.sf{--sf-bg:#fbfaf7;--sf-surface:#f1eee8;--sf-text:#14171a;--sf-muted:#565a5e;--sf-primary:#14171a;--sf-on-primary:#fff;--sf-accent:#b4532a;--sf-accent-text:#9a4420;--sf-border:#e2ded5;--sf-control:#8c8a84;--sf-ann-bg:#14171a;--sf-ann-text:#fbfaf7;
+  background:var(--sf-bg);color:var(--sf-text);border:1px solid var(--g-300);border-radius:var(--radius-card);overflow:hidden;font-family:var(--font-sans)}
+.sf :focus-visible{outline-color:var(--sf-primary)}
+.sf .ann{background:var(--sf-ann-bg);color:var(--sf-ann-text);text-align:center;font-size:12px;line-height:16px;padding:8px 16px;letter-spacing:.02em}
+.sf .hdr{display:flex;align-items:center;gap:8px;min-height:56px;padding:0 16px;border-bottom:1px solid var(--sf-border)}
+.sf .brand{font-family:var(--font-serif);font-size:20px;letter-spacing:.04em;margin-right:auto}
+.sf .hdr a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;color:var(--sf-text);text-decoration:none;font-size:14px}
+.sf .hdr svg{width:20px;height:20px}
+.sf .hero{display:grid;grid-template-columns:1fr;gap:0}
+@media(min-width:768px){.sf .hero{grid-template-columns:1.1fr 1fr}}
+.sf .hero .copy{padding:32px 20px;display:flex;flex-direction:column;justify-content:center;gap:12px;background:var(--sf-surface)}
+@media(min-width:768px){.sf .hero .copy{padding:56px 40px}}
+.sf .eyebrow{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--sf-accent-text)}
+.sf .hero h2{font-family:var(--font-serif);font-weight:400;font-size:clamp(32px,6vw,52px);line-height:1.05;margin:0;color:var(--sf-text)}
+.sf .hero .img{aspect-ratio:4/5;background:linear-gradient(160deg,#d9d2c4,#b9ae9a);position:relative;min-height:240px}
+@media(max-width:767px){.sf .hero .img{aspect-ratio:4/3}}
+.sf .hero .img span{position:absolute;left:12px;bottom:12px;background:rgba(251,250,247,.92);color:var(--sf-text);font-size:12px;padding:4px 8px}
+.sf .sbtn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 24px;background:var(--sf-primary);color:var(--sf-on-primary);font-size:14px;letter-spacing:.04em;text-decoration:none;border:1px solid var(--sf-primary);border-radius:2px}
+.sf .sbtn.o{background:transparent;color:var(--sf-primary)}
+.sf .sec{padding:32px 16px}
+@media(min-width:768px){.sf .sec{padding:48px 40px}}
+.sf .sec h3{font-family:var(--font-serif);font-weight:400;font-size:24px;line-height:1.2;margin:0 0 16px;color:var(--sf-text)}
+.sf .pgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:24px 12px;list-style:none;margin:0;padding:0}
+@media(min-width:768px){.sf .pgrid{grid-template-columns:repeat(4,1fr);gap:32px 20px}}
+.sf .pc{min-width:0}
+.sf .pc .im{aspect-ratio:4/5;background:linear-gradient(170deg,#e4ded1,#cfc6b4);position:relative}
+.sf .pc .im b{position:absolute;top:8px;left:8px;background:var(--sf-bg);color:var(--sf-text);font-size:11px;line-height:16px;padding:2px 6px;font-weight:500;border:1px solid var(--sf-border)}
+.sf .pc .nm{margin-top:10px;font-size:14px;line-height:20px;font-weight:500;overflow-wrap:anywhere}
+.sf .pc .pr{font-size:14px;font-variant-numeric:tabular-nums}
+.sf .pc .mu{font-size:12px;color:var(--sf-muted)}
+.sf .sw-row{display:flex;gap:6px;margin-top:6px}
+.sf .sw-row i{width:16px;height:16px;border-radius:50%;border:1px solid var(--sf-control);display:block}
+.sf .sizes{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.sf .sizes span{font-size:11px;line-height:16px;padding:0 6px;border:1px solid var(--sf-control);color:var(--sf-text)}
+.sf .sizes span.x{color:var(--sf-muted);text-decoration:line-through;border-color:var(--sf-border)}
+.sf .band{background:var(--sf-surface);padding:24px 16px;display:grid;gap:16px;border-top:1px solid var(--sf-border)}
+@media(min-width:768px){.sf .band{grid-template-columns:repeat(3,1fr);padding:32px 40px}}
+.sf .band div{font-size:14px}
+.sf .band b{display:block;font-weight:600;margin-bottom:2px}
+.sf .band span{color:var(--sf-muted);font-size:13px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></symbol>
+    <symbol id="i-dot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.5" fill="currentColor"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M10 15V9M14 15V9"/></symbol>
+    <symbol id="i-spinner" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></symbol>
+    <symbol id="i-unplug" viewBox="0 0 24 24"><path d="m19 5 3-3M2 22l3-3M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4ZM7.5 13.5 10 11M10.5 16.5 13 14M12 6l6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z"/></symbol>
+    <symbol id="i-ext" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+    <symbol id="i-partial" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" stroke-dasharray="3.2 3.2"/><path d="M12 7v5"/><path d="M12 16h.01"/></symbol>
+    <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></symbol>
+    <symbol id="i-expired" viewBox="0 0 24 24"><path d="M10 2h4M12 14l2-2"/><circle cx="12" cy="14" r="8"/><path d="m3 3 18 18"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-cart" viewBox="0 0 24 24"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></symbol>
+    <symbol id="i-bag" viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/></symbol>
+    <symbol id="i-pkg" viewBox="0 0 24 24"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12M3.3 7 12 12l8.7-5"/></symbol>
+    <symbol id="i-stock" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16M7 16v-5M12 16V8M17 16v-3"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+    <symbol id="i-store" viewBox="0 0 24 24"><path d="M3 9 4.5 4h15L21 9"/><path d="M4 9v11h16V9"/><path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20"/></symbol>
+  </defs>
+</svg>
+<style>svg.i{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;width:14px;height:14px;flex:none}</style>
+
+<div class="wrap">
+  <header>
+    <h1>DigiTechzo Commerce: style guide</h1>
+    <p class="meta">Commerce, Connected. Static reference for docs/DESIGN.md. Not part of the product build. <span class="tag">EXISTING</span> = in <code>globals.css</code> or <code>ui.tsx</code>. <span class="tag new">PROPOSED</span> = defined here only, not yet in code.</p>
+  </header>
+
+  <!-- ================= COLOUR ================= -->
+  <section class="sg" id="colour">
+    <header><h2>1. Colour</h2><p class="meta">Neutral scale, brand, semantic. Text pairs verified by calculation (WCAG 2.x relative luminance).</p></header>
+    <div class="grid g3">
+      <div class="sw"><div class="c" style="background:#070f1f"></div><div class="t"><b>navy-950</b>#070f1f <span class="tag">EXISTING</span></div></div>
+      <div class="sw"><div class="c" style="background:#0b1b33"></div><div class="t"><b>navy-900</b>#0b1b33 <span class="tag">EXISTING</span></div></div>
+      <div class="sw"><div class="c" style="background:#12284a"></div><div class="t"><b>navy-800</b>#12284a <span class="tag">EXISTING</span></div></div>
+      <div class="sw"><div class="c" style="background:#1b3762"></div><div class="t"><b>navy-700</b>#1b3762 <span class="tag">EXISTING</span></div></div>
+      <div class="sw"><div class="c" style="background:#1f2328"></div><div class="t"><b>graphite-900</b>#1f2328 <span class="tag">EXISTING</span></div></div>
+      <div class="sw"><div class="c" style="background:#3d444d"></div><div class="t"><b>graphite-700</b>#3d444d <span class="tag">EXISTING</span></div></div>
+      <div class="sw"><div class="c" style="background:#656d76"></div><div class="t"><b>graphite-500</b>#656d76 <span class="tag">EXISTING</span></div></div>
+      <div class="sw"><div class="c" style="background:#848c95"></div><div class="t"><b>graphite-400</b>#848c95 <span class="tag new">PROPOSED</span> control border</div></div>
+      <div class="sw"><div class="c" style="background:#c9ced6"></div><div class="t"><b>graphite-300</b>#c9ced6 <span class="tag">EXISTING</span></div></div>
+      <div class="sw"><div class="c" style="background:#dfe3e8"></div><div class="t"><b>graphite-200</b>#dfe3e8 <span class="tag">EXISTING</span></div></div>
+      <div class="sw"><div class="c" style="background:#eef1f4"></div><div class="t"><b>graphite-100</b>#eef1f4 <span class="tag">EXISTING</span></div></div>
+      <div class="sw"><div class="c" style="background:#f7f8fa"></div><div class="t"><b>graphite-50</b>#f7f8fa <span class="tag">EXISTING</span> page bg</div></div>
+      <div class="sw"><div class="c" style="background:#0b6e66"></div><div class="t"><b>accent-700</b>#0b6e66 <span class="tag">EXISTING</span> text/link</div></div>
+      <div class="sw"><div class="c" style="background:#0f8277"></div><div class="t"><b>accent-600</b>#0f8277 <span class="tag">EXISTING</span> focus, controls</div></div>
+      <div class="sw"><div class="c" style="background:#14a394"></div><div class="t"><b>accent-500</b>#14a394 <span class="tag">EXISTING</span> icon on navy only</div></div>
+      <div class="sw"><div class="c" style="background:#d6f3ef"></div><div class="t"><b>accent-100</b>#d6f3ef <span class="tag">EXISTING</span></div></div>
+      <div class="sw"><div class="c" style="background:#eefaf8"></div><div class="t"><b>accent-50</b>#eefaf8 <span class="tag">EXISTING</span></div></div>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <h3>Contrast pairs (ratio, WCAG AA needs 4.5 text, 3.0 non-text)</h3>
+      <div class="scroll"><table class="pairs">
+        <thead><tr><th>Pair</th><th>Sample</th><th>Ratio</th><th>Result</th></tr></thead>
+        <tbody>
+          <tr><td>graphite-900 on white</td><td><span class="chip-s" style="background:#fff;color:#1f2328;border:1px solid #dfe3e8">Aa body</span></td><td>15.80</td><td>AA, AAA</td></tr>
+          <tr><td>graphite-700 on white</td><td><span class="chip-s" style="background:#fff;color:#3d444d;border:1px solid #dfe3e8">Aa secondary</span></td><td>9.85</td><td>AA, AAA</td></tr>
+          <tr><td>graphite-500 on white</td><td><span class="chip-s" style="background:#fff;color:#656d76;border:1px solid #dfe3e8">Aa meta</span></td><td>5.25</td><td>AA</td></tr>
+          <tr><td>graphite-500 on graphite-100</td><td><span class="chip-s" style="background:#eef1f4;color:#656d76">Aa meta</span></td><td>4.63</td><td>AA</td></tr>
+          <tr><td>graphite-500 on graphite-200</td><td><span class="chip-s" style="background:#dfe3e8;color:#656d76">Aa</span></td><td>4.07</td><td>FAIL: do not use</td></tr>
+          <tr><td>white on navy-900 (primary button)</td><td><span class="chip-s" style="background:#0b1b33;color:#fff">Button</span></td><td>17.23</td><td>AA, AAA</td></tr>
+          <tr><td>graphite-300 on navy-900 (nav)</td><td><span class="chip-s" style="background:#0b1b33;color:#c9ced6">Nav item</span></td><td>10.90</td><td>AA, AAA</td></tr>
+          <tr><td>nav group label (graphite-300 at 70%) on navy-900</td><td><span class="chip-s" style="background:#0b1b33;color:#9098a5">Group</span></td><td>5.92</td><td>AA</td></tr>
+          <tr><td>accent-700 on white (link)</td><td><span class="chip-s" style="background:#fff;color:#0b6e66;border:1px solid #dfe3e8">Link</span></td><td>6.11</td><td>AA</td></tr>
+          <tr><td>accent-600 on white (text)</td><td><span class="chip-s" style="background:#fff;color:#0f8277;border:1px solid #dfe3e8">Link</span></td><td>4.69</td><td>AA, borderline: prefer 700</td></tr>
+          <tr><td>accent-600 on accent-50 (text)</td><td><span class="chip-s" style="background:#eefaf8;color:#0f8277">Text</span></td><td>4.39</td><td>FAIL: use accent-700 (5.72)</td></tr>
+          <tr><td>accent-500 on navy-900 (active nav icon)</td><td><span class="chip-s" style="background:#0b1b33;color:#14a394">icon</span></td><td>5.49</td><td>AA (non-text 3.0)</td></tr>
+          <tr><td>accent-500 on white</td><td><span class="chip-s" style="background:#fff;color:#14a394;border:1px solid #dfe3e8">icon</span></td><td>3.14</td><td>Graphics only, never text</td></tr>
+          <tr><td>graphite-300 input border on white (EXISTING)</td><td><span class="chip-s" style="border:1px solid #c9ced6;background:#fff">field</span></td><td>1.58</td><td>FAIL non-text 3.0</td></tr>
+          <tr><td>graphite-400 input border on white (PROPOSED)</td><td><span class="chip-s" style="border:1px solid #848c95;background:#fff">field</span></td><td>3.41</td><td>Pass non-text</td></tr>
+          <tr><td>focus ring accent-600 on graphite-50</td><td><span class="chip-s" style="outline:2px solid #0f8277;outline-offset:1px;background:#f7f8fa">ring</span></td><td>4.41</td><td>Pass non-text</td></tr>
+        </tbody></table></div>
+    </div>
+    <h3 style="margin-top:16px">Semantic (text on tint, 4.5 needed)</h3>
+    <div class="grid g3">
+      <div class="card" style="background:#e9f7ee;color:#1a7f37"><b>Success</b><br>#1a7f37 on #e9f7ee<br>4.60 AA (5.08 on white)</div>
+      <div class="card" style="background:#fff6e0;color:#8a5a00"><b>Warning</b><br>#8a5a00 on #fff6e0<br>5.51 AA (5.93 on white)</div>
+      <div class="card" style="background:#fdecea;color:#b42318"><b>Danger</b><br>#b42318 on #fdecea<br>5.75 AA (6.57 on white)</div>
+      <div class="card" style="background:#eaf2fd;color:#1f5fae"><b>Info and in progress</b><br>#1f5fae on #eaf2fd<br>5.63 AA (6.35 on white)</div>
+    </div>
+  </section>
+
+  <!-- ================= TYPE ================= -->
+  <section class="sg" id="type">
+    <header><h2>2. Type (system stacks only)</h2><p class="meta">Sans: ui-sans-serif, system-ui, Segoe UI, Roboto. Mono: ui-monospace. Serif (storefront display only): Iowan Old Style, Palatino, Georgia.</p></header>
+    <div class="card stack">
+      <div><span class="lbl">Page title 20/28 600 (EXISTING)</span><div style="font-size:20px;line-height:28px;font-weight:600;color:var(--navy-900)">Orders</div></div>
+      <div><span class="lbl">Section title 14/20 600 (EXISTING)</span><div style="font-size:14px;line-height:20px;font-weight:600;color:var(--navy-900)">Recent orders</div></div>
+      <div><span class="lbl">Empty-state title 16/24 600 (EXISTING)</span><div style="font-size:16px;line-height:24px;font-weight:600;color:var(--navy-900)">No orders yet</div></div>
+      <div><span class="lbl">Body 14/20 400 (EXISTING)</span><div>Order 1042 placed by Asha on 13 Dec 2026, 4:32 pm.</div></div>
+      <div><span class="lbl">Field label 14/20 500 (EXISTING)</span><div style="font-weight:500">Product name</div></div>
+      <div><span class="lbl">Meta 12/16 (EXISTING)</span><div class="meta">Updated 13 Dec 2026, 4:32 pm</div></div>
+      <div><span class="lbl">KPI numeral 20/28 600 tabular (EXISTING)</span><div style="font-size:20px;line-height:28px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--navy-900)">12,480.00</div></div>
+      <div><span class="lbl">Form control text: 16/24 below 768 px, 14/20 from 768 px (PROPOSED: prevents mobile zoom on focus)</span><div style="font-size:16px;line-height:24px">Handloom cotton scarf</div></div>
+      <div><span class="lbl">Mono 12/16 (EXISTING)</span><div class="mono">SCARF-RED-M &middot; ord_7f3a9c</div></div>
+    </div>
+  </section>
+
+  <!-- ================= SPACE / RADIUS / ELEVATION / MOTION ================= -->
+  <section class="sg" id="space">
+    <header><h2>3. Spacing, radius, elevation, motion, z-index</h2><p class="meta">4 px base (Tailwind scale, EXISTING). Radius: md 6, card 8 (EXISTING token), xl 12 (PROPOSED).</p></header>
+    <div class="grid g2">
+      <div class="card"><h3>Spacing steps</h3>
+        <div class="scale">
+          <div style="width:4px;height:24px"></div><div style="width:8px;height:24px"></div><div style="width:12px;height:24px"></div><div style="width:16px;height:24px"></div><div style="width:24px;height:24px"></div><div style="width:32px;height:24px"></div><div style="width:48px;height:24px"></div><div style="width:64px;height:24px"></div>
+        </div><p class="meta" style="margin-top:6px">4, 8, 12, 16, 24, 32, 48, 64 px. Page padding 16 (mobile), 24 (from 640). Content max 72rem.</p>
+      </div>
+      <div class="card"><h3>Radius and elevation</h3>
+        <div class="row">
+          <div style="width:64px;height:40px;background:var(--navy-900);border-radius:6px"></div>
+          <div style="width:64px;height:40px;background:var(--navy-900);border-radius:8px"></div>
+          <div style="width:64px;height:40px;background:var(--navy-900);border-radius:12px"></div>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <div style="width:96px;height:48px;background:#fff;border:1px solid var(--g-200);border-radius:8px;display:flex;align-items:center;justify-content:center" class="meta">e0 border</div>
+          <div style="width:96px;height:48px;background:#fff;box-shadow:var(--shadow-pop);border-radius:8px;display:flex;align-items:center;justify-content:center" class="meta">e1 popover</div>
+          <div style="width:96px;height:48px;background:#fff;box-shadow:var(--shadow-modal);border-radius:12px;display:flex;align-items:center;justify-content:center" class="meta">e2 modal</div>
+        </div>
+      </div>
+      <div class="card"><h3>Motion (PROPOSED values; reduced-motion rule EXISTING)</h3>
+        <div class="scroll"><table class="pairs"><tbody>
+          <tr><td>fast</td><td>120 ms</td><td>hover, focus, colour</td></tr>
+          <tr><td>base</td><td>200 ms</td><td>disclosure, toast in, chevron</td></tr>
+          <tr><td>slow</td><td>300 ms</td><td>drawer, sheet, dialog</td></tr>
+          <tr><td>ease-standard</td><td colspan="2"><code>cubic-bezier(.2,0,0,1)</code></td></tr>
+          <tr><td>reduced motion</td><td colspan="2">durations about 0, no slide or scale, state still readable as text</td></tr>
+        </tbody></table></div>
+      </div>
+      <div class="card"><h3>Z-index (PROPOSED scale; header 20 and drawer 40 EXISTING)</h3>
+        <div class="scroll"><table class="pairs"><tbody>
+          <tr><td>content</td><td>0</td><td>sticky header 20</td></tr>
+          <tr><td>bottom nav, save bar</td><td>30</td><td>drawer, dialog scrim 40</td></tr>
+          <tr><td>popover, menu</td><td>50</td><td>toast 60, tooltip 70</td></tr>
+        </tbody></table></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= BUTTONS ================= -->
+  <section class="sg" id="buttons">
+    <header><h2>4. Buttons and icon buttons</h2><p class="meta">44 px tall on touch and below 768 px; 40 px (default) and 32 px (compact) only for fine pointers from 768 px. One primary per page area.</p></header>
+    <div class="card stack">
+      <div><span class="lbl">Primary: default, hover, focus, active, loading, disabled</span>
+        <div class="row">
+          <button class="btn btn-primary"><svg class="i"><use href="#i-plus"/></svg>Add product</button>
+          <button class="btn btn-primary is-hover">Hover</button>
+          <button class="btn btn-primary is-focus">Focus</button>
+          <button class="btn btn-primary is-active">Active</button>
+          <button class="btn btn-primary" aria-busy="true" aria-disabled="true"><svg class="i spin"><use href="#i-spinner"/></svg>Saving…</button>
+          <button class="btn btn-primary" disabled>Disabled</button>
+        </div></div>
+      <div><span class="lbl">Secondary, ghost, danger (outline), danger solid (confirm dialog only)</span>
+        <div class="row">
+          <button class="btn btn-secondary">Cancel</button>
+          <button class="btn btn-secondary is-hover">Hover</button>
+          <button class="btn btn-ghost">Ghost</button>
+          <button class="btn btn-danger">Disconnect</button>
+          <button class="btn btn-danger-solid">Delete product</button>
+          <button class="btn btn-secondary" disabled>Disabled</button>
+        </div></div>
+      <div><span class="lbl">Compact size (fine pointer, 768 px and up only) and icon buttons (accessible name required)</span>
+        <div class="row">
+          <button class="btn btn-secondary sm">Previous</button>
+          <button class="btn btn-secondary sm">Next</button>
+          <button class="ibtn" aria-label="Open navigation"><svg class="i"><use href="#i-menu"/></svg></button>
+          <button class="ibtn" aria-label="Search"><svg class="i"><use href="#i-search"/></svg></button>
+        </div></div>
+    </div>
+  </section>
+
+  <!-- ================= FIELDS ================= -->
+  <section class="sg" id="fields">
+    <header><h2>5. Form fields</h2><p class="meta">Label above control. Hint is shown only where a mistake is costly. Error replaces the hint, uses text and icon, and is linked with aria-describedby.</p></header>
+    <div class="grid g2">
+      <div class="card stack">
+        <div class="field"><label for="f1">Product name</label><input id="f1" class="ctl" value="Handloom cotton scarf"></div>
+        <div class="field"><label for="f2">Base price (INR)</label><input id="f2" class="ctl is-hover" inputmode="decimal" placeholder="0.00"><span class="hint">Decimal amount, for example 499.00.</span></div>
+        <div class="field"><label for="f3">Focused</label><input id="f3" class="ctl is-focus" value="Typing here"></div>
+      </div>
+      <div class="card stack">
+        <div class="field"><label for="f4">URL handle</label><input id="f4" class="ctl err" value="Scarf!" aria-invalid="true" aria-describedby="e4"><span id="e4" class="errtxt"><svg class="i"><use href="#i-alert"/></svg>Use lowercase letters, numbers and hyphens only.</span></div>
+        <div class="field"><label for="f5">Category (disabled)</label><select id="f5" class="ctl" disabled><option>No category</option></select></div>
+        <div class="field"><label for="f6">Description</label><textarea id="f6" class="ctl">Soft handloom cotton, 180 cm.</textarea></div>
+      </div>
+      <div class="card stack">
+        <label class="opt"><input type="checkbox" checked> Cash on delivery</label>
+        <label class="opt"><input type="checkbox"> Online payment (not available yet)</label>
+        <div class="opt"><button class="sw-toggle" role="switch" aria-checked="true" aria-label="Show Categories section"></button><span>Show on home page</span></div>
+        <div class="opt"><button class="sw-toggle" role="switch" aria-checked="false" aria-label="Show About section"></button><span>Off</span></div>
+      </div>
+      <div class="card"><span class="lbl">Chips (filters). Active uses navy fill plus aria-current, not colour alone.</span>
+        <div class="row"><a class="chip" aria-current="true" href="#">All</a><a class="chip" href="#">Placed</a><a class="chip" href="#">Packed</a><a class="chip" href="#">Shipped</a></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= STATUS ================= -->
+  <section class="sg" id="status">
+    <header><h2>6. Status language: the 14 words</h2><p class="meta">One tone, one glyph, one label each. Colour is never the only signal. Info and in-progress share a tint; the glyph and label differ. Glyph names marked P are PROPOSED additions to the status glyph set.</p></header>
+    <div class="card">
+      <div class="grid g3">
+        <div><span class="badge b-neutral"><svg class="i"><use href="#i-circle"/></svg>Not started</span><p class="meta">neutral / circle</p></div>
+        <div><span class="badge b-info"><svg class="i"><use href="#i-dot"/></svg>Ready</span><p class="meta">info / dot</p></div>
+        <div><span class="badge b-progress"><svg class="i spin"><use href="#i-spinner"/></svg>Submitting…</span><p class="meta">progress / spinner (control only, never stored)</p></div>
+        <div><span class="badge b-info"><svg class="i"><use href="#i-clock"/></svg>Queued</span><p class="meta">info / clock</p></div>
+        <div><span class="badge b-progress"><svg class="i spin"><use href="#i-spinner"/></svg>In progress</span><p class="meta">progress / spinner</p></div>
+        <div><span class="badge b-progress"><svg class="i"><use href="#i-ext"/></svg>Waiting for external service</span><p class="meta">progress / external-link (P)</p></div>
+        <div><span class="badge b-success"><svg class="i"><use href="#i-check"/></svg>Completed</span><p class="meta">success / circle-check</p></div>
+        <div><span class="badge b-warning"><svg class="i"><use href="#i-partial"/></svg>Partially completed</span><p class="meta">warning / circle-dashed (P)</p></div>
+        <div><span class="badge b-danger"><svg class="i"><use href="#i-x"/></svg>Failed</span><p class="meta">danger / circle-x</p></div>
+        <div><span class="badge b-warning"><svg class="i"><use href="#i-alert"/></svg>Needs attention</span><p class="meta">warning / triangle-alert</p></div>
+        <div><span class="badge b-neutral"><svg class="i"><use href="#i-pause"/></svg>Paused</span><p class="meta">neutral / circle-pause</p></div>
+        <div><span class="badge b-neutral"><svg class="i"><use href="#i-ban"/></svg>Cancelled</span><p class="meta">neutral / ban (P)</p></div>
+        <div><span class="badge b-warning"><svg class="i"><use href="#i-expired"/></svg>Expired</span><p class="meta">warning / timer-off (P)</p></div>
+        <div><span class="badge b-danger"><svg class="i"><use href="#i-unplug"/></svg>Disconnected</span><p class="meta">danger / unplug</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= FEEDBACK ================= -->
+  <section class="sg" id="feedback">
+    <header><h2>7. Alerts, empty state, loading, confirm dialog</h2></header>
+    <div class="grid g2">
+      <div class="stack">
+        <div class="alert a-danger" role="alert"><svg class="i"><use href="#i-x"/></svg><div><b>Could not save the product</b>Your changes are still in the form. Check the price and try again.</div></div>
+        <div class="alert a-warning" role="status"><svg class="i"><use href="#i-alert"/></svg><div><b>Waiting for first event</b>Your site has not sent a valid event yet. The store stays pending until it does.</div></div>
+        <div class="alert a-success" role="status"><svg class="i"><use href="#i-check"/></svg><div><b>Saved</b>13 Dec 2026, 4:32 pm</div></div>
+        <div class="alert a-info" role="status"><svg class="i"><use href="#i-info"/></svg><div>A product shows in the store when it is active and has a priced variant.</div></div>
+      </div>
+      <div class="stack">
+        <div class="empty"><div class="ic"><svg class="i" style="width:22px;height:22px"><use href="#i-bag"/></svg></div><h2 style="margin:0">No orders yet</h2><p>Orders from your storefront appear here after a shopper checks out.</p><a class="btn btn-secondary" href="#">Review checkout settings</a></div>
+        <div class="card" aria-label="Loading example" role="group"><span class="lbl">Skeleton (keeps layout, labelled for assistive tech elsewhere)</span><div class="stack"><div class="skel" style="height:20px;width:40%"></div><div class="skel" style="height:44px"></div><div class="skel" style="height:44px"></div></div></div>
+      </div>
+    </div>
+    <div class="scrim" style="margin-top:12px"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt" aria-describedby="dd"><h2 id="dt" style="margin:0 0 8px">Disconnect Acme Home?</h2><p id="dd" style="color:var(--g-700)">Events from this site stop being accepted. Orders already received are kept. You can reconnect later with a new key.</p><div class="acts"><button class="btn btn-secondary">Keep connected</button><button class="btn btn-danger-solid">Disconnect</button></div></div></div>
+    <p class="meta" style="margin-top:6px">Confirm dialog: names the object, states the consequence in one sentence, verb button (not "OK"), safe action first and focused by default. Mobile: bottom sheet at 390 px.</p>
+  </section>
+
+  <!-- ================= NAV / PATTERNS ================= -->
+  <section class="sg" id="nav">
+    <header><h2>8. Navigation and screen patterns</h2><p class="meta">Mobile: bottom nav Home / Sell / Orders / Products / Stock / Reports / More (UNIFIED_OPS §9). Seven items at 390 px give 55 px each; each target is at least 44 px wide and 56 px tall. Sell, Stock and Reports are PROPOSED (not built).</p></header>
+    <div class="grid g2">
+      <div>
+        <div class="phone" aria-label="Mobile mock, 390 px">
+          <div class="top"><button class="ibtn" style="border:0;width:44px" aria-label="Open store menu"><svg class="i" style="width:20px;height:20px"><use href="#i-store"/></svg></button><div style="min-width:0"><div class="meta">Acme Home</div><b style="font-size:14px">Orders</b></div><span style="margin-left:auto"><button class="btn btn-primary sm"><svg class="i"><use href="#i-plus"/></svg>New</button></span></div>
+          <div class="body">
+            <div class="tabs" role="tablist" aria-label="Order status"><a href="#" aria-current="page">All</a><a href="#">Placed</a><a href="#">Packed</a></div>
+            <ul class="rows">
+              <li><div><b>#1042</b> <span class="meta">Asha K.</span><div class="row" style="margin-top:4px"><span class="badge b-info"><svg class="i"><use href="#i-clock"/></svg>Placed</span><span class="badge b-warning"><svg class="i"><use href="#i-clock"/></svg>Awaiting payment</span></div></div><span class="num"><b>1,498.00</b></span></li>
+              <li><div><b>#1041</b> <span class="meta">Ravi S.</span><div class="row" style="margin-top:4px"><span class="badge b-success"><svg class="i"><use href="#i-check"/></svg>Delivered</span></div></div><span class="num"><b>799.00</b></span></li>
+            </ul>
+          </div>
+          <div class="savebar"><button class="btn btn-secondary">Cancel</button><button class="btn btn-primary">Save product</button></div>
+          <nav class="bnav on-dark" aria-label="Main">
+            <a href="#" aria-current="page"><svg class="i"><use href="#i-home"/></svg>Home</a>
+            <a href="#"><svg class="i"><use href="#i-cart"/></svg>Sell</a>
+            <a href="#"><svg class="i"><use href="#i-bag"/></svg>Orders</a>
+            <a href="#"><svg class="i"><use href="#i-pkg"/></svg>Products</a>
+            <a href="#"><svg class="i"><use href="#i-stock"/></svg>Stock</a>
+            <a href="#"><svg class="i"><use href="#i-chart"/></svg>Reports</a>
+            <a href="#"><svg class="i"><use href="#i-more"/></svg>More</a>
+          </nav>
+        </div>
+        <p class="meta" style="margin-top:6px">Sticky save bar sits above the bottom nav on long forms (shown for pattern; a real screen shows either list or form).</p>
+      </div>
+      <div>
+        <div class="desk">
+          <aside class="on-dark" aria-label="Desktop sidebar mock">
+            <div style="color:#fff;font-weight:600;padding:4px 8px 12px">DigiTechzo</div>
+            <div class="grp">Workspace</div>
+            <a href="#" aria-current="page"><svg class="i"><use href="#i-home"/></svg>Overview</a>
+            <a href="#"><svg class="i"><use href="#i-store"/></svg>Stores</a>
+            <div class="grp">Commerce</div>
+            <a href="#"><svg class="i"><use href="#i-bag"/></svg>Orders</a>
+            <a href="#"><svg class="i"><use href="#i-pkg"/></svg>Products</a>
+            <div class="grp">Online store</div>
+            <a href="#"><svg class="i"><use href="#i-globe"/></svg>Domains</a>
+          </aside>
+          <div style="padding:16px;min-width:0"><h1>Overview</h1>
+            <div class="card" style="margin-top:12px;padding:0"><div class="scroll"><table class="tbl"><thead><tr><th>Store</th><th>Status</th><th class="r">Products</th></tr></thead><tbody>
+              <tr><td>Acme Home</td><td><span class="badge b-success"><svg class="i"><use href="#i-check"/></svg>Active</span></td><td class="r num">24</td></tr>
+              <tr><td>Acme Outlet</td><td><span class="badge b-neutral"><svg class="i"><use href="#i-circle"/></svg>Draft</span></td><td class="r num">0</td></tr>
+            </tbody></table></div></div>
+          </div>
+        </div>
+        <div class="card" style="margin-top:12px"><span class="lbl">Stepper (store launch)</span>
+          <ol class="stepper" aria-label="Launch steps"><li class="done">Create</li><li class="done">Industry</li><li class="cur" aria-current="step">Design</li><li>Brand</li><li>Preview</li><li>Domain</li><li>Publish</li></ol>
+          <p class="stepper-m">Step 3 of 7: Design</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= STOREFRONT APPAREL ================= -->
+  <section class="sg" id="storefront">
+    <header><h2>9. Storefront sample: Apparel pack (PROPOSED)</h2><p class="meta">Tokens differ from the admin: warm paper background, serif display, square corners. Image areas are labelled placeholders, not photos. Store name and products are synthetic.</p></header>
+    <div class="sf" data-pack="apparel">
+      <div class="ann">Free shipping over a threshold you set</div>
+      <div class="hdr"><span class="brand">Sample Atelier</span><a href="#">Shop</a><a href="#" aria-label="Search"><svg class="i"><use href="#i-search"/></svg></a><a href="#" aria-label="Cart"><svg class="i"><use href="#i-bag"/></svg></a></div>
+      <div class="hero" data-variant="split-editorial">
+        <div class="copy"><span class="eyebrow">New season</span><h2>Quiet cotton, made to be worn often</h2><div class="row"><a class="sbtn" href="#">Shop the collection</a><a class="sbtn o" href="#">View lookbook</a></div></div>
+        <div class="img" role="img" aria-label="Image placeholder, 4 by 5"><span>Hero image 4:5 (merchant upload)</span></div>
+      </div>
+      <div class="sec"><h3>Latest arrivals</h3>
+        <ul class="pgrid">
+          <li class="pc"><div class="im"><b>New</b></div><div class="nm">Handloom cotton scarf</div><div class="pr">499.00</div><div class="sw-row" aria-label="Colours: 3"><i style="background:#9a4420"></i><i style="background:#2f3d5a"></i><i style="background:#d8cfbd"></i></div><div class="sizes" aria-label="Sizes"><span>S</span><span>M</span><span>L</span><span class="x" aria-label="XL sold out">XL</span></div></li>
+          <li class="pc"><div class="im"></div><div class="nm">Linen shirt, relaxed fit</div><div class="pr">1,299.00</div><div class="sw-row"><i style="background:#f1eee8"></i><i style="background:#566b52"></i></div><div class="mu">Only 2 left</div></li>
+          <li class="pc"><div class="im"></div><div class="nm">Straight cotton trouser</div><div class="pr"><span class="mu">From</span> 1,099.00</div><div class="sw-row"><i style="background:#14171a"></i></div></li>
+          <li class="pc"><div class="im"></div><div class="nm">Block-print kurta with a very long product title that wraps</div><div class="pr">1,799.00</div><div class="mu">Sold out</div></li>
+        </ul>
+      </div>
+      <div class="band"><div><b>Size guide</b><span>Merchant-written, shown on every product</span></div><div><b>Exchange</b><span>Shown only when the merchant has published a policy</span></div><div><b>Care</b><span>From the product's fabric and care fields</span></div></div>
+    </div>
+  </section>
+
+  <footer class="meta" style="margin-top:32px;padding-bottom:24px">Reference only. Do not copy third-party assets or text. Brand line: Commerce, Connected.</footer>
+</div>
+</body>
+</html>
