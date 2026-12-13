@@ -163,10 +163,12 @@ describe("catalogue products", () => {
     const c = await createCategory(db, ctx, store.id, { name: "Home Decor" });
     expect(c.slug).toBe("home-decor");
     await expect(createCategory(db, ctx, store.id, { name: "Home Decor" })).rejects.toMatchObject({ code: "conflict" });
-    expect(await listCategories(db, ctx, store.id)).toHaveLength(1);
+    // The default store template provisions 3 neutral categories (New arrivals, Featured, Sale).
+    const DEFAULTS = 3;
+    expect(await listCategories(db, ctx, store.id)).toHaveLength(DEFAULTS + 1);
     await archiveCategory(db, ctx, store.id, c.id);
-    expect(await listCategories(db, ctx, store.id)).toHaveLength(0);
-    expect(await listCategories(db, ctx, store.id, { includeArchived: true })).toHaveLength(1);
+    expect(await listCategories(db, ctx, store.id)).toHaveLength(DEFAULTS);
+    expect(await listCategories(db, ctx, store.id, { includeArchived: true })).toHaveLength(DEFAULTS + 1);
     await expect(createProduct(db, ctx, store.id, { name: "In archived", basePriceMinor: 1, categoryId: c.id })).rejects.toMatchObject({ code: "validation" });
   });
 });

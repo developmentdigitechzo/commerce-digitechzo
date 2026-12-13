@@ -416,3 +416,4 @@ export type OperationStatus = (typeof operationStatusEnum.enumValues)[number];
 export * from "./schema-catalogue";
 export * from "./schema-automation";
 export * from "./schema-usage";
+export * from "./schema-storefront";
