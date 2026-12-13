@@ -7,7 +7,7 @@ vi.mock("server-only", () => ({}));
 let db: Db;
 vi.mock("@/server/db/client", () => ({ getDb: async () => db }));
 
-import { stores, type Store } from "@/server/db/schema";
+import { storeDomains, stores, type Store } from "@/server/db/schema";
 import { createNativeStore } from "@/server/modules/stores";
 import { createCategory, createProduct, createVariant } from "@/server/modules/catalogue";
 import { upsertSeoMeta, createRedirect } from "@/server/modules/seo";
@@ -98,6 +98,9 @@ describe("storefront metadata from seo_meta", () => {
     await verifyDomain(db, ctx, d.id, { resolveTxt: async () => [[txtRecordValue(d.verificationToken)]] });
     expect(txtRecordName(d.hostname)).toContain("_digitechzo-verify");
     await setPrimary(db, ctx, store.id, d.id);
+    // Until the certificate is confirmed the platform address stays canonical.
+    expect((((await storefrontMetadata(target(store), [], {})).alternates as { canonical?: string }).canonical)).toBe(`https://${store.slug}.shops.example.net`);
+    await db.update(storeDomains).set({ sslStatus: "active" }).where(eq(storeDomains.id, d.id));
     const m = await storefrontMetadata(target(store), [], {});
     expect((m.alternates as { canonical?: string }).canonical).toBe("https://shop.md3-example.org");
   });
@@ -191,6 +194,7 @@ describe("sitemap.xml and robots.txt responses", () => {
     const d = await addCustomDomain(db, ctx, store.id, "shop.fd2-example.org");
     await verifyDomain(db, ctx, d.id, { resolveTxt: async () => [[txtRecordValue(d.verificationToken)]] });
     await setPrimary(db, ctx, store.id, d.id);
+    await db.update(storeDomains).set({ sslStatus: "active" }).where(eq(storeDomains.id, d.id));
     const xml = await (await sitemapResponse(store, req(), "")).text();
     expect(xml).toContain("<loc>https://shop.fd2-example.org/</loc>");
     expect(await (await robotsResponse(store, req(), "")).text()).toContain("Sitemap: https://shop.fd2-example.org/sitemap.xml");

@@ -66,6 +66,25 @@ Independent audit of the merged tree (13 Dec 2026): no S0/S1; authorization, ten
 | A13 | S3 | Some secondary links under 44 px | Open (same as D-07) |
 | A14 | S3 | `setActiveStore` did not check tenant itself | Fixed; test added |
 
+Phase A (domains, SEO) review and bug hunt (13 Dec 2026), all fixed with regression tests in `tests/*/growth-phase-a-fixes*.test.ts` (migration 0017):
+
+| ID | Sev | Item | Status |
+|---|---|---|---|
+| PA-1 | S1 | Domain squatting: a hostname was globally unique across all statuses, so any tenant could claim someone else's domain without proof and block the real owner | Fixed: only VERIFIED rows hold a hostname (partial unique index); unproven claims never block; unverified claims expire after 14 days (ADR-GRW-A8) |
+| PA-2 | S2 | Domain verification never expired | Fixed: `last_verified_at`, `consecutive_failures`, `reverifyDueDomains` (24 h cadence, bounded, downgrade after 3 misses), optional worker step (`DOMAIN_REVERIFY_LIMIT`) |
+| PA-3 | S2 | Sitemap/robots fell back to the request origin (attacker-controlled Host, cached 300 s) | Fixed: canonical base only, else 404; `Vary: Host` |
+| PA-4 | S2 | `STORE_DOMAIN_TARGET` without a valid `APP_URL` host rewrote the app itself to `/d/<host>` | Fixed: routing fails closed; boot warning; production `ConfigError` |
+| PA-5 | S3 | Concurrent `setPrimary` could surface a raw 500 | Fixed: store row lock + 23505 mapped to a clear conflict. Real-Postgres opt-in test written |
+| PA-6 | S3 | Redirect cap (500) and domain cap (10) not enforced under concurrency | Fixed: transaction with store row lock; test fails before the fix on PGlite |
+| PA-7 | S3 | Redirect loop check missed `/b/?x=1` and `//` variants; target and source used different normalisers | Fixed: one normaliser (collapse slashes, strip trailing slash before the query, lowercase path, canonical percent-escapes, no dot segments). Existing stored source paths with capitals no longer match; none are expected (feature unreleased) |
+| PA-8 | S3 | Sitemap listed noindex products once a store had more than 5,000 noindex rows | Fixed: exclusion in SQL (`NOT EXISTS`); test with 5,200 rows |
+| PA-9 | S3 | Apex detection wrong for `example.co.in`, `.com.au`, `.co.uk` | Fixed: small built-in suffix list (advice text only) |
+| PA-10 | S3 | Whole-script look-alike (all-Cyrillic) names accepted | Known limitation, mitigated: unicode and punycode shown; explicit "I own this exact domain" box required only for international names |
+| PA-11 | S2 | Canonical origin, redirects and sitemap pointed at a custom domain whose certificate was not confirmed | Fixed: platform address stays canonical until `ssl_status = active` (ADR-GRW-A9); UI copy added |
+| PA-12 | S3 | Canonical URL accepted any app-host path; SEO text accepted bidi/zero-width characters; social image accepted http/localhost/IP; no DB checks on `seo_meta` | Fixed (app host only under the store's own `/s/<slug>`; invisible characters rejected; public https image host; CHECK constraints). Closes the SEO part of D-06; other text fields remain open |
+| PA-13 | S3 | `example.org.` (trailing dot) did not resolve | Fixed |
+| PA-14 | S4 | `updateRedirect` was an exported function with no UI or action | Removed with its tests (edit = delete and add again) |
+
 Closing rule: a defect is closed only with a regression test or a written reason (standard section 12). 
 ## 4. Release gate (standard section 13) and what blocks launch today
 

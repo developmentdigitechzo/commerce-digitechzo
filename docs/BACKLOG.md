@@ -451,4 +451,11 @@ Source: [ENHANCEMENT_GAP_ANALYSIS.md](ENHANCEMENT_GAP_ANALYSIS.md) modules 1 and
 | BL-GRW-A06 | `sitemap.xml` and `robots.txt` per store (path and host mode, 5,000 URL cap) | built and tested |
 | BL-GRW-A07 | Redirects: CRUD, loop/chain/external validation, applied to unknown paths | built and tested |
 | BL-GRW-A08 | Platform-level `robots.txt` for the app host (`/app`, `/api`); blog_post SEO entity; image upload for Open Graph | not started |
+| BL-GRW-A09 | Domain claim rule: unproven rows never block, one verified holder per hostname, 14-day expiry, "expired, add again", generic conflict copy (ADR-GRW-A8) | built and tested |
+| BL-GRW-A10 | Domain re-verification: `last_verified_at`, `consecutive_failures`, `reverifyDueDomains`, optional worker step (`DOMAIN_REVERIFY_LIMIT`), "Last verified" in the UI | built and tested; real DNS **NOT VERIFIED** |
+| BL-GRW-A11 | SSL-before-canonical (ADR-GRW-A9); sitemap/robots never use the request origin | built and tested |
+| BL-GRW-A12 | Fail-closed custom-domain routing (needs valid `APP_URL` host), boot warning and production `ConfigError` | built and tested |
+| BL-GRW-A13 | Caps under concurrency (500 redirects, 10 domains), `setPrimary` serialised, store row lock | built; PGlite regression tests pass; real-Postgres opt-in test passes against a local throwaway Postgres 16 |
+| BL-GRW-A14 | Redirect normaliser (loops via query/slashes/case/encoding), sitemap noindex in SQL, apex suffix list, IDN acknowledgment, trailing-dot hosts | built and tested |
+| BL-GRW-A15 | SEO field safety: app-host canonical only under `/s/<slug>`, hidden characters rejected, public https social image, CHECK constraints (migration 0017); `updateRedirect` removed | built and tested |
 

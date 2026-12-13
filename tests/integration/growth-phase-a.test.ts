@@ -29,7 +29,6 @@ import {
   listRedirects,
   listSeoStatus,
   listSitemapEntries,
-  updateRedirect,
   upsertSeoMeta,
   MAX_SITEMAP_URLS,
 } from "@/server/modules/seo";
@@ -121,10 +120,10 @@ describe("custom domains: adding and permissions", () => {
     await expect(addCustomDomain(db, asRole(ctx, "admin"), store.id, "adm.example.org")).resolves.toBeTruthy();
   });
 
-  it("a duplicate across tenants is a conflict that leaks nothing; same-store duplicates are named; case-insensitive", async () => {
+  it("a hostname VERIFIED elsewhere is a conflict that leaks nothing; same-store duplicates are named; case-insensitive", async () => {
     const a = await setup("dupa");
     const b = await setup("dupb");
-    await addCustomDomain(db, a.ctx, a.store.id, "shared.example.org");
+    await verified(a.ctx, a.store, "shared.example.org");
     const err = await addCustomDomain(db, b.ctx, b.store.id, "SHARED.example.org").catch((e) => e);
     expect(err).toMatchObject({ code: "conflict" });
     const blob = JSON.stringify([err.message, err.fieldErrors]);
@@ -321,6 +320,9 @@ describe("primary domain and public host resolution", () => {
     await setPrimary(db, ctx, store.id, v2.id);
     const rows = await db.select().from(storeDomains).where(eq(storeDomains.storeId, store.id));
     expect(rows.filter((r) => r.isPrimary).map((r) => r.hostname)).toEqual(["prim3.example.org"]);
+    // Chosen as main, but the platform address leads until its certificate is confirmed.
+    expect((await listDomains(db, ctx, store.id)).platformIsPrimary).toBe(true);
+    await db.update(storeDomains).set({ sslStatus: "active" }).where(eq(storeDomains.id, v2.id));
     expect((await listDomains(db, ctx, store.id)).platformIsPrimary).toBe(false);
     await setPrimary(db, ctx, store.id, "platform");
     expect((await listDomains(db, ctx, store.id)).platformIsPrimary).toBe(true);
@@ -354,15 +356,20 @@ describe("primary domain and public host resolution", () => {
     const { ctx, store } = await setup("www");
     const apex = await verified(ctx, store, "wwwtest.example.org");
     // sibling not registered, apex verified without primary -> redirect to apex
+    // ... and with no confirmed certificate it goes to the platform address instead.
+    expect(await resolvePublicHost(db, "www.wwwtest.example.org")).toEqual({ kind: "redirect", origin: `https://${store.slug}.shops.example.net` });
+    await db.update(storeDomains).set({ sslStatus: "active" }).where(eq(storeDomains.id, apex.id));
     expect(await resolvePublicHost(db, "www.wwwtest.example.org")).toEqual({ kind: "redirect", origin: "https://wwwtest.example.org" });
     const www = await verified(ctx, store, "www.wwwtest.example.org");
     // both verified, no primary: each serves itself
     expect(await resolvePublicHost(db, "www.wwwtest.example.org")).toMatchObject({ kind: "serve" });
     await setPrimary(db, ctx, store.id, www.id);
+    await db.update(storeDomains).set({ sslStatus: "active" }).where(eq(storeDomains.id, www.id));
     expect(await resolvePublicHost(db, "wwwtest.example.org")).toEqual({ kind: "redirect", origin: "https://www.wwwtest.example.org" });
     expect(await resolvePublicHost(db, "www.wwwtest.example.org")).toMatchObject({ kind: "serve" });
     expect(await canonicalOriginForStore(db, store)).toBe("https://www.wwwtest.example.org");
     await setPrimary(db, ctx, store.id, apex.id);
+    await db.update(storeDomains).set({ sslStatus: "active" }).where(eq(storeDomains.id, apex.id));
     expect(await resolvePublicHost(db, "www.wwwtest.example.org")).toEqual({ kind: "redirect", origin: "https://wwwtest.example.org" });
     // removing the primary falls back to the platform address
     await removeDomain(db, ctx, apex.id);
@@ -538,7 +545,7 @@ describe("SEO metadata", () => {
 });
 
 describe("redirects", () => {
-  it("creates, lists, updates and deletes; rejects duplicates, external hosts, loops and long chains", async () => {
+  it("creates, lists and deletes; rejects duplicates, external hosts, loops and long chains", async () => {
     const { ctx, store } = await setup("red");
     const r1 = await createRedirect(db, ctx, store.id, { fromPath: "/old-scarf/", toPath: "/products/scarf", status: 301 });
     expect(r1).toMatchObject({ fromPath: "/old-scarf", toPath: "/products/scarf", status: 301, tenantId: ctx.tenantId });
@@ -552,11 +559,9 @@ describe("redirects", () => {
     await createRedirect(db, ctx, store.id, { fromPath: "/z", toPath: "/a" }); // 3 hops
     await expect(createRedirect(db, ctx, store.id, { fromPath: "/zz", toPath: "/z" })).rejects.toMatchObject({ code: "validation", fieldErrors: { toPath: expect.stringContaining("chain") } });
     await expect(createRedirect(db, ctx, store.id, { fromPath: "/q", toPath: "/a", status: 307 as never })).rejects.toMatchObject({ code: "validation" });
-    const upd = await updateRedirect(db, ctx, store.id, r1.id, { fromPath: "/old-scarf", toPath: "/products/scarf-2", status: 302 });
-    expect(upd).toMatchObject({ toPath: "/products/scarf-2", status: 302 });
     expect((await listRedirects(db, ctx, store.id)).map((r) => r.fromPath)).toEqual(["/a", "/old-scarf", "/z"]);
     // Public lookup: normalised path, scoped to the store.
-    expect(await findPublicRedirect(db, store, "/old-scarf/")).toEqual({ toPath: "/products/scarf-2", status: 302 });
+    expect(await findPublicRedirect(db, store, "/old-scarf/")).toEqual({ toPath: "/products/scarf", status: 301 });
     expect(await findPublicRedirect(db, store, "/nope")).toBeNull();
     await deleteRedirect(db, ctx, store.id, r1.id);
     expect(await findPublicRedirect(db, store, "/old-scarf")).toBeNull();
@@ -569,14 +574,13 @@ describe("redirects", () => {
     await expect(createRedirect(db, ctx, store.id, { fromPath: "/one-more", toPath: "/shop" })).rejects.toMatchObject({ code: "validation", fieldErrors: { toPath: expect.stringContaining("500") } });
   });
 
-  it("cross-tenant: cannot list, update, delete or look up another tenant's redirects", async () => {
+  it("cross-tenant: cannot list, delete or look up another tenant's redirects", async () => {
     const a = await setup("reda");
     const b = await setup("redb");
     const r = await createRedirect(db, a.ctx, a.store.id, { fromPath: "/secret-old", toPath: "/shop" });
     await expect(listRedirects(db, b.ctx, a.store.id)).rejects.toMatchObject({ code: "not_found" });
     await expect(deleteRedirect(db, b.ctx, a.store.id, r.id)).rejects.toMatchObject({ code: "not_found" });
     await expect(deleteRedirect(db, b.ctx, b.store.id, r.id)).rejects.toMatchObject({ code: "not_found" });
-    await expect(updateRedirect(db, b.ctx, b.store.id, r.id, { fromPath: "/secret-old", toPath: "/evil" })).rejects.toMatchObject({ code: "not_found" });
     expect(await findPublicRedirect(db, b.store, "/secret-old")).toBeNull();
     // The same from_path is independent per store.
     await expect(createRedirect(db, b.ctx, b.store.id, { fromPath: "/secret-old", toPath: "/shop" })).resolves.toBeTruthy();
