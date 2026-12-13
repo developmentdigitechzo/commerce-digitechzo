@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { customDomainRouting, decideStorefrontRoute, type RoutingConfig } from "@/lib/storefront-routing";
+import { isPlatformEnabled, isPlatformPath } from "@/lib/platform-flag";
 import { buildCsp, newCspNonce, staticSecurityHeaders } from "@/lib/security-headers";
 
 /**
@@ -74,6 +75,14 @@ export function proxy(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = decision.pathname;
     return withSecurity(NextResponse.rewrite(url, { request: { headers } }), csp);
+  }
+  // Platform super-admin portal: fails closed. Only reached on a platform host ("pass"): on a store host the same
+  // path was already rewritten to /s/<slug>/..., so it can never open the portal there.
+  if (isPlatformPath(pathname) && !isPlatformEnabled()) {
+    return withSecurity(
+      new NextResponse("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "x-robots-tag": "noindex" } }),
+      csp,
+    );
   }
   // The authenticated storefront preview renders full-bleed (no admin chrome).
   if (PREVIEW_PATH.test(pathname)) headers.set("x-sf-chrome", "none");

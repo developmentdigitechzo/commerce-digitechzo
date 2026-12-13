@@ -23,6 +23,7 @@ const rawSchema = z.object({
   TRUST_FORWARDED_HOST: flag,
   HSTS_ENABLED: flag,
   WORKER_ROUTE_ENABLED: flag,
+  PLATFORM_ADMIN_ENABLED: flag,
   WORKER_SECRET: z.string().optional(),
   RATE_LIMIT_STORE: z.string().optional(),
   LOG_LEVEL: z.string().optional(),
@@ -38,6 +39,8 @@ export interface AppConfig {
   trustForwardedHost: boolean;
   hstsEnabled: boolean;
   workerRouteEnabled: boolean;
+  /** Platform super-admin portal. Off unless PLATFORM_ADMIN_ENABLED=true (fails closed; never required). */
+  platformAdminEnabled: boolean;
   workerSecret: string | null;
   rateLimitStore: "memory" | "database";
   logLevel: "debug" | "info" | "warn" | "error";
@@ -133,6 +136,7 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     trustForwardedHost: raw.TRUST_FORWARDED_HOST,
     hstsEnabled: raw.HSTS_ENABLED,
     workerRouteEnabled: raw.WORKER_ROUTE_ENABLED,
+    platformAdminEnabled: raw.PLATFORM_ADMIN_ENABLED,
     workerSecret,
     rateLimitStore: store as "memory" | "database",
     logLevel: level as AppConfig["logLevel"],

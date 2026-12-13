@@ -400,6 +400,8 @@ export const aiUsage = pgTable(
     unique("ai_usage_tenant_request_key").on(t.tenantId, t.requestId),
     index("ai_usage_tenant_time_idx").on(t.tenantId, t.requestedAt),
     index("ai_usage_reserved_idx").on(t.status, t.reservedUntil),
+    /** Platform tenant list sums recent usage across all tenants. */
+    index("ai_usage_requested_at_idx").on(t.requestedAt),
   ],
 );
 
@@ -427,3 +429,4 @@ export * from "./schema-ops";
 export * from "./schema-brand";
 export * from "./schema-domains";
 export * from "./schema-seo";
+export * from "./schema-platform";

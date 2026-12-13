@@ -30,6 +30,7 @@ Copy `.env.example`. Production requirements are enforced at startup (`src/serve
 | `RATE_LIMIT_STORE` | optional | `memory` (default, one process) or `database` (shared, needed when running 2+ processes) |
 | `LOG_LEVEL` | optional | `debug`, `info` (production default), `warn`, `error` |
 | `WORKER_ROUTE_ENABLED`, `WORKER_SECRET` | reserved | No worker route exists yet. If enabled, `WORKER_SECRET` must be 32+ random characters |
+| `PLATFORM_ADMIN_ENABLED` | optional (default off) | `true` turns on the staff portal at `/platform`; anything else, or unset, answers 404 everywhere. First admin: `PLATFORM_ADMIN_EMAIL=you@company.com npx tsx scripts/create-platform-admin.ts` (random password printed once; refuses a duplicate). Keep it off for real use until 2FA exists (BL-PLT-23) |
 
 Never commit `.env*`. Never paste real values into chat, tickets or logs.
 
