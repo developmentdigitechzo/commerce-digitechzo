@@ -1,0 +1,95 @@
+import "server-only";
+import { cache } from "react";
+import { getDb } from "@/server/db/client";
+import type { Store } from "@/server/db/schema";
+import { getPublicStoreBySlug } from "@/server/modules/stores";
+import { isLookupSlug } from "@/lib/storefront-routing";
+import { firstParagraph } from "@/lib/page-body";
+import {
+  getPublicPage,
+  getPublicProduct,
+  getPublicTheme,
+  listPublicCategories,
+  listPublicPages,
+  listPublicProducts,
+  PRODUCT_SORTS,
+  type ProductSort,
+  type PublicCategory,
+  type PublicPage,
+  type PublicPageLink,
+  type PublicProduct,
+  type PublicProductCard,
+  type PublicProductPage,
+  type PublicThemeConfig,
+} from "@/server/modules/storefront";
+
+/** Slug is the only identity input. Invalid or reserved words never reach the database. Memoized per request. */
+export const loadPublicStore = cache(async (slug: string): Promise<Store | null> => {
+  if (!isLookupSlug(slug)) return null;
+  return getPublicStoreBySlug(await getDb(), slug);
+});
+
+export type SearchParams = Record<string, string | string[] | undefined>;
+const one = (v: string | string[] | undefined) => ((Array.isArray(v) ? v[0] : v) ?? "").toString();
+
+export type ViewData =
+  | { kind: "home"; categories: PublicCategory[]; latest: PublicProductCard[]; aboutTeaser: string }
+  | { kind: "shop"; result: PublicProductPage; categories: PublicCategory[]; q: string; category: string; sort: ProductSort }
+  | { kind: "product"; product: PublicProduct; variantId: string }
+  | { kind: "page"; page: PublicPage };
+
+export interface Loaded {
+  theme: PublicThemeConfig;
+  pages: PublicPageLink[];
+  view: ViewData;
+}
+
+/** Returns null for an unknown route (caller responds 404). Reads are bounded and tenant+store scoped. */
+export async function loadStorefrontView(store: Store, segments: string[], sp: SearchParams): Promise<Loaded | null> {
+  const db = await getDb();
+  const [first, second, ...rest] = segments;
+  if (rest.length > 0) return null;
+  const known =
+    segments.length === 0 || (first === "shop" && !second) || (first === "products" && second) || (first === "pages" && second);
+  if (!known) return null;
+
+  const [theme, pages] = await Promise.all([getPublicTheme(db, store), listPublicPages(db, store)]);
+
+  if (segments.length === 0) {
+    const [categories, latest, about] = await Promise.all([
+      listPublicCategories(db, store),
+      listPublicProducts(db, store, { pageSize: 8, sort: "newest" }),
+      getPublicPage(db, store, "about"),
+    ]);
+    return { theme, pages, view: { kind: "home", categories, latest: latest.items, aboutTeaser: about ? firstParagraph(about.body) : "" } };
+  }
+  if (first === "shop") {
+    const sortRaw = one(sp.sort);
+    const sort = (PRODUCT_SORTS as readonly string[]).includes(sortRaw) ? (sortRaw as ProductSort) : "newest";
+    const q = one(sp.q).trim().slice(0, 80);
+    const category = one(sp.category).trim().toLowerCase().slice(0, 80);
+    const [result, categories] = await Promise.all([
+      listPublicProducts(db, store, { q, category, sort, page: Number.parseInt(one(sp.page), 10) || 1, pageSize: 24 }),
+      listPublicCategories(db, store),
+    ]);
+    return { theme, pages, view: { kind: "shop", result, categories, q, category, sort } };
+  }
+  if (first === "products") {
+    const product = await getPublicProduct(db, store, decodeSeg(second!));
+    if (!product) return null;
+    const wanted = one(sp.variant);
+    const variantId = product.variants.find((v) => v.id === wanted)?.id ?? product.variants[0]!.id;
+    return { theme, pages, view: { kind: "product", product, variantId } };
+  }
+  const page = await getPublicPage(db, store, decodeSeg(second!));
+  if (!page) return null;
+  return { theme, pages, view: { kind: "page", page } };
+}
+
+function decodeSeg(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return "";
+  }
+}

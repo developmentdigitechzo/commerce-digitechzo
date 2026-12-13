@@ -78,6 +78,13 @@
       "when": 1797129656979,
       "tag": "0010_platform_prices",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797129955351,
+      "tag": "0011_storefront",
+      "breakpoints": true
     }
   ]
 }

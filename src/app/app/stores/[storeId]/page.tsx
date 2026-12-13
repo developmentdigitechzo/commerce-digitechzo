@@ -8,7 +8,7 @@ import { getStore, hasSellableProduct, nativeStoreChecklist, publishBlockers } f
 import { getStoreIntegration, listActiveKeys } from "@/server/modules/integrations";
 import { listRecentEvents } from "@/server/modules/events";
 import { isDomainError } from "@/server/modules/errors";
-import { Card, KeyValue, PageHeader, SectionTitle, TableWrap, tableClass, tdClass, thClass, theadClass } from "@/components/ui";
+import { Card, KeyValue, PageHeader, SectionTitle, TableWrap, buttonClass, tableClass, tdClass, thClass, theadClass } from "@/components/ui";
 import { Icon, StatusGlyph } from "@/components/icons";
 import { getAppUrl } from "@/lib/app-url";
 import { StatusBadge } from "@/components/status-badge";
@@ -237,6 +237,11 @@ function NativeStoreView({
                     Manage products
                   </Link>
                 )}
+                {item.key === "policies" && (
+                  <Link href={`/app/stores/${store.id}/storefront`} className="text-sm font-medium text-accent-700 hover:underline">
+                    Edit store pages
+                  </Link>
+                )}
               </div>
               <span className="shrink-0 text-xs font-medium">
                 {item.state === "complete" && <span className="text-success-700">Complete</span>}
@@ -256,6 +261,17 @@ function NativeStoreView({
             <KeyValue label="Time zone">{store.timezone}</KeyValue>
             <KeyValue label="Created">{formatDateTime(store.createdAt, store.timezone)}</KeyValue>
           </dl>
+        </div>
+        <div className="flex flex-col gap-2 border-t border-graphite-200 px-4 py-4">
+          <SectionTitle icon="storefront">Storefront</SectionTitle>
+          <div className="flex flex-wrap gap-2">
+            <Link href={`/app/stores/${store.id}/storefront`} data-testid="storefront-link" className={buttonClass("secondary", undefined, "sm")}>
+              Storefront settings
+            </Link>
+            <a href={`/app/stores/${store.id}/preview`} target="_blank" rel="noopener" data-testid="preview-link" className={buttonClass("secondary", undefined, "sm")}>
+              <Icon name="preview" size="sm" /> Preview store
+            </a>
+          </div>
         </div>
         <div className="border-t border-graphite-200 px-4 py-4">
           <SectionTitle icon="stores">Publish</SectionTitle>

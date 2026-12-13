@@ -7,6 +7,7 @@ import { isSupportedCountry, isSupportedCurrency, isSupportedTimezone } from "@/
 import { authorize, type TenantContext } from "@/server/tenancy/permissions";
 import { recordAudit } from "./audit";
 import { slugify } from "./store-slug";
+import { provisionStoreTemplate } from "./store-template";
 import { DomainError } from "./errors";
 import { assertTransition, storeTransitions } from "./state-machines";
 import { visibleText, zodFieldErrors } from "./validation";
@@ -48,6 +49,8 @@ export async function createNativeStore(db: Db, ctx: TenantContext, input: Store
         .returning();
     }
     if (!store) throw new DomainError("conflict", "Could not reserve a public address for this store. Please try again.");
+    // T1: default theme, sections, categories and content pages, in the same transaction as the store.
+    await provisionStoreTemplate(tx as unknown as Db, store);
     await recordAudit(tx as unknown as Db, {
       tenantId: ctx.tenantId,
       storeId: store.id,

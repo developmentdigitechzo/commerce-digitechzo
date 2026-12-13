@@ -19,7 +19,8 @@ export default defineConfig({
   ],
   webServer: {
     // Fresh embedded database per run; requires `npm run build` first (test:e2e does it).
-    command: `rm -rf .data/e2e && PGLITE_DIR=.data/e2e npx next start -p ${PORT}`,
+    // STORE_ROOT_DOMAIN turns on <slug>.localhost:<port> host routing for the storefront e2e.
+    command: `rm -rf .data/e2e && PGLITE_DIR=.data/e2e STORE_ROOT_DOMAIN=localhost:${PORT} npx next start -p ${PORT}`,
     url: `http://localhost:${PORT}/api/health`,
     reuseExistingServer: false,
     timeout: 120_000,

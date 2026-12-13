@@ -37,6 +37,11 @@ import {
   Workflow,
   X,
   ArrowRight,
+  ArrowLeft,
+  ExternalLink,
+  Eye,
+  Palette,
+  Search,
   type LucideIcon,
 } from "lucide-react";
 import type { StatusIcon } from "@/lib/status";
@@ -74,6 +79,11 @@ const registry = {
   copy: Copy,
   check: Check,
   next: ArrowRight,
+  prev: ArrowLeft,
+  external: ExternalLink,
+  preview: Eye,
+  storefront: Palette,
+  search: Search,
   expand: ChevronDown,
   separator: ChevronRight,
   signOut: LogOut,

@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import Link from "next/link";
 import { requireContext } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
@@ -12,6 +13,8 @@ const platformLabel = { native: "DigiTechzo", custom: "Custom", woocommerce: "Wo
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const { session, ctx } = await requireContext();
+  // The storefront preview renders full-bleed (header set by src/proxy.ts; clients cannot set it).
+  if ((await headers()).get("x-sf-chrome") === "none") return <>{children}</>;
   const stores = await listStores(await getDb(), ctx);
   const active = stores.find((s) => s.id === session.activeStoreId) ?? null;
 
