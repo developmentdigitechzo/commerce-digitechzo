@@ -27,29 +27,46 @@ function basicPath(raw: string, label: string): PathCheck {
   return { ok: true, path: v };
 }
 
-/** Source path: path only (no query), no trailing slash except "/", lowercase-insensitive match is not applied. */
+/**
+ * ONE normaliser for both sides of a redirect, so the loop check compares like with like:
+ * collapse repeated slashes, strip the trailing slash (before any query), lowercase the PATH only (the query is
+ * kept as typed), decode percent-escapes of unreserved characters and fold the hex case of the rest. Dot segments
+ * ("/./", "/../") are refused: they would hide a loop behind a browser-side rewrite.
+ */
+function normalizePath(path: string, label: string): PathCheck {
+  const q = path.indexOf("?");
+  let p = q === -1 ? path : path.slice(0, q);
+  const query = q === -1 ? "" : path.slice(q + 1);
+  p = p.replace(/%([0-9a-fA-F]{2})/g, (m, hex: string) => {
+    const ch = String.fromCharCode(parseInt(hex, 16));
+    return /[A-Za-z0-9\-._~]/.test(ch) ? ch : `%${hex.toUpperCase()}`;
+  });
+  p = p.replace(/\/{2,}/g, "/");
+  if (p.length > 1) p = p.replace(/\/+$/, "");
+  p = p.toLowerCase().replace(/%[0-9a-f]{2}/g, (m) => m.toUpperCase());
+  if (p.split("/").some((seg) => seg === "." || seg === "..")) return { ok: false, error: `The ${label} path cannot contain “.” or “..” parts.` };
+  return { ok: true, path: query ? `${p}?${query}` : p };
+}
+
+/** Source path: path only (no query), no trailing slash except "/". */
 export function normalizeFromPath(raw: string): PathCheck {
   const c = basicPath(raw, "old");
   if (!c.ok) return c;
   if (c.path.includes("?")) return { ok: false, error: "The old path cannot contain a “?” query." };
-  let p = c.path.replace(/\/{2,}/g, "/");
-  if (p.length > 1) p = p.replace(/\/+$/, "");
-  if (p === "/") return { ok: false, error: "The home page cannot be redirected." };
-  const lower = p.toLowerCase();
-  if (PROTECTED_PREFIXES.some((x) => lower === x || lower.startsWith(`${x}/`))) {
+  const n = normalizePath(c.path, "old");
+  if (!n.ok) return n;
+  if (n.path === "/") return { ok: false, error: "The home page cannot be redirected." };
+  if (PROTECTED_PREFIXES.some((x) => n.path === x || n.path.startsWith(`${x}/`))) {
     return { ok: false, error: "Cart, checkout, order and system paths cannot be redirected." };
   }
-  return { ok: true, path: p };
+  return n;
 }
 
-/** Target path may carry a query string. */
+/** Target path may carry a query string. Same normaliser as the source. */
 export function normalizeToPath(raw: string): PathCheck {
   const c = basicPath(raw, "new");
   if (!c.ok) return c;
-  let p = c.path.replace(/^\/{2,}/, "/");
-  const q = p.indexOf("?");
-  if (q === -1 && p.length > 1) p = p.replace(/\/+$/, "");
-  return { ok: true, path: p };
+  return normalizePath(c.path, "new");
 }
 
 const pathOnly = (p: string) => {
