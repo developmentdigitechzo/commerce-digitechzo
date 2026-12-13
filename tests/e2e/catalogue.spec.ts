@@ -87,7 +87,7 @@ test("merchant builds a catalogue: product, variant, stock, search/filter, check
   await page.screenshot({ path: `screenshots/${testInfo.project.name}-product-detail.png`, fullPage: true });
   await page.goto(storeUrl);
   await expect(page.getByTestId("checklist-catalog")).toContainText("Complete");
-  await expect(page.getByTestId("checklist-payments")).toContainText("Available in a later release");
+  await expect(page.getByTestId("checklist-payments")).toContainText("Planned");
   await expect(page.getByTestId("publish-blockers")).not.toContainText("Add products");
 
   // Second product so search/filter are exercised for real.

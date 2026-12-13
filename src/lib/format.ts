@@ -4,7 +4,7 @@ export function formatDateTime(value: Date | string | null | undefined, timeZone
   const d = typeof value === "string" ? new Date(value) : value;
   try {
     return new Intl.DateTimeFormat("en-GB", {
-      day: "numeric",
+      day: "2-digit",
       month: "short",
       year: "numeric",
       hour: "2-digit",

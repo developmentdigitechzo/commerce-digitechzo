@@ -42,9 +42,12 @@ export function isSupportedCountry(code: string): boolean {
 }
 
 export const timezoneOptions: string[] = (() => {
+  // Country presets must always be selectable: Intl lists canonical zone ids only
+  // (e.g. it omits "Asia/Kolkata"), which made the select silently fall back to its first entry.
+  const presets = countryOptions.map((c) => c.timezone);
   try {
-    return Intl.supportedValuesOf("timeZone") as string[];
+    return Array.from(new Set([...presets, ...(Intl.supportedValuesOf("timeZone") as string[])])).sort();
   } catch {
-    return Array.from(new Set(countryOptions.map((c) => c.timezone)));
+    return Array.from(new Set(presets)).sort();
   }
 })();

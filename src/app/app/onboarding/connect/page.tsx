@@ -1,7 +1,9 @@
 import { requireContext } from "@/server/auth/session";
 import { can } from "@/server/tenancy/permissions";
 import { platformCatalog } from "@/server/modules/integrations";
-import { Alert, Card, PageHeader } from "@/components/ui";
+import { Alert, Card, PageHeader, SectionTitle, cx } from "@/components/ui";
+import { Icon } from "@/components/icons";
+import { getAppUrl } from "@/lib/app-url";
 import { ConnectStoreForm } from "./connect-store-form";
 
 export const metadata = { title: "Connect an existing store" };
@@ -12,47 +14,41 @@ export default async function ConnectStorePage() {
   return (
     <>
       <PageHeader
-        eyebrow="Connect Existing Store"
-        title="Connect your store"
-        description="Your website stays the source of truth for checkout and orders. DigiTechzo receives events you send and never changes your store."
+        title="Connect a store"
+        breadcrumb={[{ label: "Stores", href: "/app/stores" }, { label: "Add store", href: "/app/onboarding" }, { label: "Connect" }]}
       />
 
-      <h2 className="mb-3 text-sm font-semibold text-navy-900">1. Choose your platform</h2>
-      <div className="mb-8 grid gap-3 md:grid-cols-3">
+      <SectionTitle className="mb-2">Platform</SectionTitle>
+      <div className="mb-6 grid gap-3 sm:grid-cols-3">
         {platformCatalog.map((p) => (
           <div
             key={p.key}
-            className={
-              p.available
-                ? "rounded-[var(--radius-card)] border-2 border-navy-900 bg-white p-5"
-                : "rounded-[var(--radius-card)] border border-graphite-200 bg-graphite-100 p-5"
-            }
+            title={p.description}
+            className={cx(
+              "flex min-h-14 items-center justify-between gap-2 rounded-[var(--radius-card)] border px-4 py-3",
+              p.available ? "border-2 border-navy-900 bg-white" : "border-graphite-200 bg-graphite-100",
+            )}
             aria-disabled={!p.available || undefined}
           >
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="font-semibold text-navy-900">{p.name}</h3>
-              <span
-                className={
-                  p.available
-                    ? "rounded-full bg-accent-50 px-2 py-0.5 text-xs font-medium text-accent-700"
-                    : "rounded-full bg-white px-2 py-0.5 text-xs font-medium text-graphite-500"
-                }
-              >
-                {p.available ? "Selected" : "Not available yet"}
-              </span>
-            </div>
-            <p className="mt-2 text-sm text-graphite-700">{p.description}</p>
+            <span className="flex min-w-0 items-center gap-2 font-medium text-navy-900">
+              <Icon name="integrations" size="sm" className="text-graphite-500" />
+              <span className="truncate">{p.name}</span>
+            </span>
+            <span
+              className={cx(
+                "shrink-0 rounded-md px-2 py-0.5 text-xs font-medium",
+                p.available ? "bg-accent-50 text-accent-700" : "bg-white text-graphite-500",
+              )}
+            >
+              {p.available ? "Selected" : "Not available yet"}
+            </span>
           </div>
         ))}
       </div>
 
-      <h2 className="mb-3 text-sm font-semibold text-navy-900">2. Store details</h2>
-      <Card className="max-w-2xl p-6">
-        {allowed ? (
-          <ConnectStoreForm />
-        ) : (
-          <Alert tone="warning">Your role cannot connect stores. Ask the workspace owner.</Alert>
-        )}
+      <SectionTitle className="mb-2">Store details</SectionTitle>
+      <Card className="max-w-2xl p-5">
+        {allowed ? <ConnectStoreForm baseUrl={getAppUrl()} /> : <Alert tone="warning">Your role cannot connect stores. Ask the workspace owner.</Alert>}
       </Card>
     </>
   );

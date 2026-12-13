@@ -18,7 +18,7 @@ const rotateStamped = stamped<CredentialsState>(rotateKeyAction);
 const reconnectStamped = stamped<CredentialsState>(reconnectAction);
 const disconnectStamped = stamped(disconnectAction);
 
-export function IntegrationActions({ storeId, status }: { storeId: string; status: IntegrationStatus }) {
+export function IntegrationActions({ storeId, status, baseUrl }: { storeId: string; status: IntegrationStatus; baseUrl?: string }) {
   const [rotateState, rotate] = useActionState<Stamped<CredentialsState>, FormData>(rotateStamped, { ok: false });
   const [reconnectState, reconnect] = useActionState<Stamped<CredentialsState>, FormData>(reconnectStamped, { ok: false });
   const [disconnectState, disconnect] = useActionState(disconnectStamped, { ok: false });
@@ -38,7 +38,7 @@ export function IntegrationActions({ storeId, status }: { storeId: string; statu
       {issued?.secret && (
         <>
           {issued.message && <Alert tone="success">{issued.message}</Alert>}
-          <CredentialsPanel secret={issued.secret} />
+          <CredentialsPanel secret={issued.secret} baseUrl={baseUrl} />
         </>
       )}
       {latest && !latest.ok && latest.message && latest !== disconnectState && <Alert>{latest.message}</Alert>}
@@ -62,7 +62,7 @@ export function IntegrationActions({ storeId, status }: { storeId: string; statu
             </form>
             {!confirming && (
               <Button type="button" variant="danger" onClick={() => setConfirming(true)}>
-                Disconnect…
+                Disconnect
               </Button>
             )}
           </>
@@ -70,11 +70,10 @@ export function IntegrationActions({ storeId, status }: { storeId: string; statu
       </div>
 
       {confirming && status !== "disconnected" && (
-        <form action={disconnect} className="flex flex-col gap-3 rounded-lg border border-danger-700/30 bg-danger-50 p-4">
+        <form action={disconnect} className="flex flex-col gap-3 rounded-md border border-danger-700/30 bg-danger-50 p-4">
           <input type="hidden" name="storeId" value={storeId} />
           <p className="text-sm text-danger-700">
-            Disconnecting revokes all server keys. New events from this store will be rejected and automations for it will stop.
-            Events already received are kept.
+            Revokes all server keys. New events are rejected and automations for this store stop. Events already received are kept.
           </p>
           <Field label="Type DISCONNECT to confirm" name="confirm" error={disconnectState.fieldErrors?.confirm}>
             <Input name="confirm" autoComplete="off" invalid={!!disconnectState.fieldErrors?.confirm} />

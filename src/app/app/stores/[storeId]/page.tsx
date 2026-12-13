@@ -8,7 +8,9 @@ import { getStore, hasSellableProduct, nativeStoreChecklist, publishBlockers } f
 import { getStoreIntegration, listActiveKeys } from "@/server/modules/integrations";
 import { listRecentEvents } from "@/server/modules/events";
 import { isDomainError } from "@/server/modules/errors";
-import { Card, KeyValue, PageHeader } from "@/components/ui";
+import { Card, KeyValue, PageHeader, SectionTitle, TableWrap, tableClass, tdClass, thClass, theadClass } from "@/components/ui";
+import { Icon, StatusGlyph } from "@/components/icons";
+import { getAppUrl } from "@/lib/app-url";
 import { StatusBadge } from "@/components/status-badge";
 import { eventStatusMeta, integrationStatusMeta, storeStatusMeta } from "@/lib/status";
 import { formatDateTime, formatRelative } from "@/lib/format";
@@ -27,18 +29,18 @@ export default async function StorePage({ params }: { params: Promise<{ storeId:
 
   return (
     <>
-      <nav aria-label="Breadcrumb" className="mb-3 text-sm text-graphite-500">
-        <Link href="/app/stores" className="hover:underline">
-          Stores
-        </Link>{" "}
-        / <span className="text-graphite-700">{store.name}</span>
-      </nav>
       <PageHeader
-        eyebrow={store.mode === "native" ? "DigiTechzo store" : "Connected store · Custom website"}
+        breadcrumb={[{ label: "Stores", href: "/app/stores" }, { label: store.name }]}
+        eyebrow={
+          <span className="inline-flex items-center gap-1.5">
+            <Icon name={store.mode === "native" ? "stores" : "integrations"} size="sm" />
+            {store.mode === "native" ? "DigiTechzo store" : "Connected store · Custom website"}
+          </span>
+        }
         title={
-          <span className="flex flex-wrap items-center gap-3">
+          <span className="flex flex-wrap items-center gap-2">
             {store.name}
-            <span data-testid="store-status">
+            <span data-testid="store-status" className="text-base font-normal">
               <StatusBadge meta={storeStatusMeta[store.status]} />
             </span>
           </span>
@@ -55,7 +57,6 @@ export default async function StorePage({ params }: { params: Promise<{ storeId:
       )}
     </>
   );
-
 }
 
 async function ConnectedStoreView({ store, ctx }: { store: Store; ctx: TenantContext }) {
@@ -66,102 +67,127 @@ async function ConnectedStoreView({ store, ctx }: { store: Store; ctx: TenantCon
     listActiveKeys(db, ctx, storeId),
     can(ctx.role, "events.read") ? listRecentEvents(db, ctx, storeId, 25) : Promise.resolve(null),
   ]);
-  if (!integration) return <Card className="p-5 text-sm">No integration found for this store.</Card>;
+  if (!integration) return <Card className="p-4 text-sm">No integration found for this store.</Card>;
   const now = new Date();
+  const meta = integrationStatusMeta[integration.status];
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       <StatusWatcher storeId={storeId} status={integration.status} />
-      <Card className="p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-sm font-semibold text-navy-900">Connection health</h2>
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-graphite-200 px-4 py-3">
+          <SectionTitle icon="integrations">Connection</SectionTitle>
           <span data-testid="integration-status">
-            <StatusBadge meta={integrationStatusMeta[integration.status]} />
+            <StatusBadge meta={meta} />
           </span>
         </div>
-        <p className="mt-2 text-sm text-graphite-700">{integrationStatusMeta[integration.status].hint}</p>
-        <dl className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          <KeyValue label="Website">{store.websiteUrl ?? "—"}</KeyValue>
-          <KeyValue label="Last event received">
-            {integration.lastEventAt ? (
-              <>
-                {formatRelative(integration.lastEventAt, now)}
-                <div className="text-xs text-graphite-500">{formatDateTime(integration.lastEventAt)}</div>
-              </>
-            ) : (
-              "No events yet"
-            )}
-          </KeyValue>
-          {integration.connectedAt && <KeyValue label="Connected since">{formatDateTime(integration.connectedAt)}</KeyValue>}
-          <KeyValue label="Capabilities">Server events (orders, payments, carts)</KeyValue>
-        </dl>
-        <div className="mt-5 border-t border-graphite-200 pt-4">
-          <div className="text-xs font-medium uppercase tracking-wide text-graphite-500">Active server keys</div>
+        <div className="px-4 py-4">
+          {integration.status !== "connected" && <p className="mb-4 text-sm text-graphite-700">{meta.hint}</p>}
+          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <KeyValue label="Website">{store.websiteUrl ?? "—"}</KeyValue>
+            <KeyValue label="Last event">
+              {integration.lastEventAt ? (
+                <span title={formatDateTime(integration.lastEventAt)}>{formatRelative(integration.lastEventAt, now)}</span>
+              ) : (
+                "No events yet"
+              )}
+            </KeyValue>
+            <KeyValue label="Connected since">{integration.connectedAt ? formatDateTime(integration.connectedAt) : "—"}</KeyValue>
+            <KeyValue label="Receives">Orders, payments, carts</KeyValue>
+          </dl>
+        </div>
+        <div className="border-t border-graphite-200">
+          <div className="flex items-center gap-2 px-4 pt-3 text-xs font-medium text-graphite-500">
+            <Icon name="developers" size="sm" />
+            Active server keys
+          </div>
           {keys.length === 0 ? (
-            <p className="mt-1 text-sm text-graphite-700">No active keys.</p>
+            <p className="px-4 pb-3 pt-1 text-sm text-graphite-700">None.</p>
           ) : (
-            <ul className="mt-2 flex flex-col gap-1 text-sm">
-              {keys.map((k) => (
-                <li key={k.id} className="flex flex-wrap gap-x-4 gap-y-1">
-                  <code className="font-mono text-xs">{k.prefix}…</code>
-                  <span className="text-graphite-500">
-                    created {formatDateTime(k.createdAt)} · last used {formatRelative(k.lastUsedAt, now)}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <TableWrap>
+              <table className={`${tableClass} mt-1`}>
+                <thead className="text-xs text-graphite-500">
+                  <tr>
+                    <th scope="col" className="px-4 py-1.5 font-medium">Key</th>
+                    <th scope="col" className="hidden px-4 py-1.5 font-medium sm:table-cell">Created</th>
+                    <th scope="col" className="px-4 py-1.5 font-medium">Last used</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-graphite-100">
+                  {keys.map((k) => (
+                    <tr key={k.id}>
+                      <td className="px-4 py-2 font-mono text-xs">{k.prefix}…</td>
+                      <td className="hidden whitespace-nowrap px-4 py-2 text-graphite-700 sm:table-cell">{formatDateTime(k.createdAt)}</td>
+                      <td className="whitespace-nowrap px-4 py-2 text-graphite-700">{formatRelative(k.lastUsedAt, now)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableWrap>
           )}
         </div>
         {can(ctx.role, "integration.manage") && (
-          <div className="mt-5 border-t border-graphite-200 pt-4">
-            <IntegrationActions storeId={storeId} status={integration.status} />
+          <div className="border-t border-graphite-200 px-4 py-3">
+            <IntegrationActions storeId={storeId} status={integration.status} baseUrl={getAppUrl()} />
           </div>
         )}
       </Card>
 
       <Card>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-graphite-200 px-5 py-3">
-          <h2 className="text-sm font-semibold text-navy-900">Recent events</h2>
-          <span className="text-xs text-graphite-500">Data as of {formatDateTime(now)}</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-graphite-200 px-4 py-3">
+          <SectionTitle icon="orders">Recent events</SectionTitle>
+          <span className="text-xs text-graphite-500">As of {formatDateTime(now)}</span>
         </div>
         {events === null ? (
-          <p className="px-5 py-6 text-sm text-graphite-700">Your role cannot view the event log.</p>
+          <p className="px-4 py-5 text-sm text-graphite-700">Your role cannot view the event log.</p>
         ) : events.length === 0 ? (
-          <p className="px-5 py-6 text-sm text-graphite-700">
-            No events received yet. Send a test event with your server key — see the{" "}
+          <p className="px-4 py-5 text-sm text-graphite-700">
+            No events yet.{" "}
             <Link href="/app/developers" className="font-medium text-accent-700 hover:underline">
-              Developer Center
+              Send a test event
             </Link>
-            .
           </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[40rem] text-left text-sm" data-testid="events-table">
-              <thead className="text-xs uppercase tracking-wide text-graphite-500">
-                <tr>
-                  <th scope="col" className="px-5 py-2 font-medium">Event</th>
-                  <th scope="col" className="px-5 py-2 font-medium">Event ID</th>
-                  <th scope="col" className="px-5 py-2 font-medium">Occurred</th>
-                  <th scope="col" className="px-5 py-2 font-medium">Received</th>
-                  <th scope="col" className="px-5 py-2 font-medium">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-graphite-200">
-                {events.map((e) => (
-                  <tr key={e.id}>
-                    <td className="px-5 py-2 font-mono text-xs">{e.eventName}</td>
-                    <td className="max-w-[12rem] truncate px-5 py-2 font-mono text-xs" title={e.eventId}>
-                      {e.eventId}
-                    </td>
-                    <td className="px-5 py-2 text-graphite-700">{formatDateTime(e.occurredAt)}</td>
-                    <td className="px-5 py-2 text-graphite-700">{formatDateTime(e.receivedAt)}</td>
-                    <td className="px-5 py-2">
-                      <StatusBadge meta={eventStatusMeta[e.processingStatus]} />
-                    </td>
+          <>
+            <ul className="divide-y divide-graphite-200 md:hidden">
+              {events.map((e) => (
+                <li key={e.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                  <div className="min-w-0">
+                    <div className="truncate font-mono text-xs text-graphite-900">{e.eventName}</div>
+                    <div className="mt-0.5 text-xs text-graphite-500">{formatDateTime(e.receivedAt)}</div>
+                  </div>
+                  <StatusBadge meta={eventStatusMeta[e.processingStatus]} />
+                </li>
+              ))}
+            </ul>
+            <TableWrap className="hidden md:block">
+              <table className={tableClass} data-testid="events-table">
+                <thead className={theadClass}>
+                  <tr>
+                    <th scope="col" className={thClass}>Event</th>
+                    <th scope="col" className={thClass}>Event ID</th>
+                    <th scope="col" className={thClass}>Occurred</th>
+                    <th scope="col" className={thClass}>Received</th>
+                    <th scope="col" className={thClass}>Status</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-graphite-200">
+                  {events.map((e) => (
+                    <tr key={e.id}>
+                      <td className={`${tdClass} font-mono text-xs`}>{e.eventName}</td>
+                      <td className={`${tdClass} max-w-[12rem] truncate font-mono text-xs`} title={e.eventId}>
+                        {e.eventId}
+                      </td>
+                      <td className={`${tdClass} whitespace-nowrap text-graphite-700`}>{formatDateTime(e.occurredAt)}</td>
+                      <td className={`${tdClass} whitespace-nowrap text-graphite-700`}>{formatDateTime(e.receivedAt)}</td>
+                      <td className={tdClass}>
+                        <StatusBadge meta={eventStatusMeta[e.processingStatus]} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableWrap>
+          </>
         )}
       </Card>
     </div>
@@ -181,33 +207,31 @@ function NativeStoreView({
   const blockers = publishBlockers(store, catalogReady);
   const done = checklist.filter((c) => c.state === "complete").length;
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
-      <Card className="p-5">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-navy-900">Setup checklist</h2>
-          <span className="text-xs text-graphite-500">
+    <div className="grid gap-5 lg:grid-cols-[1fr_20rem] lg:items-start">
+      <Card>
+        <div className="flex items-center justify-between gap-2 border-b border-graphite-200 px-4 py-3">
+          <SectionTitle icon="check">Setup checklist</SectionTitle>
+          <span className="text-xs tabular-nums text-graphite-500">
             {done} of {checklist.length} complete
           </span>
         </div>
-        <ol className="mt-4 flex flex-col divide-y divide-graphite-200">
-          {checklist.map((item, i) => (
-            <li key={item.key} className="flex items-start gap-3 py-3" data-testid={`checklist-${item.key}`}>
+        <ol className="divide-y divide-graphite-200">
+          {checklist.map((item) => (
+            <li key={item.key} className="flex items-start gap-3 px-4 py-3" data-testid={`checklist-${item.key}`}>
               <span
                 aria-hidden="true"
                 className={
-                  item.state === "complete"
-                    ? "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-success-700 text-xs text-white"
-                    : "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-graphite-300 text-xs text-graphite-500"
+                  item.state === "complete" ? "mt-0.5 text-success-700" : item.state === "not_started" ? "mt-0.5 text-warning-700" : "mt-0.5 text-graphite-300"
                 }
               >
-                {item.state === "complete" ? "✓" : i + 1}
+                <StatusGlyph icon={item.state === "complete" ? "check" : item.state === "not_started" ? "circle" : "clock"} size="md" />
               </span>
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium text-graphite-900">
                   {item.title}
                   {item.required && <span className="ml-2 text-xs font-normal text-graphite-500">Required</span>}
                 </div>
-                <p className="text-sm text-graphite-700">{item.description}</p>
+                <p className="text-xs text-graphite-500">{item.description}</p>
                 {item.key === "catalog" && (
                   <Link href={`/app/stores/${store.id}/products`} className="text-sm font-medium text-accent-700 hover:underline">
                     Manage products
@@ -217,31 +241,31 @@ function NativeStoreView({
               <span className="shrink-0 text-xs font-medium">
                 {item.state === "complete" && <span className="text-success-700">Complete</span>}
                 {item.state === "not_started" && <span className="text-warning-700">Not started</span>}
-                {item.state === "unavailable" && <span className="text-graphite-500">Available in a later release</span>}
+                {item.state === "unavailable" && <span className="text-graphite-500">Planned</span>}
               </span>
             </li>
           ))}
         </ol>
       </Card>
-      <div className="flex flex-col gap-6">
-        <Card className="p-5">
-          <h2 className="text-sm font-semibold text-navy-900">Store profile</h2>
-          <dl className="mt-4 grid gap-4">
+      <Card>
+        <div className="px-4 py-4">
+          <SectionTitle icon="settings">Store profile</SectionTitle>
+          <dl className="mt-3 grid grid-cols-2 gap-3">
             <KeyValue label="Country">{store.country}</KeyValue>
             <KeyValue label="Currency">{store.currency}</KeyValue>
             <KeyValue label="Time zone">{store.timezone}</KeyValue>
             <KeyValue label="Created">{formatDateTime(store.createdAt, store.timezone)}</KeyValue>
           </dl>
-        </Card>
-        <Card className="p-5">
-          <h2 className="text-sm font-semibold text-navy-900">Publish</h2>
+        </div>
+        <div className="border-t border-graphite-200 px-4 py-4">
+          <SectionTitle icon="stores">Publish</SectionTitle>
           {store.status === "active" ? (
-            <p className="mt-2 text-sm text-success-700">Published {formatDateTime(store.publishedAt, store.timezone)}.</p>
+            <p className="mt-2 text-sm text-success-700">Published {formatDateTime(store.publishedAt, store.timezone)}</p>
           ) : (
             <PublishForm storeId={store.id} blockers={blockers.map((b) => b.title)} canPublish={canPublish} />
           )}
-        </Card>
-      </div>
+        </div>
+      </Card>
     </div>
   );
 }

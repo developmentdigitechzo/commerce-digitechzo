@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { StatusGlyph } from "@/components/icons";
 import type { IntegrationStatus } from "@/server/db/schema";
 
 const WATCH: IntegrationStatus[] = ["authorization_pending", "validating", "syncing", "reconnecting"];
@@ -46,8 +47,9 @@ export function StatusWatcher({ storeId, status }: { storeId: string; status: In
 
   if (!WATCH.includes(status)) return null;
   return (
-    <p role="status" aria-live="polite" className="text-xs text-graphite-500">
-      Watching for your first event — this page updates automatically.
+    <p role="status" aria-live="polite" className="flex items-center gap-1.5 text-xs text-graphite-500">
+      <StatusGlyph icon="spinner" />
+      Waiting for the first event. This page updates automatically.
     </p>
   );
 }
