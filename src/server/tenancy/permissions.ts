@@ -28,6 +28,7 @@ export const actions = [
   "orders.read",
   "orders.write",
   "storefront.manage",
+  "template.manage",
 ] as const;
 export type Action = (typeof actions)[number];
 
@@ -55,6 +56,7 @@ const matrix: Record<Role, ReadonlySet<Action>> = {
     "orders.read",
     "orders.write",
     "storefront.manage",
+    "template.manage",
   ]),
   manager: new Set<Action>([
     "store.read",
@@ -70,6 +72,7 @@ const matrix: Record<Role, ReadonlySet<Action>> = {
     "orders.read",
     "orders.write",
     "storefront.manage",
+    "template.manage",
   ]),
   staff: new Set<Action>(["store.read", "integration.read", "catalogue.read", "orders.read", "orders.write"]),
   analyst: new Set<Action>(["store.read", "integration.read", "events.read", "ai.read", "automation.read", "catalogue.read", "usage.read", "orders.read"]),
