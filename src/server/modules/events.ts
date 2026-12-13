@@ -7,22 +7,10 @@ import { authorize, type TenantContext } from "@/server/tenancy/permissions";
 import { recordAudit } from "./audit";
 import { getStore } from "./stores";
 import { SECRET_PREFIX } from "./integrations";
+import { EVENT_NAMES } from "./event-names";
+import { applyAutomationsForEventSafely } from "./automation-intake";
 
-/** Allow-listed canonical event names (PRD §8.3–8.4, Business Logic §6.4). */
-export const EVENT_NAMES = [
-  "test_event",
-  "product_viewed",
-  "search_performed",
-  "add_to_cart",
-  "remove_from_cart",
-  "checkout_started",
-  "customer_identified",
-  "order_created",
-  "payment_completed",
-  "order_completed",
-  "order_cancelled",
-  "refund_created",
-] as const;
+export { EVENT_NAMES, type EventName } from "./event-names";
 
 export const SUPPORTED_SCHEMA_VERSIONS = [1] as const;
 export const MAX_EVENT_BYTES = 32 * 1024;
@@ -235,6 +223,18 @@ export async function ingestEvent(
     if (inserted.length === 0) {
       return { ok: true as const, status: "duplicate" as const, traceId, eventId: env.event_id };
     }
+
+    // Same transaction as the event insert: runs are created atomically, idempotently, and a defect
+    // in automation code (savepoint) can never reject the event. See automation-intake.ts.
+    await applyAutomationsForEventSafely(tx as unknown as Db, {
+      tenantId: key.tenantId,
+      storeId: key.storeId,
+      eventRowId: inserted[0]!.id,
+      eventName: env.event_name,
+      occurredAt,
+      payload: { subject: env.subject ?? {}, data: env.data },
+      now,
+    });
 
     await tx
       .update(integrations)

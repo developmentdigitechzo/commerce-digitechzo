@@ -29,7 +29,17 @@ export const integrationTransitions: Machine<IntegrationStatus> = {
 
 export const operationTransitions: Machine<OperationStatus> = {
   queued: ["in_progress", "cancelled", "paused"],
-  in_progress: ["completed", "partially_completed", "failed", "waiting_external", "needs_attention", "queued"],
+  // cancelled/paused from in_progress: a worker honours a stop rule / pause at a safe checkpoint.
+  in_progress: [
+    "completed",
+    "partially_completed",
+    "failed",
+    "waiting_external",
+    "needs_attention",
+    "queued",
+    "cancelled",
+    "paused",
+  ],
   waiting_external: ["in_progress", "completed", "failed", "needs_attention"],
   paused: ["queued", "cancelled"],
   needs_attention: ["queued", "cancelled"],
