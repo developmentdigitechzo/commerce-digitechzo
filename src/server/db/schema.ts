@@ -22,6 +22,7 @@ import {
   unique,
   index,
   uniqueIndex,
+  bigint,
   foreignKey,
 } from "drizzle-orm/pg-core";
 
@@ -294,6 +295,95 @@ export const auditLogs = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("audit_tenant_idx").on(t.tenantId, t.createdAt)],
+);
+
+/* ---------------------------------------------------- AI usage & cost ledger */
+
+export const aiRequestStatusEnum = pgEnum("ai_request_status", [
+  "reserved", // admitted and counted against the cap; provider call in flight
+  "succeeded",
+  "failed",
+  "timed_out",
+  "rejected", // refused before any provider call (cap, policy, disabled)
+]);
+
+/**
+ * Versioned provider/model pricing (provider COST, not merchant price). Values are supplied
+ * by configuration after checking the provider's official pricing page; never hardcoded in code.
+ */
+export const aiPricing = pgTable(
+  "ai_pricing",
+  {
+    id: id(),
+    provider: text("provider").notNull(),
+    model: text("model").notNull(),
+    /** Micro-units of `currency` per 1,000,000 tokens (1 USD = 1,000,000 micros). */
+    inputMicrosPerMTok: bigint("input_micros_per_mtok", { mode: "number" }).notNull(),
+    outputMicrosPerMTok: bigint("output_micros_per_mtok", { mode: "number" }).notNull(),
+    currency: text("currency").notNull(),
+    effectiveFrom: timestamp("effective_from", { withTimezone: true }).notNull(),
+    /** Where/when the numbers were verified, e.g. "provider pricing page, 2026-12-13". */
+    verificationNote: text("verification_note").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [unique("ai_pricing_version_key").on(t.provider, t.model, t.effectiveFrom)],
+);
+
+/** Per-tenant AI cap. Overage is BLOCKED unless a founder-approved billing setup says otherwise. */
+export const aiTenantLimits = pgTable("ai_tenant_limits", {
+  tenantId: uuid("tenant_id")
+    .primaryKey()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  /** Calendar-month cap in tokens (input + output). Null = no merchant cap configured. */
+  monthlyUnitCap: bigint("monthly_unit_cap", { mode: "number" }),
+  overagePolicy: text("overage_policy").notNull().default("block"), // block | allow
+  alertThresholdPct: integer("alert_threshold_pct").notNull().default(80),
+  updatedAt: updatedAt(),
+});
+
+export const aiUsage = pgTable(
+  "ai_usage",
+  {
+    id: id(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    storeId: uuid("store_id"),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    /** Caller-supplied idempotency key: a retry/replay never meters twice. */
+    requestId: text("request_id").notNull(),
+    featureKey: text("feature_key").notNull(),
+    taskType: text("task_type").notNull(),
+    provider: text("provider"),
+    model: text("model"),
+    operation: text("operation").notNull().default("text_generation"),
+    status: aiRequestStatusEnum("status").notNull(),
+    errorCategory: text("error_category"),
+    inputUnits: integer("input_units").notNull().default(0),
+    outputUnits: integer("output_units").notNull().default(0),
+    /** Units reserved against the cap while the call is in flight. */
+    reservedUnits: integer("reserved_units").notNull().default(0),
+    costEstimateMicros: bigint("cost_estimate_micros", { mode: "number" }),
+    /** Filled only by reconciliation against authoritative provider data. */
+    costActualMicros: bigint("cost_actual_micros", { mode: "number" }),
+    currency: text("currency"),
+    pricingId: uuid("pricing_id").references(() => aiPricing.id),
+    fallbackFrom: text("fallback_from"),
+    fallbackTo: text("fallback_to"),
+    attempts: integer("attempts").notNull().default(0),
+    traceId: text("trace_id").notNull(),
+    requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    /** Safe operational metadata only. Never prompts, outputs or secrets. */
+    metadata: jsonb("metadata").notNull().default({}),
+  },
+  (t) => [
+    foreignKey({ columns: [t.tenantId, t.storeId], foreignColumns: [stores.tenantId, stores.id] }).onDelete(
+      "cascade",
+    ),
+    unique("ai_usage_tenant_request_key").on(t.tenantId, t.requestId),
+    index("ai_usage_tenant_time_idx").on(t.tenantId, t.requestedAt),
+  ],
 );
 
 export type User = typeof users.$inferSelect;

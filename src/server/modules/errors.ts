@@ -5,7 +5,9 @@ export type DomainErrorCode =
   | "conflict"
   | "invalid_transition"
   | "unauthenticated"
-  | "rate_limited";
+  | "rate_limited"
+  | "limit_reached"
+  | "unavailable";
 
 /**
  * Expected business error with a safe, user-facing message.
