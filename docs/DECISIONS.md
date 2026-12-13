@@ -1,0 +1,42 @@
+# Decisions
+
+Two parts: **A. Decided** (ADR-style, settled by founder specs or by the build) and **B. Waiting for the founder**. Related: [PRD_CONSOLIDATED.md](PRD_CONSOLIDATED.md) conflict log (C-xx), [BACKLOG.md](BACKLOG.md), [ARCHITECTURE.md](ARCHITECTURE.md).
+
+Standing rule: no paid service, production deployment, live messaging, domain/DNS change or destructive migration without founder approval.
+
+## A. Decided
+
+| ID | Decision | Why / source | Consequence |
+|---|---|---|---|
+| ADR-01 | Build from scratch in this repository; do not reuse the earlier Zuhi codebase | Founder confirmed; conflict C-01 | No copied code. Cost directive's "reuse Zuhi" is superseded |
+| ADR-02 | One shared foundation (tenants, events, automation, AI, analytics) before either path deepens; both paths shown as equals | PRD vs Blueprint, C-02 | Native commerce modules follow the foundation |
+| ADR-03 | Brand line is "Commerce, Connected."; no prices or plan names shown publicly | Brand directive, C-03, C-15 | Homepage uses it |
+| ADR-04 | Modular monolith on Next.js 16 / TypeScript / Drizzle / PostgreSQL; PGlite for local and tests | Cost directive, C-08 | No microservices, no queue service yet |
+| ADR-05 | Tenant isolation by `tenant_id` plus composite foreign keys plus mandatory service filtering; RLS optional later | Blueprint 10.3, C-18 | See ARCHITECTURE section 4 |
+| ADR-06 | Event envelope follows the PRD (`event_id`, `event_name`, `schema_version`, `occurred_at`, `subject`, `data`); tenant and store come only from the API key | PRD wins, C-04 | Body-supplied tenant ids are rejected |
+| ADR-07 | Custom website API is the first integration; WooCommerce next; Shopify after review | C-09 | Only the custom path exists today |
+| ADR-08 | Secrets handling: API keys and sessions stored as hashes, shown once; no secret in code, logs or prompts | PRD 10, AI directive | Provider keys via server environment only |
+| ADR-09 | AI spend: per-tenant monthly cap, overage blocked by default, costs always "estimated" until reconciled, no prompts or outputs in the ledger | AI integration spec | Merchants cannot enable paid overage by themselves |
+| ADR-10 | Status truthfulness: Connected only after a real event; accepted is not delivered; unavailable features say so | Visibility spec | Setup checklist shows "unavailable", never "done" |
+| ADR-11 | Integration has 9 states (includes revocation pending/unknown, not built yet) | Visibility spec wins over Blueprint, C-12 | |
+| ADR-12 | The 1 GB host baseline is the design constraint until real hosting is measured | Cost directive, C-05 | Small pool, throttled hashing |
+| ADR-13 | StoreHippo is reference-only; nothing copied from it or any other project | Founder rule | |
+| ADR-14 | Work is done on session branches; Definition of Done requires fresh reviewer and bug-hunter agents and shown test evidence | CLAUDE.md | Unverified items are written as "NOT VERIFIED: reason" |
+
+## B. Waiting for the founder
+
+| ID | Question | Options and trade-off | Needed by | Blocks |
+|---|---|---|---|---|
+| D-01 | Where do we host the app and database? | Small VPS with self-managed Postgres (lowest fixed cost, we run backups); managed Postgres such as Supabase (less ops, recurring cost, can add row-level security); platform hosting such as Vercel (easy deploys, per-use cost, background jobs need extra design). Must be measured against the 1 GB baseline | Before any pilot | BL-PLT-09, -10, -11, -14, -16; BL-INT-05; BL-TEN-05 |
+| D-02 | Which payment provider for native checkout? | Depends on launch country; need fees, payout times, refund and webhook behaviour verified in official docs | Before native checkout | BL-PAY-01..04, BL-BIL-03 |
+| D-03 | Which AI provider accounts, and which data may go to each (sensitivity tiers)? Monthly spend ceiling? | OpenAI, Anthropic, Gemini each have different price and data-handling terms. Gateway is ready; prices are not loaded | Before any real AI call | BL-AIG-06, -07, -13; all AIF |
+| D-04 | First messaging channel and provider (WhatsApp, email, other)? Also which email provider for sign-up verification and password reset | WhatsApp needs business verification, approved templates, per-conversation cost; email is cheaper but different consent rules | Before automation can send | BL-MSG-02..06, BL-ACC-04, -05, BL-TEN-03 |
+| D-05 | Launch geography, currency and tax model: global-first or India-first (INR, HSN)? | Specs conflict (C-06). India-first needs GST/HSN rules and UPI/COD; global-first needs multi-currency and regional tax | Before checkout and tax design | BL-TAX-01, BL-SHP-01, BL-PAY-04, BL-GOV-01, BL-AIF-11 |
+| D-06 | Legal and privacy: privacy policy, terms, consent wording, who is the data controller, which jurisdictions | Needs legal review; affects customer data, messaging consent, AI data handling | Before real merchant data | BL-GOV-01, -02 |
+| D-07 | Plans and pricing | Blueprint names four plans as a hypothesis; no prices decided. Limits are configuration | Before billing or pricing page | BL-BIL-02, -03, BL-WEB-04, BL-ONB-10 |
+| D-08 | Data retention and deletion rules: events, audit, disconnected stores, closed accounts, AI records | Longer retention helps support and audit; shorter reduces risk. Legal retention exceptions must be disclosed | Before pilot | BL-INT-09, BL-TEN-10, BL-AUD-04, BL-PLT-15, BL-CUS-04 |
+| D-09 | Shopify partner programme and app distribution route | Needs founder account and review rules checked | Before Shopify connector | BL-INT-08 |
+| D-10 | Shipping and carrier provider(s) | Depends on D-05 | Before carrier tracking | BL-FUL-02 |
+| D-11 | File and image storage (product media, exports) | Local disk is cheapest but ties to one server; object storage adds cost | Before media upload | BL-CAT-06 |
+| D-12 | Domain names and DNS ownership (app, storefront subdomains, email sending domain) | Founder-owned accounts only | Before pilot | BL-STF-02, BL-PLT-11 |
+| D-13 | Overall monthly infrastructure budget ceiling | Gives hard limit for D-01, D-03, D-04, D-11 | Before first paid service | BL-PLT-20 |
