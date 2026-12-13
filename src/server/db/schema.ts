@@ -409,3 +409,4 @@ export type OperationStatus = (typeof operationStatusEnum.enumValues)[number];
 /* Module schemas (one file per module so parallel work never conflicts). */
 export * from "./schema-catalogue";
 export * from "./schema-automation";
+export * from "./schema-usage";

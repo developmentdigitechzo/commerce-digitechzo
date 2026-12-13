@@ -1,3 +1,4 @@
+import { bumpCounter } from "./usage";
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/server/db/factory";
@@ -223,6 +224,9 @@ export async function ingestEvent(
     if (inserted.length === 0) {
       return { ok: true as const, status: "duplicate" as const, traceId, eventId: env.event_id };
     }
+
+    // Exact usage counter, same transaction as the event insert; duplicates returned above never count.
+    await bumpCounter(tx as unknown as Db, { tenantId: key.tenantId, storeId: key.storeId, metric: "events_received", delta: 1, now });
 
     // Same transaction as the event insert: runs are created atomically, idempotently, and a defect
     // in automation code (savepoint) can never reject the event. See automation-intake.ts.

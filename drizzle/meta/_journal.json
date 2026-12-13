@@ -43,6 +43,13 @@
       "when": 1797127369768,
       "tag": "0005_catalogue",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797127624692,
+      "tag": "0006_usage_counters",
+      "breakpoints": true
     }
   ]
 }
