@@ -417,3 +417,4 @@ export * from "./schema-catalogue";
 export * from "./schema-automation";
 export * from "./schema-usage";
 export * from "./schema-orders";
+export * from "./schema-pricing";

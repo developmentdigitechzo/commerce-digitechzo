@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import {
   adjustStockAction,
   archiveProductAction,
@@ -54,18 +54,36 @@ export function AddVariantForm({ storeId, productId, currency }: { storeId: stri
   );
 }
 
+const ADD_REASONS = [
+  { value: "restock", label: "Restock" },
+  { value: "returned", label: "Customer return" },
+  { value: "correction", label: "Count correction" },
+  { value: "other", label: "Other" },
+] as const;
+const REMOVE_REASONS = [
+  { value: "damaged", label: "Damaged or lost" },
+  { value: "correction", label: "Count correction" },
+  { value: "other", label: "Other" },
+] as const;
+
 export function AdjustStockForm({ storeId, variantId, sku }: { storeId: string; variantId: string; sku: string }) {
   const [state, action] = useActionState(adjustStockAction, { ok: false });
   const v = state.ok ? {} : (state.values ?? {});
   const fe = state.fieldErrors ?? {};
   const id = `adj-${variantId}`;
+  // Reasons must agree with the direction (the server rejects "restock" for a removal), so only
+  // offer the valid ones and reset the reason when the direction changes.
+  const [direction, setDirection] = useState<"add" | "remove">(v.direction === "remove" ? "remove" : "add");
+  const reasons = direction === "remove" ? REMOVE_REASONS : ADD_REASONS;
+  const [reason, setReason] = useState<string>(v.reason ?? reasons[0]!.value);
+  const reasonValue = reasons.some((r) => r.value === reason) ? reason : reasons[0]!.value;
   return (
     <form key={stateKey(state)} action={action} className="grid gap-3 sm:grid-cols-[8rem_7rem_1fr_auto]" noValidate aria-label={`Adjust stock for ${sku}`}>
       <input type="hidden" name="storeId" value={storeId} />
       <input type="hidden" name="variantId" value={variantId} />
       <div className="sm:col-span-4">{state.message && <Alert tone={state.ok ? "success" : "danger"}>{state.message}</Alert>}</div>
       <Field label="Change" name={`${id}-direction`}>
-        <Select name="direction" id={`${id}-direction`} defaultValue={v.direction ?? "add"}>
+        <Select name="direction" id={`${id}-direction`} value={direction} onChange={(e) => setDirection(e.target.value === "remove" ? "remove" : "add")}>
           <option value="add">Add stock</option>
           <option value="remove">Remove stock</option>
         </Select>
@@ -74,12 +92,12 @@ export function AdjustStockForm({ storeId, variantId, sku }: { storeId: string; 
         <Input name="quantity" id={`${id}-quantity`} inputMode="numeric" required defaultValue={v.quantity} invalid={!!(fe.quantity ?? fe.delta)} placeholder="0" />
       </Field>
       <Field label="Reason" name={`${id}-reason`} error={fe.reason}>
-        <Select name="reason" id={`${id}-reason`} defaultValue={v.reason ?? "restock"}>
-          <option value="restock">Restock</option>
-          <option value="correction">Count correction</option>
-          <option value="damaged">Damaged or lost</option>
-          <option value="returned">Customer return</option>
-          <option value="other">Other</option>
+        <Select name="reason" id={`${id}-reason`} value={reasonValue} onChange={(e) => setReason(e.target.value)}>
+          {reasons.map((r) => (
+            <option key={r.value} value={r.value}>
+              {r.label}
+            </option>
+          ))}
         </Select>
       </Field>
       <div className="flex items-end">

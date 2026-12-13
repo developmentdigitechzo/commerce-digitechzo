@@ -48,6 +48,9 @@ export default function Home() {
       <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
         <Logo className="text-navy-900 max-[480px]:[&_span_span]:hidden" />
         <nav className="flex items-center gap-2 text-sm">
+          <Link href="/pricing" className="inline-flex min-h-11 items-center whitespace-nowrap rounded-md px-3 text-graphite-700 hover:bg-graphite-100 md:min-h-10">
+            Pricing
+          </Link>
           <Link href="/login" className="inline-flex min-h-11 items-center whitespace-nowrap rounded-md px-3 text-graphite-700 hover:bg-graphite-100 md:min-h-10">
             Sign in
           </Link>
