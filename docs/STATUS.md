@@ -19,6 +19,7 @@ The foundation is built and tested: merchants can sign up, create a draft store 
 | Events | A website can send 12 kinds of events; duplicates are ignored; bad or oversized requests are refused; events appear in a log (last 25) | BL-EVT-01, -02 |
 | Live status | Store page shows connection health and refreshes itself, with a "Data as of" time | BL-UX-03 |
 | Developer page | Sample request, response codes, rules | BL-DEV-01 |
+| Usage counters (cost plan Phase 2) | Exact event counts per store per day, catalogue recount labelled reconciled, idempotent ledger for worker measurements. Unmeasured values show as not measured, never as zero. No screen yet and nothing is limited or blocked by it | cost plan §5 |
 | AI control layer | Per-merchant monthly limit, no silent overage, cost estimates recorded, secrets and card numbers masked before any AI call, provider selection and failure handling. Fake provider only | BL-AIG-01..05 |
 | Website | Homepage "Commerce, Connected." and sign-up/sign-in pages | BL-WEB-01, -02 |
 | Audit trail | Key actions are recorded (no screen to view them yet) | BL-AUD-01 |
@@ -46,6 +47,7 @@ The foundation is built and tested: merchants can sign up, create a draft store 
 | Event processing | Events are stored but not yet turned into orders, customers or analytics |
 | Connectors | WooCommerce plugin and Shopify not started; encrypted credential storage required first (BL-INT-05) |
 | Analytics dashboard | Not started; overview page shows no numbers on purpose |
+| Usage screens, alerts, platform-admin view, limits, media/bandwidth measurement | Not started (cost plan Phases 3-5); storage and platform-admin decisions pending. Sandbox baseline in [BASELINE.md](BASELINE.md) is not a production measurement |
 | Real AI providers and pricing | Not started; waiting on D-03 |
 | Team invitations, email verification, password reset, audit viewer | Not started |
 | Operations: hosting, backups, CI, logging, runbook, load test | Not started; hosting waits on D-01 |

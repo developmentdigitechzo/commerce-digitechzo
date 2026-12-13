@@ -24,14 +24,16 @@ export interface MetricDef {
   label: string;
   /** Where the number comes from, shown next to the value. */
   source: string;
+  /** Who may write it: the intake path (one bump per committed row) or trusted workers via recordUsage. */
+  ingestVia: "intake" | "record" | "reconcile";
 }
 
 /** Bounded metric vocabulary: free-form names would let cardinality grow without limit. */
 export const USAGE_METRICS = {
-  events_received: { kind: "cumulative", unit: "events", label: "Events received", source: "event intake" },
-  catalogue_products: { kind: "gauge", unit: "products", label: "Products (not archived)", source: "catalogue recount" },
-  catalogue_variants: { kind: "gauge", unit: "variants", label: "Variants (not archived)", source: "catalogue recount" },
-  job_runtime_ms: { kind: "cumulative", unit: "ms", label: "Background job runtime", source: "worker instrumentation" },
+  events_received: { kind: "cumulative", unit: "events", label: "Events received", source: "event intake", ingestVia: "intake" },
+  catalogue_products: { kind: "gauge", unit: "products", label: "Products (not archived)", source: "catalogue recount", ingestVia: "reconcile" },
+  catalogue_variants: { kind: "gauge", unit: "variants", label: "Variants (not archived, in non-archived products)", source: "catalogue recount", ingestVia: "reconcile" },
+  job_runtime_ms: { kind: "cumulative", unit: "ms", label: "Background job runtime", source: "worker instrumentation", ingestVia: "record" },
 } as const satisfies Record<string, MetricDef>;
 export type UsageMetric = keyof typeof USAGE_METRICS;
 
@@ -103,9 +105,18 @@ export async function recordUsage(db: Db, input: RecordUsageInput): Promise<{ re
   const parsed = recordSchema.safeParse(input);
   if (!parsed.success) throw new DomainError("validation", "Invalid usage record.");
   const v = parsed.data;
+  const now = Date.now();
+  const valid = (d: Date) => Number.isFinite(d.getTime()) && d.getUTCFullYear() >= 2020 && d.getUTCFullYear() <= 2100;
+  if (!valid(v.windowStart) || !valid(v.windowEnd)) throw new DomainError("validation", "Usage window is out of range.");
   if (v.windowEnd < v.windowStart) throw new DomainError("validation", "Usage window ends before it starts.");
-  if (USAGE_METRICS[v.metric].kind !== "cumulative") {
-    throw new DomainError("validation", "Gauge metrics are set by reconciliation.");
+  if (v.windowEnd.getTime() > now + 5 * 60_000) throw new DomainError("validation", "Usage window is in the future.");
+  // One window = one UTC day bucket, so a window can never be split or land on the wrong day.
+  const lastMs = new Date(Math.max(v.windowStart.getTime(), v.windowEnd.getTime() - 1));
+  if (dayPeriod(lastMs) !== dayPeriod(v.windowStart)) {
+    throw new DomainError("validation", "A usage window must stay inside one UTC day.");
+  }
+  if (USAGE_METRICS[v.metric].ingestVia !== "record") {
+    throw new DomainError("validation", "This metric is not written through recordUsage.");
   }
   return db.transaction(async (tx) => {
     const inserted = await tx
@@ -122,7 +133,7 @@ export async function recordUsage(db: Db, input: RecordUsageInput): Promise<{ re
         accuracy: v.accuracy,
         idempotencyKey: v.idempotencyKey,
       })
-      .onConflictDoNothing({ target: [usageRecords.tenantId, usageRecords.storeId, usageRecords.idempotencyKey] })
+      .onConflictDoNothing({ target: [usageRecords.tenantId, usageRecords.storeId, usageRecords.metric, usageRecords.idempotencyKey] })
       .returning({ id: usageRecords.id });
     if (inserted.length === 0) return { recorded: false };
     await bumpCounter(tx as unknown as Db, {
@@ -132,7 +143,7 @@ export async function recordUsage(db: Db, input: RecordUsageInput): Promise<{ re
       delta: v.quantity,
       source: v.source,
       accuracy: v.accuracy,
-      now: v.windowEnd,
+      now: v.windowStart,
     });
     return { recorded: true };
   });
@@ -170,7 +181,10 @@ export async function reconcileCatalogueForStore(
     const [v] = await tx
       .select({ n: count() })
       .from(variants)
-      .where(and(eq(variants.tenantId, tenantId), eq(variants.storeId, storeId), isNull(variants.archivedAt)));
+      .innerJoin(products, and(eq(products.tenantId, variants.tenantId), eq(products.storeId, variants.storeId), eq(products.id, variants.productId)))
+      .where(
+        and(eq(variants.tenantId, tenantId), eq(variants.storeId, storeId), isNull(variants.archivedAt), ne(products.status, "archived")),
+      );
     const result = { products: Number(p?.n ?? 0), variants: Number(v?.n ?? 0) };
     await setGauge(tx as unknown as Db, tenantId, storeId, "catalogue_products", result.products, now);
     await setGauge(tx as unknown as Db, tenantId, storeId, "catalogue_variants", result.variants, now);
@@ -215,7 +229,7 @@ export async function reconcileStaleStores(db: Db, opts: { limit?: number; now?:
       ),
     )
     .where(and(eq(stores.mode, "native")))
-    .orderBy(sql`${usageCounters.updatedAt} asc nulls first`)
+    .orderBy(sql`${usageCounters.updatedAt} asc nulls first`, stores.id)
     .limit(limit);
   for (const r of rows) await reconcileCatalogueForStore(db, r.tenantId, r.id, now);
   return rows.length;
@@ -226,8 +240,10 @@ export interface UsageLine {
   label: string;
   unit: string;
   kind: MetricKind;
-  quantity: number;
-  accuracy: UsageAccuracy;
+  /** null = never measured (not zero, not estimated). */
+  quantity: number | null;
+  accuracy: UsageAccuracy | null;
+  measured: boolean;
   source: string;
   /** Window the number covers: gauges are "as of" a time, cumulative values cover the day range. */
   windowStart: string | null;
@@ -263,16 +279,17 @@ export async function getUsageOverview(
       const row = mine.find((r) => r.period === GAUGE_PERIOD);
       lines.push({
         metric, label: def.label, unit: def.unit, kind: def.kind,
-        quantity: row?.quantity ?? 0,
-        // Never measured => say so rather than showing a confident zero.
-        accuracy: row?.accuracy ?? "estimated",
+        // Never measured => null, not a confident zero and not an "estimate".
+        quantity: row ? row.quantity : null,
+        accuracy: row ? row.accuracy : null,
+        measured: Boolean(row),
         source: row ? row.source : "not measured yet",
         windowStart: null,
         windowEnd: now.toISOString(),
         asOf: row ? row.updatedAt.toISOString() : null,
       });
     } else {
-      const inWindow = mine.filter((r) => r.period !== GAUGE_PERIOD && r.period >= fromPeriod);
+      const inWindow = mine.filter((r) => r.period !== GAUGE_PERIOD && r.period >= fromPeriod && r.period <= dayPeriod(now));
       const accuracy: UsageAccuracy = inWindow.some((r) => r.accuracy === "estimated")
         ? "estimated"
         : inWindow.some((r) => r.accuracy === "reconciled")
@@ -281,8 +298,8 @@ export async function getUsageOverview(
       lines.push({
         metric, label: def.label, unit: def.unit, kind: def.kind,
         quantity: inWindow.reduce((s, r) => s + r.quantity, 0),
-        accuracy, source: def.source,
-        windowStart: from.toISOString(), windowEnd: now.toISOString(), asOf: null,
+        accuracy, measured: true, source: def.source,
+        windowStart: `${fromPeriod}T00:00:00.000Z`, windowEnd: now.toISOString(), asOf: null,
       });
     }
   }

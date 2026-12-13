@@ -65,7 +65,7 @@ export const usageRecords = pgTable(
   },
   (t) => [
     foreignKey({ name: "usage_records_store_fk", columns: [t.tenantId, t.storeId], foreignColumns: [stores.tenantId, stores.id] }).onDelete("cascade"),
-    unique("usage_records_idem_key").on(t.tenantId, t.storeId, t.idempotencyKey),
+    unique("usage_records_idem_key").on(t.tenantId, t.storeId, t.metric, t.idempotencyKey),
     index("usage_records_store_metric_idx").on(t.tenantId, t.storeId, t.metric, t.recordedAt),
     check("usage_records_window", sql`${t.windowEnd} >= ${t.windowStart}`),
   ],

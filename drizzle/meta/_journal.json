@@ -50,6 +50,13 @@
       "when": 1797127624692,
       "tag": "0006_usage_counters",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797127969335,
+      "tag": "0007_usage_idem_per_metric",
+      "breakpoints": true
     }
   ]
 }

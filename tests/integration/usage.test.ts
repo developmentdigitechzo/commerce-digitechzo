@@ -64,7 +64,40 @@ describe("usage: idempotent recording", () => {
     await expect(recordUsage(db, { ...ok, quantity: 1.5 })).rejects.toMatchObject({ code: "validation" });
     await expect(recordUsage(db, { ...ok, metric: "catalogue_products" })).rejects.toMatchObject({ code: "validation" });
     await expect(recordUsage(db, { ...ok, windowEnd: new Date("2026-04-01T00:00:00Z") })).rejects.toMatchObject({ code: "validation" });
+    // future, extreme, multi-day and intake-only metrics are refused with a domain error
+    const future = new Date(Date.now() + 3_600_000);
+    await expect(recordUsage(db, { ...ok, windowStart: future, windowEnd: future })).rejects.toMatchObject({ code: "validation" });
+    await expect(recordUsage(db, { ...ok, windowEnd: new Date(8.6e15) })).rejects.toMatchObject({ code: "validation" });
+    await expect(recordUsage(db, { ...ok, windowStart: new Date("2026-05-01T23:00:00Z"), windowEnd: new Date("2026-05-02T01:00:00Z") })).rejects.toMatchObject({ code: "validation" });
+    await expect(recordUsage(db, { ...ok, metric: "events_received" })).rejects.toMatchObject({ code: "validation" });
     await expect(bumpCounter(db, { tenantId: ctx.tenantId, storeId: store.id, metric: "catalogue_products", delta: 1 })).rejects.toMatchObject({ code: "validation" });
+  });
+});
+
+describe("usage: review regressions", () => {
+  it("the same key may be used for different metrics without one being dropped", async () => {
+    const ctx = await makeTenant(db, "ur1");
+    const store = await createNativeStore(db, ctx, profile);
+    const base = { tenantId: ctx.tenantId, storeId: store.id, ...window, source: "w", accuracy: "exact" as const, idempotencyKey: "job-9" };
+    expect((await recordUsage(db, { ...base, metric: "job_runtime_ms", quantity: 5 })).recorded).toBe(true);
+    expect((await recordUsage(db, { ...base, metric: "job_runtime_ms", quantity: 5 })).recorded).toBe(false);
+  });
+
+  it("variants of an archived product are not counted", async () => {
+    const ctx = await makeTenant(db, "ur2");
+    const store = await createNativeStore(db, ctx, profile);
+    const p = await createProduct(db, ctx, store.id, { name: "Gamma scarf", basePriceMinor: 100, status: "active" });
+    await createVariant(db, ctx, store.id, p.id, { sku: "ur2-a", title: "Default", initialStock: 1 });
+    await archiveProduct(db, ctx, store.id, p.id);
+    expect(await reconcileStoreUsage(db, ctx, store.id)).toEqual({ products: 0, variants: 0 });
+  });
+
+  it("future-dated counters never show in the overview and the window starts on a day boundary", async () => {
+    const ctx = await makeTenant(db, "ur3");
+    const store = await createNativeStore(db, ctx, profile);
+    await bumpCounter(db, { tenantId: ctx.tenantId, storeId: store.id, metric: "events_received", delta: 5, now: new Date("2030-01-01T00:00:00Z") });
+    const o = await getUsageOverview(db, ctx, store.id, { now: new Date("2026-05-10T15:30:00Z"), days: 3 });
+    expect(line(o, "events_received")).toMatchObject({ quantity: 0, windowStart: "2026-05-08T00:00:00.000Z" });
   });
 });
 
@@ -92,7 +125,7 @@ describe("usage: catalogue gauges", () => {
     await createVariant(db, ctx, store.id, p2.id, { sku: "u5-b", title: "Default", initialStock: 1 });
 
     const before = await getUsageOverview(db, ctx, store.id);
-    expect(line(before, "catalogue_products")).toMatchObject({ source: "not measured yet", asOf: null, accuracy: "estimated" });
+    expect(line(before, "catalogue_products")).toMatchObject({ source: "not measured yet", asOf: null, accuracy: null, quantity: null, measured: false });
 
     expect(await reconcileStoreUsage(db, ctx, store.id)).toEqual({ products: 2, variants: 2 });
     await archiveProduct(db, ctx, store.id, p2.id);

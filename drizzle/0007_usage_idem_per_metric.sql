@@ -1,0 +1,2 @@
+ALTER TABLE "usage_records" DROP CONSTRAINT "usage_records_idem_key";--> statement-breakpoint
+ALTER TABLE "usage_records" ADD CONSTRAINT "usage_records_idem_key" UNIQUE("tenant_id","store_id","metric","idempotency_key");
