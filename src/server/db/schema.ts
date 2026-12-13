@@ -396,3 +396,7 @@ export type Role = (typeof roleEnum.enumValues)[number];
 export type StoreStatus = (typeof storeStatusEnum.enumValues)[number];
 export type IntegrationStatus = (typeof integrationStatusEnum.enumValues)[number];
 export type OperationStatus = (typeof operationStatusEnum.enumValues)[number];
+
+/* Module schemas (one file per module so parallel work never conflicts). */
+export * from "./schema-catalogue";
+export * from "./schema-automation";
