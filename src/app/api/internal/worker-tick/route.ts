@@ -4,7 +4,7 @@ import { senderFromEnv } from "@/server/modules/test-outbox-sender";
 import { clientIp, RateLimiter } from "@/server/security/rate-limit";
 import { newTraceId } from "@/server/security/crypto";
 import { checkWorkerAuth } from "@/server/worker/auth";
-import { runWorkerTick } from "@/server/worker/tick";
+import { reverifyLimitFromEnv, runWorkerTick } from "@/server/worker/tick";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
   inFlight = true;
   try {
     const db = await getDb();
-    const r = await runWorkerTick(db, { sender: senderFromEnv(db) });
+    const r = await runWorkerTick(db, { sender: senderFromEnv(db), reverifyDomainsLimit: reverifyLimitFromEnv() });
     // Counts only: no tenant data leaves this response.
     return json(200, {
       status: "ok",

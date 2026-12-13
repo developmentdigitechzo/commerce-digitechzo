@@ -1,12 +1,21 @@
 import { headers } from "next/headers";
+import { normalizeRequestHost } from "@/lib/hostname";
 import { loadStoreByHost } from "@/components/storefront/load";
 import { robotsResponse } from "@/components/storefront/feeds";
 
 export const dynamic = "force-dynamic";
 
+function safeHost(raw: string): string {
+  try {
+    return normalizeRequestHost(decodeURIComponent(raw));
+  } catch {
+    return "";
+  }
+}
+
 export async function GET(request: Request, { params }: { params: Promise<{ host: string }> }) {
   const { host } = await params;
-  const hostname = host.toLowerCase();
+  const hostname = safeHost(host);
   const r = await loadStoreByHost(hostname);
   const hostMode = (await headers()).get("x-sf-mode") === "host";
   return robotsResponse(r?.kind === "serve" ? r.store : null, request, hostMode ? "" : `/d/${hostname}`);

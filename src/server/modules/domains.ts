@@ -7,10 +7,12 @@
  *   "SSL is issued by the hosting provider; not verified yet". `domainHealth` calls a domain "Live" only
  *   when DNS is verified AND SSL is active.
  * - The DNS routing target comes from STORE_DOMAIN_TARGET (never hardcoded). If it is missing we say so.
+ * - Hostname claims: anyone may ADD a hostname (unproven rows never block anyone); only a VERIFIED row holds it, and
+ *   a hostname can be verified by one store at a time (partial unique index). Unverified rows expire after 14 days.
  * - Tenant/store identity is derived server-side. Another tenant's domain id reads as `not_found`; a hostname
  *   already used by anyone else is a generic `conflict` that names nothing about the other account.
  */
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { Resolver } from "node:dns/promises";
 import { z } from "zod";
 import type { Db } from "@/server/db/factory";
@@ -19,7 +21,7 @@ import { authorize, type TenantContext } from "@/server/tenancy/permissions";
 import { RateLimiter } from "@/server/security/rate-limit";
 import { randomToken } from "@/server/security/crypto";
 import { getAppUrl } from "@/lib/app-url";
-import { hostOfUrl, validateHostname, wwwSibling } from "@/lib/hostname";
+import { hostOfUrl, hostnameDisplay, isApexHost, normalizeRequestHost, validateHostname, wwwSibling } from "@/lib/hostname";
 import { SSL_NOT_VERIFIED_COPY } from "@/lib/domain-health";
 import { storeOrigin } from "@/lib/storefront-routing";
 import { recordAudit } from "./audit";
@@ -28,6 +30,11 @@ import { getStore } from "./stores";
 
 /** Technical safety bound on rows per store (not a plan limit). */
 export const MAX_DOMAINS_PER_STORE = 10;
+/** An unverified claim older than this is expired: it never blocks anyone and cannot be verified any more. */
+export const CLAIM_EXPIRY_MS = 14 * 24 * 60 * 60 * 1000;
+/** A verified domain is re-checked at most this often, and downgraded after this many missing-record checks in a row. */
+export const REVERIFY_EVERY_MS = 24 * 60 * 60 * 1000;
+export const REVERIFY_FAILURES_TO_DOWNGRADE = 3;
 export const VERIFY_TXT_PREFIX = "_digitechzo-verify";
 export const VERIFY_VALUE_PREFIX = "digitechzo-verify=";
 
@@ -79,62 +86,111 @@ async function loadDomain(db: Db, ctx: TenantContext, domainId: string): Promise
   return row;
 }
 
+export function isExpiredClaim(d: Pick<StoreDomain, "dnsStatus" | "createdAt">, now: Date = new Date()): boolean {
+  return d.dnsStatus !== "verified" && now.getTime() - d.createdAt.getTime() > CLAIM_EXPIRY_MS;
+}
+
+/** SQLSTATE 23505 anywhere in the error chain (drivers wrap the original error in `cause`). */
+function isUniqueViolation(e: unknown): boolean {
+  for (let cur: unknown = e, i = 0; cur && i < 5; i++) {
+    if ((cur as { code?: string }).code === "23505") return true;
+    cur = (cur as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
+/** Serialises writers of one store's rows (caps, primary flag). FOR NO KEY UPDATE does not block FK checks of inserts. */
+async function lockStore(tx: Db, tenantId: string, storeId: string): Promise<void> {
+  await tx.select({ id: stores.id }).from(stores).where(and(eq(stores.tenantId, tenantId), eq(stores.id, storeId))).for("no key update");
+}
+
+const IN_USE = "This domain cannot be added because it is already in use.";
+
 export const txtRecordName = (hostname: string) => `${VERIFY_TXT_PREFIX}.${hostname}`;
 export const txtRecordValue = (token: string) => `${VERIFY_VALUE_PREFIX}${token}`;
 
 /* -------------------------------------------------------------- merchant API */
 
-export async function addCustomDomain(db: Db, ctx: TenantContext, storeId: string, input: string): Promise<StoreDomain> {
+export async function addCustomDomain(
+  db: Db,
+  ctx: TenantContext,
+  storeId: string,
+  input: string,
+  opts: { acknowledgeIdn?: boolean } = {},
+): Promise<StoreDomain> {
   authorize(ctx, "domain.manage");
   const store = await nativeStore(db, ctx, storeId);
   const check = validateHostname(input, hostnameRules());
   if (!check.ok) throw new DomainError("validation", check.error, { hostname: check.error });
-
-  const existing = await db
-    .select({ id: storeDomains.id, tenantId: storeDomains.tenantId, storeId: storeDomains.storeId })
-    .from(storeDomains)
-    .where(eq(storeDomains.hostname, check.hostname))
-    .limit(1);
-  if (existing[0]) {
-    // Same store: say so. Anyone else's: a generic conflict that reveals nothing about who holds it.
-    if (existing[0].tenantId === ctx.tenantId && existing[0].storeId === store.id) {
-      throw new DomainError("conflict", "This domain is already on your list.", { hostname: "This domain is already on your list." });
-    }
-    throw new DomainError("conflict", "This domain cannot be added because it is already in use.", { hostname: "This domain is already in use." });
+  const shown = hostnameDisplay(check.hostname);
+  if (shown.isIdn && !opts.acknowledgeIdn) {
+    const msg = `This domain uses international characters: ${shown.unicode} (stored as ${shown.punycode}). Tick the box to confirm you own this exact domain.`;
+    throw new DomainError("validation", msg, { acknowledgeIdn: msg });
   }
-  const [{ n } = { n: 0 }] = await db
-    .select({ n: sql<number>`count(*)`.mapWith(Number) })
-    .from(storeDomains)
-    .where(and(eq(storeDomains.tenantId, ctx.tenantId), eq(storeDomains.storeId, store.id)));
-  if (n >= MAX_DOMAINS_PER_STORE) throw new DomainError("limit_reached", `A store can have at most ${MAX_DOMAINS_PER_STORE} custom domains. Remove one first.`);
 
-  const [row] = await db
-    .insert(storeDomains)
-    .values({ tenantId: ctx.tenantId, storeId: store.id, hostname: check.hostname, kind: "custom", verificationToken: randomToken(16) })
-    .onConflictDoNothing({ target: storeDomains.hostname })
-    .returning();
-  if (!row) throw new DomainError("conflict", "This domain cannot be added because it is already in use.", { hostname: "This domain is already in use." });
-  await recordAudit(db, {
-    tenantId: ctx.tenantId,
-    storeId: store.id,
-    actorType: "user",
-    actorId: ctx.userId,
-    action: "domain.added",
-    targetType: "store_domain",
-    targetId: row.id,
-    summary: { hostname: row.hostname },
-  });
-  return row;
+  try {
+    return await db.transaction(async (tx) => {
+      const t = tx as unknown as Db;
+      await lockStore(t, ctx.tenantId, store.id);
+      const now = new Date();
+      // Only VERIFIED rows (anyone's) and this store's own row can matter. Other tenants' unproven claims never block.
+      const rows = await t
+        .select()
+        .from(storeDomains)
+        .where(and(eq(storeDomains.hostname, check.hostname), or(eq(storeDomains.storeId, store.id), eq(storeDomains.dnsStatus, "verified"))))
+        .limit(5);
+      const own = rows.find((r) => r.storeId === store.id && r.tenantId === ctx.tenantId);
+      if (own && !isExpiredClaim(own, now)) {
+        throw new DomainError("conflict", "This domain is already on your list.", { hostname: "This domain is already on your list." });
+      }
+      if (rows.some((r) => r.dnsStatus === "verified" && r.id !== own?.id)) {
+        throw new DomainError("conflict", IN_USE, { hostname: "This domain is already in use." });
+      }
+      if (own) {
+        // Expired and never proven: "add again" replaces it with a fresh row and a new token.
+        await t.delete(storeDomains).where(and(eq(storeDomains.tenantId, ctx.tenantId), eq(storeDomains.id, own.id)));
+      }
+      const [{ n } = { n: 0 }] = await t
+        .select({ n: sql<number>`count(*)`.mapWith(Number) })
+        .from(storeDomains)
+        .where(and(eq(storeDomains.tenantId, ctx.tenantId), eq(storeDomains.storeId, store.id)));
+      if (n >= MAX_DOMAINS_PER_STORE) throw new DomainError("limit_reached", `A store can have at most ${MAX_DOMAINS_PER_STORE} custom domains. Remove one first.`);
+
+      const [row] = await t
+        .insert(storeDomains)
+        .values({ tenantId: ctx.tenantId, storeId: store.id, hostname: check.hostname, kind: "custom", verificationToken: randomToken(16) })
+        .returning();
+      if (!row) throw new DomainError("conflict", IN_USE, { hostname: "This domain is already in use." });
+      await recordAudit(t, {
+        tenantId: ctx.tenantId,
+        storeId: store.id,
+        actorType: "user",
+        actorId: ctx.userId,
+        action: own ? "domain.re_added" : "domain.added",
+        targetType: "store_domain",
+        targetId: row.id,
+        summary: { hostname: row.hostname },
+      });
+      return row;
+    });
+  } catch (e) {
+    if (isUniqueViolation(e)) throw new DomainError("conflict", IN_USE, { hostname: "This domain is already in use." });
+    throw e;
+  }
 }
 
 export interface DomainListing {
   store: Store;
   /** Address every store has; derived from the slug, always available. */
   platformHost: string | null;
-  /** True when no verified custom domain is primary (the platform address is the canonical one). */
+  /** True while the platform address is the canonical one: no verified, primary domain has an ACTIVE certificate yet. */
   platformIsPrimary: boolean;
-  domains: StoreDomain[];
+  /** A verified domain is chosen as main but its certificate is not confirmed, so the platform address still leads. */
+  primaryWaitingForCertificate: boolean;
+  domains: DomainRow[];
 }
+/** `expired`: never proven within 14 days; it blocks nobody and can only be added again. */
+export type DomainRow = StoreDomain & { expired: boolean };
 
 /** Host of the platform address (`<slug>.<STORE_ROOT_DOMAIN>`) or null when host mode is not configured. */
 export function platformHostOf(slug: string | null): string | null {
@@ -151,7 +207,16 @@ export async function listDomains(db: Db, ctx: TenantContext, storeId: string): 
     .where(and(eq(storeDomains.tenantId, ctx.tenantId), eq(storeDomains.storeId, store.id)))
     .orderBy(asc(storeDomains.createdAt), asc(storeDomains.id))
     .limit(MAX_DOMAINS_PER_STORE + 5);
-  return { store, platformHost: platformHostOf(store.slug), platformIsPrimary: !domains.some((d) => d.isPrimary && d.dnsStatus === "verified"), domains };
+  const now = new Date();
+  const canonical = domains.some((d) => d.isPrimary && d.dnsStatus === "verified" && d.sslStatus === "active");
+  const waiting = !canonical && domains.some((d) => d.isPrimary && d.dnsStatus === "verified");
+  return {
+    store,
+    platformHost: platformHostOf(store.slug),
+    platformIsPrimary: !canonical,
+    primaryWaitingForCertificate: waiting,
+    domains: domains.map((d) => ({ ...d, expired: isExpiredClaim(d, now) })),
+  };
 }
 
 export async function removeDomain(db: Db, ctx: TenantContext, domainId: string): Promise<void> {
@@ -181,28 +246,37 @@ export async function setPrimary(db: Db, ctx: TenantContext, storeId: string, do
     if (target.storeId !== store.id) throw new DomainError("not_found", "Domain not found.");
     if (target.dnsStatus !== "verified") throw new DomainError("validation", "Only a domain whose DNS is verified can be made primary. Check its DNS first.");
   }
-  await db.transaction(async (tx) => {
-    await tx
-      .update(storeDomains)
-      .set({ isPrimary: false, updatedAt: new Date() })
-      .where(and(eq(storeDomains.tenantId, ctx.tenantId), eq(storeDomains.storeId, store.id), eq(storeDomains.isPrimary, true)));
-    if (target) {
+  try {
+    await db.transaction(async (tx) => {
+      // Two concurrent calls for one store queue here instead of colliding on the one-primary index.
+      await lockStore(tx as unknown as Db, ctx.tenantId, store.id);
       await tx
         .update(storeDomains)
-        .set({ isPrimary: true, updatedAt: new Date() })
-        .where(and(eq(storeDomains.tenantId, ctx.tenantId), eq(storeDomains.id, target.id), eq(storeDomains.dnsStatus, "verified")));
-    }
-    await recordAudit(tx as unknown as Db, {
-      tenantId: ctx.tenantId,
-      storeId: store.id,
-      actorType: "user",
-      actorId: ctx.userId,
-      action: "domain.primary_set",
-      targetType: "store_domain",
-      targetId: target?.id,
-      summary: { hostname: target?.hostname ?? "platform" },
+        .set({ isPrimary: false, updatedAt: new Date() })
+        .where(and(eq(storeDomains.tenantId, ctx.tenantId), eq(storeDomains.storeId, store.id), eq(storeDomains.isPrimary, true)));
+      if (target) {
+        const done = await tx
+          .update(storeDomains)
+          .set({ isPrimary: true, updatedAt: new Date() })
+          .where(and(eq(storeDomains.tenantId, ctx.tenantId), eq(storeDomains.id, target.id), eq(storeDomains.dnsStatus, "verified")))
+          .returning({ id: storeDomains.id });
+        if (done.length === 0) throw new DomainError("validation", "Only a domain whose DNS is verified can be made primary. Check its DNS first.");
+      }
+      await recordAudit(tx as unknown as Db, {
+        tenantId: ctx.tenantId,
+        storeId: store.id,
+        actorType: "user",
+        actorId: ctx.userId,
+        action: "domain.primary_set",
+        targetType: "store_domain",
+        targetId: target?.id,
+        summary: { hostname: target?.hostname ?? "platform" },
+      });
     });
-  });
+  } catch (e) {
+    if (isUniqueViolation(e)) throw new DomainError("conflict", "The main address was changed at the same moment. Refresh the page and try again.");
+    throw e;
+  }
 }
 
 export interface DnsRecordInstruction {
@@ -230,7 +304,7 @@ export function domainRoutingTarget(): { type: "CNAME" | "A" | "AAAA"; value: st
 /** Pure: the DNS records a merchant must add for one domain. Routing comes from STORE_DOMAIN_TARGET only. */
 export function instructionsFor(d: Pick<StoreDomain, "hostname" | "verificationToken">): DomainInstructions {
   const target = domainRoutingTarget();
-  const isRootLike = d.hostname.split(".").length === 2;
+  const isRootLike = isApexHost(d.hostname);
   return {
     hostname: d.hostname,
     ownership: { type: "TXT", name: txtRecordName(d.hostname), value: txtRecordValue(d.verificationToken) },
@@ -263,51 +337,70 @@ export interface VerifyResult {
   message: string;
 }
 
+const VERIFY_MESSAGES: Record<VerifyOutcome, string> = {
+  verified: "Ownership verified. SSL is issued by the hosting provider; not verified yet.",
+  not_found: "We could not find the ownership record yet. DNS changes can take a while to spread.",
+  mismatch: "A DigiTechzo verification record exists but its value does not match. Copy the value shown exactly.",
+  lookup_failed: "The DNS lookup did not complete, so nothing was changed. Try again shortly.",
+};
+
+/** Looks the ownership TXT record up. A timeout or server failure is `lookup_failed` (we do not know). */
+async function lookupOwnership(resolver: DnsResolver, d: Pick<StoreDomain, "hostname" | "verificationToken">): Promise<VerifyOutcome> {
+  const expected = txtRecordValue(d.verificationToken);
+  try {
+    const records = (await resolver.resolveTxt(txtRecordName(d.hostname))).map((chunks) => chunks.join("").trim());
+    return records.length === 0 ? "not_found" : records.includes(expected) ? "verified" : records.some((r) => r.startsWith(VERIFY_VALUE_PREFIX)) ? "mismatch" : "not_found";
+  } catch (e) {
+    const code = (e as { code?: string })?.code ?? "";
+    return DEFINITIVE_MISSING.has(code) ? "not_found" : "lookup_failed";
+  }
+}
+
+/** What a domain looks like once its record is gone or wrong: never verified, never primary, no certificate claim. */
+function downgradePatch(outcome: "not_found" | "mismatch", now: Date): Partial<typeof storeDomains.$inferInsert> {
+  return { dnsStatus: outcome === "mismatch" ? "failed" : "pending", sslStatus: "not_started", isPrimary: false, consecutiveFailures: 0, lastError: VERIFY_MESSAGES[outcome], lastCheckedAt: now, updatedAt: now };
+}
+
 /**
  * DNS ownership check. Verified ONLY when a TXT record at `_digitechzo-verify.<hostname>` equals this
  * domain's token. A DNS timeout or server failure never changes the stored status (we do not know).
+ * A hostname can be verified by one store at a time: if another store already holds it, this stays unverified.
  */
 export async function verifyDomain(db: Db, ctx: TenantContext, domainId: string, resolver: DnsResolver = systemDnsResolver): Promise<VerifyResult> {
   authorize(ctx, "domain.manage");
   authorize(ctx, "storefront.manage");
   const d = await loadDomain(db, ctx, domainId);
+  if (isExpiredClaim(d)) {
+    throw new DomainError("validation", "This domain request expired because ownership was not proven within 14 days. Add the domain again to get a new record.");
+  }
   if (!(await verifyLimiter.takeAsync(d.storeId))) {
     throw new DomainError("rate_limited", "Too many DNS checks for this store. Wait a minute and try again.");
   }
   const now = new Date();
-  const expected = txtRecordValue(d.verificationToken);
-
-  let outcome: VerifyOutcome;
-  let records: string[] = [];
-  try {
-    records = (await resolver.resolveTxt(txtRecordName(d.hostname))).map((chunks) => chunks.join("").trim());
-    outcome = records.length === 0 ? "not_found" : records.includes(expected) ? "verified" : records.some((r) => r.startsWith(VERIFY_VALUE_PREFIX)) ? "mismatch" : "not_found";
-  } catch (e) {
-    const code = (e as { code?: string })?.code ?? "";
-    outcome = DEFINITIVE_MISSING.has(code) ? "not_found" : "lookup_failed";
-  }
-
-  const messages: Record<VerifyOutcome, string> = {
-    verified: "Ownership verified. SSL is issued by the hosting provider; not verified yet.",
-    not_found: "We could not find the ownership record yet. DNS changes can take a while to spread.",
-    mismatch: "A DigiTechzo verification record exists but its value does not match. Copy the value shown exactly.",
-    lookup_failed: "The DNS lookup did not complete, so nothing was changed. Try again shortly.",
-  };
+  const outcome = await lookupOwnership(resolver, d);
+  const messages = VERIFY_MESSAGES;
 
   let patch: Partial<typeof storeDomains.$inferInsert>;
   if (outcome === "verified") {
-    patch = { dnsStatus: "verified", sslStatus: d.sslStatus === "active" || d.sslStatus === "failed" ? d.sslStatus : "unknown", lastError: null, lastCheckedAt: now, updatedAt: now };
+    patch = { dnsStatus: "verified", sslStatus: d.sslStatus === "active" || d.sslStatus === "failed" ? d.sslStatus : "unknown", lastError: null, lastCheckedAt: now, lastVerifiedAt: now, consecutiveFailures: 0, updatedAt: now };
   } else if (outcome === "lookup_failed") {
     patch = { lastError: messages.lookup_failed, lastCheckedAt: now, updatedAt: now };
   } else {
     // A previously verified domain whose record is gone or wrong is no longer verified (and cannot stay primary).
-    patch = { dnsStatus: outcome === "mismatch" ? "failed" : "pending", sslStatus: "not_started", isPrimary: false, lastError: messages[outcome], lastCheckedAt: now, updatedAt: now };
+    patch = downgradePatch(outcome, now);
   }
-  const [updated] = await db
-    .update(storeDomains)
-    .set(patch)
-    .where(and(eq(storeDomains.tenantId, ctx.tenantId), eq(storeDomains.id, d.id)))
-    .returning();
+  let updated: StoreDomain | undefined;
+  try {
+    [updated] = await db
+      .update(storeDomains)
+      .set(patch)
+      .where(and(eq(storeDomains.tenantId, ctx.tenantId), eq(storeDomains.id, d.id)))
+      .returning();
+  } catch (e) {
+    if (!isUniqueViolation(e)) throw e;
+    // Another store already holds this hostname as verified. Say nothing about who.
+    throw new DomainError("conflict", "This domain cannot be verified because it is already in use.");
+  }
   if (!updated) throw new DomainError("not_found", "Domain not found.");
   await recordAudit(db, {
     tenantId: ctx.tenantId,
@@ -322,6 +415,66 @@ export async function verifyDomain(db: Db, ctx: TenantContext, domainId: string,
   return { domain: updated, outcome, message: messages[outcome] };
 }
 
+export interface ReverifySummary {
+  checked: number;
+  stillVerified: number;
+  /** Record missing, but fewer than 3 times in a row: still verified. */
+  missing: number;
+  downgraded: number;
+  lookupFailed: number;
+}
+
+/**
+ * Background re-check of VERIFIED domains not checked for 24 hours, oldest first, in a bounded batch. A domain is
+ * downgraded (no longer verified, no longer primary) only when its record is gone on 3 consecutive checks; a DNS
+ * timeout changes nothing but the check time. Callable from the worker tick.
+ */
+export async function reverifyDueDomains(
+  db: Db,
+  resolver: DnsResolver = systemDnsResolver,
+  opts: { limit?: number; now?: Date; shouldStop?: () => boolean } = {},
+): Promise<ReverifySummary> {
+  const now = opts.now ?? new Date();
+  const limit = Math.min(Math.max(Math.trunc(opts.limit ?? 10), 1), 100);
+  const cutoff = new Date(now.getTime() - REVERIFY_EVERY_MS);
+  const due = await db
+    .select()
+    .from(storeDomains)
+    .where(and(eq(storeDomains.dnsStatus, "verified"), or(isNull(storeDomains.lastCheckedAt), lt(storeDomains.lastCheckedAt, cutoff))))
+    .orderBy(sql`${storeDomains.lastCheckedAt} asc nulls first`, asc(storeDomains.id))
+    .limit(limit);
+  const summary: ReverifySummary = { checked: 0, stillVerified: 0, missing: 0, downgraded: 0, lookupFailed: 0 };
+  for (const d of due) {
+    if (opts.shouldStop?.()) break;
+    const outcome = await lookupOwnership(resolver, d);
+    summary.checked += 1;
+    const only = and(eq(storeDomains.id, d.id), eq(storeDomains.dnsStatus, "verified"));
+    if (outcome === "verified") {
+      summary.stillVerified += 1;
+      await db.update(storeDomains).set({ lastCheckedAt: now, lastVerifiedAt: now, consecutiveFailures: 0, lastError: null, updatedAt: now }).where(only);
+    } else if (outcome === "lookup_failed") {
+      summary.lookupFailed += 1;
+      await db.update(storeDomains).set({ lastCheckedAt: now, updatedAt: now }).where(only);
+    } else if (d.consecutiveFailures + 1 >= REVERIFY_FAILURES_TO_DOWNGRADE) {
+      summary.downgraded += 1;
+      await db.update(storeDomains).set(downgradePatch(outcome, now)).where(only);
+      await recordAudit(db, {
+        tenantId: d.tenantId,
+        storeId: d.storeId,
+        actorType: "system",
+        action: "domain.verification_lost",
+        targetType: "store_domain",
+        targetId: d.id,
+        summary: { hostname: d.hostname, outcome },
+      });
+    } else {
+      summary.missing += 1;
+      await db.update(storeDomains).set({ lastCheckedAt: now, consecutiveFailures: d.consecutiveFailures + 1, lastError: VERIFY_MESSAGES[outcome], updatedAt: now }).where(only);
+    }
+  }
+  return summary;
+}
+
 /* ------------------------------------------------- public host resolution */
 
 export type HostResolution =
@@ -329,49 +482,67 @@ export type HostResolution =
   /** `origin` has no trailing slash and no path; the caller appends the request path and query. */
   | { kind: "redirect"; origin: string };
 
-/** Primary VERIFIED custom domain of a store, if any. */
+/**
+ * The custom domain that may be the store's CANONICAL address: primary, DNS verified AND certificate active.
+ * Until SSL is confirmed the platform address stays canonical (we never point search engines or redirects at an
+ * address whose certificate we cannot vouch for). A verified domain is still served when requested directly.
+ */
 export async function getPrimaryCustomHost(db: Db, tenantId: string, storeId: string): Promise<string | null> {
   const [row] = await db
     .select({ hostname: storeDomains.hostname })
     .from(storeDomains)
-    .where(and(eq(storeDomains.tenantId, tenantId), eq(storeDomains.storeId, storeId), eq(storeDomains.isPrimary, true), eq(storeDomains.dnsStatus, "verified")))
+    .where(
+      and(
+        eq(storeDomains.tenantId, tenantId),
+        eq(storeDomains.storeId, storeId),
+        eq(storeDomains.isPrimary, true),
+        eq(storeDomains.dnsStatus, "verified"),
+        eq(storeDomains.sslStatus, "active"),
+      ),
+    )
     .limit(1);
   return row?.hostname ?? null;
 }
 
-async function verifiedStoreByHost(db: Db, hostname: string): Promise<Store | null> {
+async function verifiedStoreByHost(db: Db, hostname: string): Promise<{ store: Store; sslActive: boolean } | null> {
   const [row] = await db
-    .select({ store: stores })
+    .select({ store: stores, ssl: storeDomains.sslStatus })
     .from(storeDomains)
     .innerJoin(stores, and(eq(stores.tenantId, storeDomains.tenantId), eq(stores.id, storeDomains.storeId)))
     .innerJoin(tenants, eq(tenants.id, stores.tenantId))
     .where(and(eq(storeDomains.hostname, hostname), eq(storeDomains.dnsStatus, "verified"), eq(stores.mode, "native"), eq(tenants.status, "active")))
     .limit(1);
-  return row?.store ?? null;
+  return row ? { store: row.store, sslActive: row.ssl === "active" } : null;
 }
 
 /**
  * Maps a request Host to a store. Only domains whose DNS is VERIFIED resolve (SSL is not required to serve,
- * but the merchant UI never calls such a domain live). If the store has a different verified primary domain,
- * other hostnames (including the www / non-www sibling of a verified domain) redirect to it.
+ * but the merchant UI never calls such a domain live). If the store has a different primary domain whose
+ * certificate is ACTIVE, other hostnames (including the www / non-www sibling of a verified domain) redirect to it;
+ * until then the platform address stays canonical and a verified domain is simply served.
  * Identity comes from the stored hostname only, never from the request body.
  */
 export async function resolvePublicHost(db: Db, hostname: string): Promise<HostResolution | null> {
-  const host = hostname.trim().toLowerCase();
+  const host = normalizeRequestHost(hostname);
   if (!host) return null;
-  let store = await verifiedStoreByHost(db, host);
+  const direct = await verifiedStoreByHost(db, host);
   const sibling = wwwSibling(host);
-  const viaSibling = !store;
-  if (!store) store = await verifiedStoreByHost(db, sibling);
-  if (!store) return null;
+  const viaSibling = !direct;
+  const found = direct ?? (await verifiedStoreByHost(db, sibling));
+  if (!found) return null;
+  const store = found.store;
   const primary = await getPrimaryCustomHost(db, store.tenantId, store.id);
   if (primary && primary !== host) return { kind: "redirect", origin: `https://${primary}` };
-  // An unregistered www / non-www variant of a verified domain goes to that domain.
-  if (viaSibling) return { kind: "redirect", origin: `https://${sibling}` };
+  // An unregistered www / non-www variant of a verified domain goes to that domain (or the platform address while its certificate is unconfirmed).
+  if (viaSibling) {
+    if (found.sslActive) return { kind: "redirect", origin: `https://${sibling}` };
+    const platform = await canonicalOriginForStore(db, store);
+    return platform ? { kind: "redirect", origin: platform } : null;
+  }
   return { kind: "serve", store, hostname: host };
 }
 
-/** Public origin (no trailing slash) used for canonical URLs and the sitemap: verified primary domain, else the platform address. */
+/** Public origin (no trailing slash) used for canonical URLs and the sitemap: primary verified domain with an active certificate, else the platform address. */
 export async function canonicalOriginForStore(db: Db, store: Store): Promise<string | null> {
   const primary = await getPrimaryCustomHost(db, store.tenantId, store.id);
   if (primary) return `https://${primary}`;

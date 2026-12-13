@@ -9,13 +9,25 @@ import { SubmitButton } from "@/components/submit-button";
 export function AddDomainForm({ storeId }: { storeId: string }) {
   const [state, action] = useActionState(addDomainAction, { ok: false });
   const fe = state.fieldErrors ?? {};
+  // The confirmation box appears only for international names: typed with non-ASCII letters, or after the server asked.
+  const [typed, setTyped] = useState("");
+  const needsAck = /[^\x00-\x7f]/.test(typed) || /(^|\.)xn--/i.test(typed) || Boolean(fe.acknowledgeIdn);
   return (
     <form action={action} className="flex flex-col gap-3" noValidate data-testid="add-domain-form">
       <input type="hidden" name="storeId" value={storeId} />
       <Field label="Your domain" name="hostname" error={fe.hostname} hint="For example shop.example.com. Enter the name only, without https://.">
-        <Input name="hostname" defaultValue={state.ok ? "" : (state.values?.hostname ?? "")} invalid={!!fe.hostname} autoComplete="off" autoCapitalize="none" spellCheck={false} inputMode="url" maxLength={253} />
+        <Input name="hostname" defaultValue={state.ok ? "" : (state.values?.hostname ?? "")} invalid={!!fe.hostname} autoComplete="off" autoCapitalize="none" spellCheck={false} inputMode="url" maxLength={253} onChange={(e) => setTyped(e.target.value)} />
       </Field>
-      {state.message && !fe.hostname && <Alert tone={state.ok ? "success" : "danger"}>{state.message}</Alert>}
+      {needsAck && (
+        <div className="flex flex-col gap-1" data-testid="idn-ack">
+          <label className="flex items-start gap-2 text-sm text-graphite-800">
+            <input type="checkbox" name="acknowledgeIdn" className="mt-1" />
+            <span>I own this exact domain. I understand it uses international characters that can look like another address.</span>
+          </label>
+          {fe.acknowledgeIdn && <p className="text-sm text-danger-700" role="alert">{fe.acknowledgeIdn}</p>}
+        </div>
+      )}
+      {state.message && !fe.hostname && !fe.acknowledgeIdn && <Alert tone={state.ok ? "success" : "danger"}>{state.message}</Alert>}
       <div>
         <SubmitButton pendingLabel="Adding…">
           <span className="inline-flex items-center gap-2">

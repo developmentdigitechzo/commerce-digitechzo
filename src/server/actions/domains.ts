@@ -12,9 +12,10 @@ const page = (storeId: string) => `/app/stores/${storeId}/domains`;
 /** Thin: resolve context, call the module (which authorizes and tenant-scopes), map errors to form state. */
 export async function addDomainAction(_prev: FormState, fd: FormData): Promise<FormState> {
   const values = formValues(fd, ["storeId", "hostname"]);
+  const acknowledgeIdn = fd.get("acknowledgeIdn") === "on";
   try {
     const { ctx } = await requireContext();
-    const d = await addCustomDomain(await getDb(), ctx, values.storeId!, values.hostname!);
+    const d = await addCustomDomain(await getDb(), ctx, values.storeId!, values.hostname!, { acknowledgeIdn });
     revalidatePath(page(values.storeId!));
     return { ok: true, message: `${d.hostname} was added. Add the DNS records below, then check DNS.` };
   } catch (e) {
