@@ -8,19 +8,21 @@
  * must itself be idempotent and tenant/store scoped):
  *   1. provisionStorefrontDefaults   theme row, sections config, content pages, default categories  (this file)
  *   2. provisionCommerceSettings     orders/shipping/tax/payment defaults (all off), via the orders module
- *   3. (future) default navigation, default email templates, default automation recipes
+ *   3. recordInitialConfigVersion    capability rows + configuration version 1 (Base template), via template-provision.ts
+ *   4. (future) default navigation, default email templates, default automation recipes
  */
 import type { Db } from "@/server/db/factory";
 import { categories, storePages, storeThemes, type Store } from "@/server/db/schema";
 import { DEFAULT_SECTIONS } from "@/lib/storefront-themes";
 import { ensureCommerceSettings } from "./order-settings";
+import { recordInitialConfigVersion } from "./template-provision";
 
 type Executor = Db;
 type TemplateStore = Pick<Store, "id" | "tenantId" | "mode">;
 
 export const TEMPLATE_MARKER = "[TEMPLATE]";
 
-const DEFAULT_CATEGORIES = [
+export const DEFAULT_CATEGORIES = [
   { name: "New arrivals", slug: "new-arrivals" },
   { name: "Featured", slug: "featured" },
   { name: "Sale", slug: "sale" },
@@ -124,12 +126,13 @@ export async function provisionCommerceSettings(tx: Executor, store: TemplateSto
   await ensureCommerceSettings(tx, store.tenantId, store.id);
 }
 
-export const TEMPLATE_HOOKS = ["provisionStorefrontDefaults", "provisionCommerceSettings"] as const;
+export const TEMPLATE_HOOKS = ["provisionStorefrontDefaults", "provisionCommerceSettings", "recordInitialConfigVersion"] as const;
 
 /** Runs every template hook for a native store. Safe to call repeatedly. */
 export async function provisionStoreTemplate(tx: Executor, store: TemplateStore): Promise<ProvisionResult> {
   if (store.mode !== "native") return { theme: false, categories: 0, pages: 0 };
   const result = await provisionStorefrontDefaults(tx, store);
   await provisionCommerceSettings(tx, store);
+  await recordInitialConfigVersion(tx, store);
   return result;
 }

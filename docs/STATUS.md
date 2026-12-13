@@ -23,6 +23,7 @@ The foundation is built and tested: merchants can sign up, create a draft store 
 | AI control layer | Per-merchant monthly limit, no silent overage, cost estimates recorded, secrets and card numbers masked before any AI call, provider selection and failure handling. Fake provider only | BL-AIG-01..05 |
 | Website | Homepage "Commerce, Connected." and sign-up/sign-in pages | BL-WEB-01, -02 |
 | Audit trail | Key actions are recorded (no screen to view them yet) | BL-AUD-01 |
+| Templates and capabilities (pending merge) | New native stores record configuration version 1 (Base). Merchants with owner/admin/manager roles can preview, apply and roll back the Apparel & Fashion template at `/app/stores/[storeId]/template`. Applying only adds what is missing unless the merchant chooses override; shipping and tax values are never changed. Apparel size/colour and fabric/care/fit are recorded as definitions only: product forms do not use them yet. Exchange-first returns, back-in-stock alerts, pre-orders and similar show as Planned | BL-TPL-01..07 |
 
 ## What is tested
 

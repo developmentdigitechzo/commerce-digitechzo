@@ -21,6 +21,7 @@ Every new task must also include: tenant-isolation test for new tables, permissi
 | EP-ONB | Onboarding and store lifecycle | Both entry paths done; native setup beyond profile not started |
 | EP-INT | Integrations, event intake, developer tools | Custom API path done; connectors and event processing not started |
 | EP-CAT | Catalogue and inventory | In progress (other agent) |
+| EP-TPL | Industry templates and configuration (spec: Multi_Industry_Template_and_Adaptive_Customization_Strategy) | Phase 1 foundation + Apparel pilot built (pending merge); Phases 2-6 not started |
 | EP-CHK | Storefront, cart, checkout, payments, orders, tax, shipping | Not started (blocked on D-02, D-05) |
 | EP-CUS | Customers, consent, promotions, content | Not started |
 | EP-FUL | Fulfilment and returns | Not started |
@@ -185,6 +186,27 @@ Every new task must also include: tenant-isolation test for new tables, permissi
 | BL-INV-02 | Adjustments, movement log, low-stock threshold | R-INV-01 | P1 | BL-INV-01 | in progress | Every change has actor and reason; audited |
 | BL-INV-03 | Reserve/release for checkout and oversell policy | R-INV-01 | P0 | BL-INV-01, BL-CRT-02 | not started | Concurrent checkouts cannot oversell. Concurrency test |
 | BL-INV-04 | Reconcile stock from connected stores | R-INV-01, R-INT-10 | P1 | BL-INT-07 | not started | Differences listed, not silently overwritten |
+
+## EP-TPL — Industry templates and configuration
+
+Spec phases: 1 foundation, 2 workflow primitives, 3 pilot, 4 first 5 templates, 5 expand to 25, 6 adaptive onboarding. Test refs: **TU** `tests/unit/templates.test.ts` · **TI** `tests/integration/templates.test.ts` · **TE** `tests/e2e/template.spec.ts`.
+
+| ID | Task | Spec | Pri | Deps | Status | Acceptance criteria · tests |
+|---|---|---|---|---|---|---|
+| BL-TPL-01 | Capability registry (code-defined, typed, layer/dependencies/status) and per-store `store_capabilities` | §7 phase 1 | P0 | — | done | Only built features are `available`; planned never shown as working; dependency and registry self-check. TU, TI (cross-tenant + composite FK) |
+| BL-TPL-02 | Template pack format (zod, versioned, pure data) and inheritance resolver base > archetype > industry | §2, §7 | P0 | BL-TPL-01 | done | Rejects cycles, unknown refs, wrong layering, unknown capabilities, unmet dependencies, money fields; deterministic merge. TU |
+| BL-TPL-03 | Immutable `store_config_versions`: preview (no writes), additive apply, explicit override, rollback as a new version, stale-preview guard, audit | §7 versioning | P0 | BL-TPL-02 | done | Merchant edits never overwritten silently; rollback keeps used/renamed categories and edited settings. TI |
+| BL-TPL-04 | Provisioning hook records configuration version 1 (Base) for native stores | §12 phase 1 | P0 | BL-TPL-03 | done | Idempotent; stores that predate it get v1 on first apply. TI |
+| BL-TPL-05 | Permission `template.manage` (owner/admin/manager) | §10 | P0 | — | done | TU, TI role checks |
+| BL-TPL-06 | Merchant screen `/app/stores/[storeId]/template`: capabilities (available vs planned), preview diff, apply, history, rollback | §7 | P0 | BL-TPL-03 | done | Mobile and desktop layout, loading state, errors. TE. Mobile/desktop screenshots taken; see report |
+| BL-TPL-07 | Apparel & Fashion pilot pack (size x colour axes, fabric/care/fit, categories, India suggestion, planned apparel capabilities) as data | §3 row 3 | P0 | BL-TPL-02 | done (data + definitions only) | Definitions are recorded, not yet used by product/variant forms (needs BL-TPL-08). TU, TI, TE |
+| BL-TPL-08 | Phase 2 primitives so definitions become real: product attribute fields, option-axis-driven variant creation (size x colour matrix), low stock by size | §12 phase 2 | P1 | BL-TPL-07, BL-CAT | not started | Flip `product_attribute_definitions`, `option_axis_definitions`, `size_colour_matrix` to available only when tested |
+| BL-TPL-09 | Apparel workflows: exchange-first returns, back-in-stock alerts, pre-orders, collection drops, sell-through analytics | §3, §6 | P1 | BL-FUL, BL-AUT messaging | not started | Each remains `planned` in the registry until built |
+| BL-TPL-10 | Merchant capability toggles and custom overrides (L4) with `source = merchant` | §2 L4 | P1 | BL-TPL-03 | not started | Planner already keeps merchant-sourced rows |
+| BL-TPL-11 | Next templates as data packs; measure setup time and missing capabilities | §12 phase 4-5 | P2 | BL-TPL-08 | not started | Founder picks the order (see report) |
+| BL-TPL-12 | AI configuration assistant: AI output converted to a pack-shaped proposal, validated by the resolver, previewed and approved like any pack | §9, §12 phase 6 | P2 | BL-AIG-06, D-03 | not started | Extension point documented in `template-pack.ts`; no AI provider is called today |
+
+---
 
 ## EP-CHK — Storefront, checkout, payments, orders
 
