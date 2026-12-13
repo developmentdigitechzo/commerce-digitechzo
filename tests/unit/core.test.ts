@@ -33,6 +33,8 @@ describe("state machines", () => {
   });
   it("rejects impossible transitions", () => {
     expect(canTransition(operationTransitions, "queued", "completed")).toBe(false);
+    expect(canTransition(operationTransitions, "completed", "queued")).toBe(false);
+    expect(canTransition(operationTransitions, "in_progress", "cancelled")).toBe(true);
     expect(canTransition(integrationTransitions, "not_connected", "connected")).toBe(false);
     expect(canTransition(storeTransitions, "archived", "active")).toBe(false);
     expect(canTransition(integrationTransitions, "authorization_pending", "connected")).toBe(true);
@@ -60,6 +62,16 @@ describe("permissions", () => {
     expect(can("staff", "events.read")).toBe(false);
     expect(can("analyst", "store.create")).toBe(false);
     expect(can("admin", "billing.manage")).toBe(false);
+  });
+  it("automation: owner/admin manage, manager/analyst read only, staff none", () => {
+    expect(can("owner", "automation.manage")).toBe(true);
+    expect(can("admin", "automation.manage") && can("admin", "automation.read")).toBe(true);
+    expect(can("manager", "automation.read")).toBe(true);
+    expect(can("manager", "automation.manage")).toBe(false);
+    expect(can("analyst", "automation.read")).toBe(true);
+    expect(can("analyst", "automation.manage")).toBe(false);
+    expect(can("staff", "automation.read")).toBe(false);
+    expect(can("staff", "automation.manage")).toBe(false);
   });
 });
 
