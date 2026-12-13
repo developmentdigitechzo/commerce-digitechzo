@@ -428,15 +428,22 @@ Tracked in [UNIFIED_OPS.md](UNIFIED_OPS.md): channel on orders, locations, reser
 
 | ID | Task | Source | Pri | Status | Notes / evidence |
 |---|---|---|---|---|---|
-| BL-GRW-G01 | `brand_profiles` + append-only `brand_profile_versions` (tenant_id, composite store FK, unique per store); migration 0015 | Gap analysis §4, Module 9 | P1 | done | `schema-brand.ts`; integration `brand-profile.test.ts` |
+| BL-GRW-G01 | `brand_profiles` + `brand_profile_versions` (history is never edited by the app; enforced by app code and a source-scan test, not by a database trigger) (tenant_id, composite store FK, unique per store); migration 0015 | Gap analysis §4, Module 9 | P1 | done | `schema-brand.ts`; integration `brand-profile.test.ts` |
 | BL-GRW-G02 | Service: get (no write), upsert (zod, control-char and HTML rejection, concurrency check), list versions, revert (new version), audit | Gap analysis §4 | P1 | done | `modules/brand-profile.ts`; unit + integration |
 | BL-GRW-G03 | Permissions `brand.read` (owner/admin/manager/staff/analyst), `brand.manage` (owner/admin/manager) | CLAUDE.md rule 2 | P1 | done | unit + integration role matrix |
-| BL-GRW-G04 | `buildAiBrandContext`: redacted, size-capped (20 products, 6000 chars), no prices/customers/orders/emails/phones | Gap analysis §4 | P1 | done | Not wired to any AI flow; no provider call exists |
+| BL-GRW-G04 | `buildAiBrandContext`: redacted, size-capped (20 products, 6000 chars), no stored prices/customers/orders; contact details and price-looking text removed; safety lines first and never trimmed | Gap analysis §4 | P1 | done | Not wired to any AI flow; no provider call exists |
 | BL-GRW-G05 | `checkTextAgainstClaims` (whole-phrase, case-insensitive; regulated flag forces human review) and `brandProfileCompleteness` | Gap analysis §4 | P1 | done | `lib/brand-profile.ts`; unit |
 | BL-GRW-G06 | Merchant page `/app/stores/[storeId]/brand` (mobile-first, chips, colour picker, history, restore) | Module 9 | P1 | done | e2e `brand.spec.ts` desktop + mobile 390 px |
 | BL-GRW-G07 | Enforce claims checklist inside AI blog/creative publishing flows | Gap analysis §4 | P1 | not started | Needs the AI content flows (later phase) and D-03 |
 | BL-GRW-G08 | Logo and brand image upload | Module 9 | P2 | not started | Blocked by D-11 (media storage); only a text description exists |
 | BL-GRW-G09 | Tamil translation of the Brand page strings | D-15 | P2 | not started | All strings are in `brand/strings.ts` |
+| BL-GRW-G10 | Fix B6/B18: AI context renders regulated flag and prohibited claims first, never trimmed; other sections trimmed with `[trimmed]`; `truncated` also true when the 20-product limit cut products | Review B6, B18 | P1 | done | integration `brand-profile-fixes.test.ts` |
+| BL-GRW-G11 | Fix B7: contact scrub uses NFKC, maps Unicode digits to ASCII, Unicode email local parts, separator-aware phone runs | Bug hunt B7 | P1 | done | unit `brand-profile-fixes.test.ts` |
+| BL-GRW-G12 | Fix B8: claim checker matches word-prefix for Tamil/Indic/Hangul, no boundary for CJK/Thai, whole word for Latin; combining-mark and punctuation edges; zero-width as word break; 200,000-char cap with `truncated` | Bug hunt B8 | P1 | done | unit |
+| BL-GRW-G13 | Fix B9: approved vs prohibited conflict uses the checker's folding and containment, error names the pair | Bug hunt B9 | P2 | done | unit |
+| BL-GRW-G14 | Fix B10: HTML check matches known event-handler names only (with a quote, or when `<` is present) | Bug hunt B10 | P2 | done | unit |
+| BL-GRW-G15 | Fix B11: one-character claims allowed for non-Latin letters (e.g. CJK), counted by grapheme | Bug hunt B11 | P3 | done | unit |
+| BL-GRW-G16 | Review 12/13/11: price-looking text stripped from product text; chip remove button 44 px; `loading.tsx`; wording "history is never edited by the app" plus source-scan test | Review #11-13 | P2 | done | unit; NOT VERIFIED: mobile browser check |
 ## Growth Studio phase A (BL-GRW-A01..): domains, publishing, SEO
 
 Source: [ENHANCEMENT_GAP_ANALYSIS.md](ENHANCEMENT_GAP_ANALYSIS.md) modules 1 and 4. Decisions: ADR-GRW-A1..A7, D-GRW-A1.
