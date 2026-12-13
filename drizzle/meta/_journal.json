@@ -36,6 +36,13 @@
       "when": 1797127166408,
       "tag": "0004_automation",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797127369768,
+      "tag": "0005_catalogue",
+      "breakpoints": true
     }
   ]
 }
