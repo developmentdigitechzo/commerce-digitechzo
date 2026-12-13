@@ -40,6 +40,7 @@ export const LIMITS = {
   logoNote: 300,
   colours: 6,
   claims: 30,
+  /** Two characters, except one non-Latin letter such as 癌 (see `claimLengthOk`). */
   claimMin: 2,
   claimMax: 120,
 } as const;
@@ -47,11 +48,36 @@ export const LIMITS = {
 /** Everything except tab (\t) and newline (\n)/carriage return (\r) is rejected in multi-line fields. */
 export const CONTROL_ANY = /[\u0000-\u001f\u007f]/;
 export const CONTROL_EXCEPT_NEWLINE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
-const INVISIBLE = /[\u200B-\u200F\u2028-\u202F\u2060-\u206F\u00AD\uFEFF]/g;
+/** Zero-width and format characters: treated as a word break (a space), never silently joined or dropped. */
+const ZERO_WIDTH_BREAKS = /[\u200B-\u200F\u2028-\u202E\u2060-\u206F\uFEFF]/g;
+const SOFT_HYPHEN = /\u00AD/g;
 
-/** True when the text looks like markup or a script URL. Plain "a < b" is fine. */
+/** Known HTML event-handler attribute names. Ordinary words that start with "on" (online, onboarding) are not on this list. */
+const EVENT_HANDLERS = [
+  "onclick", "ondblclick", "onauxclick", "oncontextmenu", "onload", "onunload", "onbeforeunload", "onerror", "onabort",
+  "onmouseover", "onmouseout", "onmousemove", "onmouseenter", "onmouseleave", "onmousedown", "onmouseup", "onwheel",
+  "onfocus", "onfocusin", "onfocusout", "onblur", "onchange", "oninput", "oninvalid", "onselect", "onsubmit", "onreset", "onsearch",
+  "onkeydown", "onkeyup", "onkeypress", "ontoggle", "onscroll", "onresize", "onhashchange", "onpopstate", "onpageshow", "onmessage", "onstorage",
+  "onanimationstart", "onanimationend", "onanimationiteration", "ontransitionend", "ontransitionstart",
+  "onpointerdown", "onpointerup", "onpointerover", "onpointerout", "onpointermove", "onpointerenter", "onpointerleave", "onpointercancel",
+  "ontouchstart", "ontouchend", "ontouchmove", "ontouchcancel", "ondrag", "ondragstart", "ondragend", "ondragover", "ondragenter", "ondragleave", "ondrop",
+  "oncopy", "oncut", "onpaste", "oncanplay", "onplay", "onplaying", "onpause", "onended", "onloadstart", "onloadeddata", "onloadedmetadata",
+  "onprogress", "onbegin", "onend", "onrepeat", "onshow", "onformdata", "onslotchange",
+];
+const HANDLER_NAMES = EVENT_HANDLERS.join("|");
+const HANDLER_QUOTED = new RegExp(`(?<![a-z0-9_-])(?:${HANDLER_NAMES})\\s*=\\s*["'\`]`, "i");
+const HANDLER_ANY = new RegExp(`(?<![a-z0-9_-])(?:${HANDLER_NAMES})\\s*=`, "i");
+
+/** True when the text looks like markup or a script URL. Plain "a < b" and "Shop online = easy" are fine. */
 export function looksLikeHtml(text: string): boolean {
-  return /<\/?[a-zA-Z!?][^<>]*>/.test(text) || /<\s*\/?\s*(script|iframe|style|object|embed)/i.test(text) || /javascript\s*:/i.test(text) || /\bon[a-z]{3,}\s*=/i.test(text) || /&#x?[0-9a-f]+;?/i.test(text);
+  return (
+    /<\/?[a-zA-Z!?][^<>]*>/.test(text) ||
+    /<\s*\/?\s*(script|iframe|style|object|embed)/i.test(text) ||
+    /javascript\s*:/i.test(text) ||
+    HANDLER_QUOTED.test(text) ||
+    (text.includes("<") && HANDLER_ANY.test(text)) ||
+    /&#x?[0-9a-f]+;?/i.test(text)
+  );
 }
 
 export const HEX_COLOUR = /^#[0-9a-fA-F]{6}$/;
@@ -64,9 +90,37 @@ export function normalizeHexColour(v: string): string | null {
   return HEX_COLOUR.test(t) ? t.toLowerCase() : null;
 }
 
-/** Collapses whitespace and removes zero-width characters in a claim phrase. */
+/** Collapses whitespace in a claim phrase; zero-width characters become word breaks. */
 export function normalizeClaim(v: string): string {
-  return v.replace(INVISIBLE, "").replace(/\s+/g, " ").trim();
+  return v.replace(SOFT_HYPHEN, "").replace(ZERO_WIDTH_BREAKS, " ").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Comparison forms shared by the claim checker and the approved/prohibited conflict check.
+ * Zero-width characters are a word break in the first form ("miracle<ZWSP>cure" = "miracle cure") and are
+ * removed in the second ("guaran<ZWSP>teed" = "guaranteed"), so neither trick hides a phrase.
+ */
+export function foldVariants(s: string): [string, string] {
+  const base = s.normalize("NFKC").replace(SOFT_HYPHEN, "");
+  const fold = (t: string) => t.replace(/\s+/g, " ").trim().toLowerCase();
+  return [fold(base.replace(ZERO_WIDTH_BREAKS, " ")), fold(base.replace(ZERO_WIDTH_BREAKS, ""))];
+}
+
+/** Single comparison form (zero-width characters as spaces), used for de-duplication. */
+export const foldForMatch = (s: string): string => foldVariants(s)[0];
+
+/** Number of user-perceived characters (graphemes), not UTF-16 units. */
+export function graphemeCount(s: string): number {
+  let n = 0;
+  for (const _ of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(s)) n++;
+  return n;
+}
+
+/** Claims need 2+ characters; a single grapheme is allowed only for a letter in a non-Latin script (e.g. the CJK ideograph 癌). */
+export function claimLengthOk(v: string): boolean {
+  const n = graphemeCount(v);
+  if (n >= LIMITS.claimMin) return true;
+  return n === 1 && /\p{L}/u.test(v) && !/\p{Script=Latin}/u.test(v);
 }
 
 export interface BrandProfileContent {
@@ -150,32 +204,81 @@ export interface ClaimCheckResult {
   requiresHumanReview: boolean;
   /** Plain-language reasons, ready to show to the merchant. */
   reasons: string[];
+  /** True when the text was longer than `CLAIM_CHECK_MAX_CHARS` and only the start was checked. */
+  truncated: boolean;
 }
 
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const prep = (s: string) => s.normalize("NFKC").replace(INVISIBLE, "");
+/** Defensive cap on the text a single check will scan. */
+export const CLAIM_CHECK_MAX_CHARS = 200_000;
+
+const WORD_CHAR = /[\p{L}\p{N}\p{M}]/u;
+// Scripts with no spaces between words: a claim matches anywhere (no boundaries).
+const NO_BOUNDARY_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+// Scripts where suffixes attach to the stem (Tamil "மருந்துக்கு"): a claim matches as the start of a word.
+const PREFIX_SCRIPT =
+  /[\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gurmukhi}\p{Script=Gujarati}\p{Script=Oriya}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Sinhala}\p{Script=Hangul}\p{Script=Tibetan}]/u;
+
+const charBefore = (s: string, i: number) => {
+  if (i <= 0) return "";
+  if (i >= 2 && (s.charCodeAt(i - 1) & 0xfc00) === 0xdc00 && (s.charCodeAt(i - 2) & 0xfc00) === 0xd800) return s.slice(i - 2, i);
+  return s[i - 1]!;
+};
+const charAt = (s: string, i: number) => (i >= s.length ? "" : String.fromCodePoint(s.codePointAt(i)!));
+
+/**
+ * Counts non-overlapping whole-phrase occurrences of an already folded phrase in already folded text.
+ * Linear scan with indexOf (no regular expression, so no backtracking). Boundary rules:
+ * boundaries apply only at word-character edges of the phrase; Latin-like scripts need a whole word,
+ * suffixing scripts (Tamil, Hindi, ...) need a word start, and unspaced scripts (Chinese, Thai, ...) need none.
+ */
+export function countPhraseOccurrences(foldedText: string, foldedPhrase: string): number {
+  if (!foldedPhrase) return 0;
+  const mode = NO_BOUNDARY_SCRIPT.test(foldedPhrase) ? "none" : PREFIX_SCRIPT.test(foldedPhrase) ? "prefix" : "word";
+  if (mode === "none") {
+    let c = 0;
+    for (let i = foldedText.indexOf(foldedPhrase); i !== -1; i = foldedText.indexOf(foldedPhrase, i + foldedPhrase.length)) c++;
+    return c;
+  }
+  const first = charAt(foldedPhrase, 0);
+  const last = charBefore(foldedPhrase, foldedPhrase.length);
+  const checkStart = WORD_CHAR.test(first);
+  const checkEnd = mode === "word" && WORD_CHAR.test(last);
+  let count = 0;
+  let from = 0;
+  for (;;) {
+    const i = foldedText.indexOf(foldedPhrase, from);
+    if (i === -1) return count;
+    const end = i + foldedPhrase.length;
+    const startOk = !checkStart || !WORD_CHAR.test(charBefore(foldedText, i));
+    const endOk = !checkEnd || !WORD_CHAR.test(charAt(foldedText, end));
+    if (startOk && endOk) {
+      count++;
+      from = end;
+    } else from = i + 1;
+  }
+}
 
 /**
  * Flags prohibited-claim phrases in generated or written text (case-insensitive, whole phrase,
- * flexible whitespace). A phrase inside a longer word does not match ("cure" never matches "secure").
+ * whitespace and zero-width characters count as one space). "cure" never matches "secure".
  * It only warns; it never rewrites text and never decides that text is safe.
  */
 export function checkTextAgainstClaims(
   text: string,
   profile: Pick<BrandProfileContent, "prohibitedClaims" | "regulatedCategory">,
 ): ClaimCheckResult {
-  const haystack = prep(text);
+  const truncated = text.length > CLAIM_CHECK_MAX_CHARS;
+  const haystacks = foldVariants(truncated ? text.slice(0, CLAIM_CHECK_MAX_CHARS) : text);
   const hits: ClaimHit[] = [];
   for (const raw of profile.prohibitedClaims) {
-    const phrase = normalizeClaim(prep(raw));
-    if (!phrase) continue;
-    const body = phrase.split(" ").map(escapeRe).join("\\s+");
-    const re = new RegExp(`(?<![\\p{L}\\p{N}])${body}(?![\\p{L}\\p{N}])`, "giu");
-    const count = haystack.match(re)?.length ?? 0;
+    const phrases = foldVariants(raw);
+    if (!phrases[0]) continue;
+    const count = Math.max(countPhraseOccurrences(haystacks[0], phrases[0]), countPhraseOccurrences(haystacks[1], phrases[1]));
     if (count > 0) hits.push({ phrase: raw, count });
   }
   const reasons: string[] = [];
   if (hits.length) reasons.push(`Contains phrases you marked as not allowed: ${hits.map((h) => `"${h.phrase}"`).join(", ")}.`);
   if (profile.regulatedCategory) reasons.push("Your store sells a regulated category (for example health products), so a person must review this text before it is published.");
-  return { prohibitedHits: hits, requiresHumanReview: profile.regulatedCategory || hits.length > 0, reasons };
+  if (truncated) reasons.push(`The text is very long, so only the first ${CLAIM_CHECK_MAX_CHARS.toLocaleString("en-US")} characters were checked.`);
+  return { prohibitedHits: hits, requiresHumanReview: profile.regulatedCategory || hits.length > 0 || truncated, reasons, truncated };
 }
