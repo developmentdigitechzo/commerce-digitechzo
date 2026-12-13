@@ -29,6 +29,13 @@
       "when": 1797126721147,
       "tag": "0003_ai_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797127166408,
+      "tag": "0004_automation",
+      "breakpoints": true
     }
   ]
 }
