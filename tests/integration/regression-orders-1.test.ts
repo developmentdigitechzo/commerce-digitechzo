@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import type { Db } from "@/server/db/factory";
 import { orders, stores, storeCustomers, payments } from "@/server/db/schema";
@@ -127,5 +127,30 @@ describe("orders: hunt/review regressions", () => {
     const placed = await placeOrder(db, mk(s, { customer: { name: "Buyer Name", email } }));
     const view = await getOrderForBuyer(db, s.store.id, placed.order.orderNumber, email);
     expect(JSON.stringify(view)).not.toContain("variantSku");
+  });
+});
+
+describe("quality standard follow-ups", () => {
+  it("the fake payment provider needs an explicit flag outside tests, and never runs in production", async () => {
+    const { fakeProviderAvailable } = await import("@/server/payments/fake");
+    expect(fakeProviderAvailable()).toBe(true); // vitest runs with NODE_ENV=test
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("ALLOW_FAKE_PAYMENTS", "");
+    expect(fakeProviderAvailable()).toBe(false);
+    vi.stubEnv("ALLOW_FAKE_PAYMENTS", "true");
+    expect(fakeProviderAvailable()).toBe(true);
+    vi.stubEnv("NODE_ENV", "production");
+    expect(fakeProviderAvailable()).toBe(false);
+    vi.unstubAllEnvs();
+  });
+
+  it("buyer order lookup accepts a phone number with or without the leading plus", async () => {
+    const s = await shop();
+    const phone = "+919876543210";
+    const r = await placeOrder(db, mk(s, { customer: { name: "Plus Buyer", phone } }));
+    const num = r.order.orderNumber;
+    expect((await getOrderForBuyer(db, s.store.id, num, phone)).orderNumber).toBe(num);
+    expect((await getOrderForBuyer(db, s.store.id, num, "919876543210")).orderNumber).toBe(num);
+    await expect(getOrderForBuyer(db, s.store.id, num, "+919876543211")).rejects.toMatchObject({ code: "not_found" });
   });
 });

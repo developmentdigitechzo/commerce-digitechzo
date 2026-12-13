@@ -59,6 +59,8 @@ Module owners add tables to their own `schema-<module>.ts` (re-exported from `sc
 
 ## Definition of Done
 
+Universal standard (all modules, small features included): [docs/QUALITY_STANDARD.md](docs/QUALITY_STANDARD.md), source in `docs/specs/Universal_Product_Quality_and_Execution_Standards.md`. It adds to, never replaces, the list below.
+
 A change is done only when all of these hold; otherwise write `NOT VERIFIED: <reason>` next to the claim.
 
 1. Acceptance criteria from the backlog item are met, with tests (unit/integration; e2e for user journeys; tenant-isolation and permission tests where relevant).

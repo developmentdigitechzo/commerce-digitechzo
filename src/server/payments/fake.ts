@@ -8,8 +8,14 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { DomainError } from "@/server/modules/errors";
 import type { CreatePaymentRequest, CreatePaymentResult, PaymentProvider, VerifiedPayment } from "./types";
 
+/**
+ * Never in production. Outside tests it must also be switched on explicitly (ALLOW_FAKE_PAYMENTS=true), so a
+ * staging or preview server that forgot to set NODE_ENV=production cannot mark orders paid with fake evidence.
+ */
 export function fakeProviderAvailable(): boolean {
-  return process.env.NODE_ENV !== "production";
+  const env = process.env.NODE_ENV;
+  if (env === "production") return false;
+  return env === "test" || process.env.ALLOW_FAKE_PAYMENTS === "true";
 }
 
 function assertAvailable(): void {

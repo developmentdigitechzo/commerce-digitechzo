@@ -694,7 +694,9 @@ export async function getOrderForBuyer(db: Db, storeId: string, orderNumber: num
   } else {
     const phone = phoneSchema.safeParse(p);
     if (!phone.success) throw notFound();
-    proofCond = eq(orders.contactPhone, phone.data);
+    // A buyer may type the number with or without the leading "+"; match either stored form.
+    const bare = phone.data.replace(/^\+/, "");
+    proofCond = inArray(orders.contactPhone, [bare, `+${bare}`]);
   }
   const [store] = await db.select({ id: stores.id, tenantId: stores.tenantId, mode: stores.mode }).from(stores).where(eq(stores.id, storeId)).limit(1);
   if (!store || store.mode !== "native") throw notFound();
