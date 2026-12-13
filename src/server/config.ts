@@ -19,6 +19,7 @@ const rawSchema = z.object({
   ALLOW_EMBEDDED_DB: flag,
   APP_URL: z.string().optional(),
   STORE_ROOT_DOMAIN: z.string().optional(),
+  STORE_DOMAIN_TARGET: z.string().optional(),
   TRUST_FORWARDED_HOST: flag,
   HSTS_ENABLED: flag,
   WORKER_ROUTE_ENABLED: flag,
@@ -86,6 +87,19 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
   }
   if (prod && !storeRootDomain) {
     problems.push("STORE_ROOT_DOMAIN is required in production (storefronts are served at <store>.<STORE_ROOT_DOMAIN>).");
+  }
+
+  // Custom domains: without a valid APP_URL host the proxy cannot tell the merchant app from a store domain.
+  if (raw.STORE_DOMAIN_TARGET?.trim()) {
+    let appHostOk = false;
+    try {
+      appHostOk = Boolean(appUrl && new URL(appUrl).hostname);
+    } catch {
+      appHostOk = false;
+    }
+    if (!appHostOk && prod) {
+      problems.push("STORE_DOMAIN_TARGET is set but APP_URL is missing or invalid: custom-domain routing needs the app's own host so the merchant app is never treated as a store domain.");
+    }
   }
 
   const workerSecret = raw.WORKER_SECRET?.trim() || null;

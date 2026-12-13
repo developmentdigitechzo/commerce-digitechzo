@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { decideStorefrontRoute, type RoutingConfig } from "@/lib/storefront-routing";
+import { customDomainRouting, decideStorefrontRoute, type RoutingConfig } from "@/lib/storefront-routing";
 import { buildCsp, newCspNonce, staticSecurityHeaders } from "@/lib/security-headers";
 
 /**
@@ -8,24 +8,20 @@ import { buildCsp, newCspNonce, staticSecurityHeaders } from "@/lib/security-hea
  *
  * Headers `x-sf-mode` and `x-sf-chrome` are internal signals; any value sent by a client is stripped here.
  */
-function appHost(): string {
-  try {
-    return new URL(process.env.APP_URL ?? "").hostname.toLowerCase();
-  } catch {
-    return "";
-  }
-}
+let warned = false;
 
 function routingConfig(): RoutingConfig {
+  // Custom-domain serving is on only when the operator configured the DNS target AND the app host is known (fail closed).
+  const custom = customDomainRouting(process.env);
+  if (custom.warning && !warned) {
+    warned = true;
+    console.warn(`[routing] ${custom.warning}`);
+  }
   return {
     rootDomain: process.env.STORE_ROOT_DOMAIN ?? "",
     allowLocalhostFallback: process.env.NODE_ENV !== "production",
     trustForwardedHost: process.env.TRUST_FORWARDED_HOST === "true",
-    customDomains: {
-      // Custom-domain serving is on only when the operator configured the DNS target merchants point to.
-      enabled: Boolean((process.env.STORE_DOMAIN_TARGET ?? "").trim()),
-      platformHosts: [appHost()],
-    },
+    customDomains: { enabled: custom.enabled, platformHosts: custom.platformHosts },
   };
 }
 
