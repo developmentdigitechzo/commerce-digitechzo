@@ -98,6 +98,11 @@ describe("order permissions and state machines", () => {
     expect(can("analyst", "orders.write")).toBe(false);
   });
 
+  it("refunds are recorded only by owner/admin/manager (irreversible, so not staff or analyst)", () => {
+    for (const r of ["owner", "admin", "manager"] as const) expect(can(r, "orders.refund")).toBe(true);
+    for (const r of ["staff", "analyst"] as const) expect(can(r, "orders.refund")).toBe(false);
+  });
+
   it("order transitions only move forward one step; terminal states have no exits", () => {
     expect(canTransition(orderTransitions, "placed", "confirmed")).toBe(true);
     expect(canTransition(orderTransitions, "placed", "packed")).toBe(false);

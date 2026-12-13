@@ -76,7 +76,7 @@ export function Breadcrumb({ items }: { items: Crumb[] }) {
           return (
             <li key={`${c.label}-${i}`} className="flex min-w-0 items-center gap-1">
               {c.href && !last ? (
-                <Link href={c.href} className="inline-flex min-h-6 items-center rounded hover:text-graphite-900 hover:underline">
+                <Link href={c.href} className="inline-flex min-h-11 items-center rounded hover:text-graphite-900 hover:underline md:min-h-6">
                   {c.label}
                 </Link>
               ) : (
@@ -165,8 +165,8 @@ export function Field({
 
 export const inputClass = (invalid?: boolean) =>
   cx(
-    "min-h-11 w-full rounded-md border bg-white px-3 text-sm text-graphite-900 placeholder:text-graphite-500 md:min-h-10",
-    invalid ? "border-danger-700" : "border-graphite-300 focus:border-accent-600",
+    "min-h-11 w-full rounded-md border bg-white px-3 text-base text-graphite-900 placeholder:text-graphite-500 md:min-h-10 md:text-sm",
+    invalid ? "border-danger-700" : "border-graphite-400 focus:border-accent-600",
   );
 
 /** aria-describedby is supplied by <Field> (or the caller) so it never points at an id that is not rendered. */

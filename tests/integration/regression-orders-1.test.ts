@@ -171,3 +171,16 @@ describe("setActiveStore defence in depth", () => {
     expect(row!.activeStoreId).toBe(a.store.id);
   });
 });
+
+describe("refunds need the refund permission", () => {
+  it("staff can work orders but cannot record a refund; a manager can", async () => {
+    const s = await shop({ online: true });
+    const q = await quoteCart(db, s.store.id, [{ variantId: s.variant.id, quantity: 1 }]);
+    const r = await placeOrder(db, mk(s, { paymentMethod: "online", expectedTotalMinor: q.totalMinor }));
+    await confirm(s, r.payment!.providerReference!);
+    const staff = { ...s.ctx, role: "staff" as const };
+    await expect(recordRefund(db, staff, s.store.id, r.order.id)).rejects.toMatchObject({ code: "forbidden" });
+    const manager = { ...s.ctx, role: "manager" as const };
+    expect((await recordRefund(db, manager, s.store.id, r.order.id)).paymentStatus).toBe("refunded");
+  });
+});

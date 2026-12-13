@@ -71,7 +71,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ st
       order.paymentMethod === "cod" && order.paymentStatus === "pay_on_delivery" && order.status !== "cancelled" && order.status !== "shipped" && order.status !== "delivered"
         ? "Cash can be marked as collected once the order has shipped."
         : null,
-    canRefund: order.paymentStatus === "paid",
+    canRefund: order.paymentStatus === "paid" && can(ctx.role, "orders.refund"),
   };
   const a = order.shippingAddress;
 

@@ -73,7 +73,7 @@ export function ThemeForm({
               </label>
               <label className="flex items-center gap-2 text-xs text-graphite-500">
                 Position
-                <select name={`order_${s.key}`} defaultValue={v?.[`order_${s.key}`] || String(i + 1)} className="min-h-11 rounded-md border border-graphite-300 bg-white px-2 text-sm text-graphite-900 md:min-h-9">
+                <select name={`order_${s.key}`} defaultValue={v?.[`order_${s.key}`] || String(i + 1)} className="min-h-11 rounded-md border border-graphite-400 bg-white px-2 text-base md:text-sm text-graphite-900 md:min-h-9">
                   {sections.map((_, n) => (
                     <option key={n} value={n + 1}>{n + 1}</option>
                   ))}

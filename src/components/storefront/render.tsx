@@ -145,7 +145,7 @@ export async function StorefrontRoute({ target, segments, sp }: { target: Storef
         <strong>Preview.</strong> Only signed-in members of your workspace can see this page
         {target.store.status !== "active" ? ". Your store is not published yet, so shoppers still see “not open yet”." : "."}
       </span>
-      <Link href={`/app/stores/${target.store.id}/storefront`} className="inline-flex min-h-8 items-center gap-1 font-medium underline">
+      <Link href={`/app/stores/${target.store.id}/storefront`} className="inline-flex min-h-11 items-center gap-1 font-medium sm:min-h-8 underline">
         <Icon name="prev" size="sm" /> Back to storefront settings
       </Link>
     </div>

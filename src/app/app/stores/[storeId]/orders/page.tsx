@@ -106,7 +106,7 @@ export default async function OrdersPage({
         <form method="get" role="search" className="flex flex-wrap gap-2">
           {status !== "all" && <input type="hidden" name="status" value={status} />}
           <label htmlFor="order-q" className="sr-only">Search orders</label>
-          <input id="order-q" name="q" defaultValue={q} maxLength={100} placeholder="Order number, name or email" className="min-h-11 w-full max-w-sm rounded-md border border-graphite-300 bg-white px-3 text-sm md:min-h-10" />
+          <input id="order-q" name="q" defaultValue={q} maxLength={100} placeholder="Order number, name or email" className="min-h-11 w-full max-w-sm rounded-md border border-graphite-400 bg-white px-3 text-base md:text-sm md:min-h-10" />
           <button type="submit" className={buttonClass("secondary")}>Search</button>
           {q && <Link href={href({ q: "" })} className={buttonClass("secondary")}>Clear</Link>}
         </form>

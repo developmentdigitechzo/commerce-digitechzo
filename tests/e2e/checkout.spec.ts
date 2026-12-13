@@ -253,7 +253,7 @@ test.describe.serial("checkout: publish an active store, buy with cash on delive
     await expect(page.getByTestId("order-timeline")).toContainText("Order placed");
     await expect(page.getByText("Cash can be marked as collected once the order has shipped.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Mark cash collected" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Record refund" })).toHaveCount(0);
+    await expect(page.getByText("Record a refund")).toHaveCount(0);
     await page.screenshot({ path: `screenshots/${testInfo.project.name}-order-detail.png`, fullPage: true });
 
     await page.getByRole("button", { name: "Confirm order" }).click();
@@ -265,7 +265,11 @@ test.describe.serial("checkout: publish an active store, buy with cash on delive
     await expect(page.getByRole("button", { name: "Cancel this order" })).toHaveCount(0); // too late to cancel once shipped
     await page.getByRole("button", { name: "Mark cash collected" }).click();
     await expect(page.getByText("Cash recorded as collected.")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Record refund" })).toBeVisible();
+    // Refunds sit behind a confirm step: the button only appears after the section is opened.
+    await expect(page.getByText("Record a refund")).toBeVisible();
+    await expect(page.getByRole("button", { name: "I have refunded the customer: record it" })).toBeHidden();
+    await page.getByText("Record a refund").click();
+    await expect(page.getByRole("button", { name: "I have refunded the customer: record it" })).toBeVisible();
     await expect(page.getByTestId("order-timeline")).toContainText("Payment: pay_on_delivery → paid");
 
     // Filters and the list reflect the new state.

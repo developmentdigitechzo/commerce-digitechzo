@@ -253,11 +253,11 @@ export function ProductView({ ctx, view }: { ctx: SfContext; view: Extract<ViewD
       <div className="flex min-w-0 flex-col gap-5">
         <nav aria-label="Breadcrumb" className="text-xs text-sf-muted">
           <ol className="flex flex-wrap items-center gap-1">
-            <li><Link href={ctx.href("/shop")} className="inline-flex min-h-8 items-center hover:underline">Shop</Link></li>
+            <li><Link href={ctx.href("/shop")} className="inline-flex min-h-11 items-center hover:underline sm:min-h-8">Shop</Link></li>
             {product.category && (
               <>
                 <li aria-hidden="true">/</li>
-                <li><Link href={ctx.href(`/shop?category=${encodeURIComponent(product.category.slug)}`)} className="inline-flex min-h-8 items-center hover:underline">{product.category.name}</Link></li>
+                <li><Link href={ctx.href(`/shop?category=${encodeURIComponent(product.category.slug)}`)} className="inline-flex min-h-11 items-center hover:underline sm:min-h-8">{product.category.name}</Link></li>
               </>
             )}
           </ol>

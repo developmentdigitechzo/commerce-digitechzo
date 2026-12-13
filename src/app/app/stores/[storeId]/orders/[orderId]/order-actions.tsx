@@ -54,12 +54,15 @@ export function OrderActions({ storeId, orderId, flags }: { storeId: string; ord
       )}
       {flags.cashHint && <p className="text-xs text-graphite-500">{flags.cashHint}</p>}
       {flags.canRefund && (
-        <form action={refund} className="flex flex-col gap-1">
-          <input type="hidden" name="storeId" value={storeId} />
-          <input type="hidden" name="orderId" value={orderId} />
-          <SubmitButton variant="secondary" pendingLabel="Saving…">Record refund</SubmitButton>
-          <p className="text-xs text-graphite-500">This only records that you refunded the customer. DigiTechzo does not move any money.</p>
-        </form>
+        <details className="rounded-md border border-graphite-200 p-3">
+          <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium text-graphite-900 md:min-h-8">Record a refund</summary>
+          <form action={refund} className="mt-2 flex flex-col gap-2">
+            <input type="hidden" name="storeId" value={storeId} />
+            <input type="hidden" name="orderId" value={orderId} />
+            <p className="text-sm text-graphite-700">Only continue after you have already refunded the customer yourself. DigiTechzo does not move any money. This cannot be undone.</p>
+            <SubmitButton variant="secondary" pendingLabel="Saving…">I have refunded the customer: record it</SubmitButton>
+          </form>
+        </details>
       )}
       {flags.canCancel && (
         <details className="rounded-md border border-graphite-200 p-3">
@@ -68,7 +71,7 @@ export function OrderActions({ storeId, orderId, flags }: { storeId: string; ord
             <input type="hidden" name="storeId" value={storeId} />
             <input type="hidden" name="orderId" value={orderId} />
             <label htmlFor="cancel-reason" className="text-sm font-medium text-graphite-900">Reason (optional)</label>
-            <input id="cancel-reason" name="reason" maxLength={300} className="min-h-11 rounded-md border border-graphite-300 px-3 text-sm md:min-h-10" />
+            <input id="cancel-reason" name="reason" maxLength={300} className="min-h-11 rounded-md border border-graphite-400 px-3 text-base md:text-sm md:min-h-10" />
             <p className="text-xs text-graphite-500">Cancelling returns the items to stock. This cannot be undone.</p>
             <SubmitButton variant="danger" pendingLabel="Cancelling…">Cancel order</SubmitButton>
           </form>

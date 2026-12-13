@@ -628,7 +628,7 @@ export async function markCashCollected(db: Db, ctx: TenantContext, storeId: str
  * system (no refund provider exists). The merchant refunds outside DigiTechzo and notes it here.
  */
 export async function recordRefund(db: Db, ctx: TenantContext, storeId: string, orderId: string): Promise<Order> {
-  authorize(ctx, "orders.write");
+  authorize(ctx, "orders.refund");
   await merchantNativeStore(db, ctx, storeId);
   const order = await loadOrder(db, ctx.tenantId, storeId, orderId);
   if (order.paymentStatus === "refunded") return order;
