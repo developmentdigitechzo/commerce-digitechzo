@@ -4,6 +4,7 @@ import { formatMinor, minorToMajorString } from "@/lib/money";
 import { SECTION_LABELS, type SectionConfig } from "@/lib/storefront-themes";
 import type { PublicThemeConfig } from "@/server/modules/storefront";
 import type { ViewData } from "./load";
+import { AddToCart } from "./commerce/add-to-cart";
 import { PageBody, PlaceholderTile, Price, ProductGrid, SectionHeading, SfButtonLink, StockNote, type SfContext } from "./parts";
 
 const cx = (...p: (string | false | null | undefined)[]) => p.filter(Boolean).join(" ");
@@ -239,21 +240,6 @@ function CategoryChip({ href, active, children }: { href: string; active: boolea
 
 /* ------------------------------------------------------------- product */
 
-/**
- * Buy area. Checkout does not exist yet, so we say so plainly instead of showing a dead button.
- * The cart/checkout step replaces this component's body.
- */
-export function BuyArea({ available }: { available: boolean }) {
-  return (
-    <div className="rounded-sf border border-sf-border bg-sf-surface px-4 py-3 text-sm text-sf-text" data-testid="buy-area">
-      <p className="font-medium">Checkout coming soon</p>
-      <p className="mt-0.5 text-sf-muted">
-        {available ? "Online ordering is not available in this store yet." : "This item is sold out, and online ordering is not available yet."}
-      </p>
-    </div>
-  );
-}
-
 export function ProductView({ ctx, view }: { ctx: SfContext; view: Extract<ViewData, { kind: "product" }> }) {
   const { product, variantId } = view;
   const selected = product.variants.find((v) => v.id === variantId) ?? product.variants[0]!;
@@ -328,7 +314,15 @@ export function ProductView({ ctx, view }: { ctx: SfContext; view: Extract<ViewD
           </dl>
         )}
 
-        <BuyArea available={selected.availability !== "sold_out"} />
+        <AddToCart
+          key={selected.id}
+          slug={ctx.slug}
+          cartHref={ctx.href("/cart")}
+          variantId={selected.id}
+          soldOut={selected.availability === "sold_out"}
+          left={selected.left}
+          mode={ctx.preview ? "preview" : view.ordering === "no_payment" ? "no_payment" : "open"}
+        />
 
         {paragraphs.length > 0 && (
           <div className="flex flex-col gap-3 border-t border-sf-border pt-5 text-base leading-relaxed text-sf-text">

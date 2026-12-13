@@ -11,6 +11,11 @@ import type { Store } from "@/server/db/schema";
 import { loadStorefrontView, type SearchParams } from "./load";
 import { makeHref, type SfContext } from "./parts";
 import { StorefrontShell } from "./shell";
+import { CartLink } from "./commerce/cart-link";
+import { CartView } from "./commerce/cart-view";
+import { CheckoutView } from "./commerce/checkout-view";
+import { OrderView } from "./commerce/order-view";
+import { onlinePaymentProviderId } from "@/server/payments";
 import { ClosedView, ContentPageView, HomeView, ProductView, ShopView, jsonLdString, productJsonLd } from "./views";
 
 export interface StorefrontTarget {
@@ -29,7 +34,7 @@ function canonicalBase(slug: string): string | null {
 }
 
 function sfContext(t: StorefrontTarget): SfContext {
-  return { storeName: t.store.name, slug: t.store.slug ?? "", currency: t.store.currency ?? "", basePath: t.basePath, href: makeHref(t.basePath) };
+  return { storeName: t.store.name, slug: t.store.slug ?? "", currency: t.store.currency ?? "", basePath: t.basePath, href: makeHref(t.basePath), preview: t.preview };
 }
 
 const isOpen = (t: StorefrontTarget) => t.preview || t.store.status === "active";
@@ -68,6 +73,13 @@ export async function storefrontMetadata(t: StorefrontTarget, segments: string[]
         robots,
       };
     }
+    case "cart":
+    case "checkout":
+    case "order": {
+      const title = view.kind === "cart" ? "Your cart" : view.kind === "checkout" ? "Checkout" : "Your order";
+      // Personal and transactional pages: never indexed.
+      return { title: { absolute: `${title} · ${name}` }, robots: { index: false, follow: false } };
+    }
     case "page":
       return {
         title: { absolute: `${view.page.title} · ${name}` },
@@ -84,6 +96,8 @@ export async function StorefrontRoute({ target, segments, sp }: { target: Storef
   if (!loaded) notFound();
   const ctx = sfContext(target);
   const { view, theme, pages } = loaded;
+  const { href: _href, ...clientCtx } = ctx;
+  void _href;
   const banner = target.preview ? (
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 bg-amber-100 px-4 py-2 text-xs text-amber-950" data-testid="preview-banner">
       <span>
@@ -106,12 +120,27 @@ export async function StorefrontRoute({ target, segments, sp }: { target: Storef
       : null;
 
   return (
-    <StorefrontShell ctx={ctx} theme={theme} pages={pages} banner={banner}>
+    <StorefrontShell
+      ctx={ctx}
+      theme={theme}
+      pages={pages}
+      banner={banner}
+      headerActions={target.preview ? undefined : <CartLink slug={ctx.slug} href={ctx.href("/cart")} />}
+    >
       {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(jsonLd) }} />}
       {view.kind === "home" && <HomeView ctx={ctx} theme={theme} view={view} />}
       {view.kind === "shop" && <ShopView ctx={ctx} view={view} />}
       {view.kind === "product" && <ProductView ctx={ctx} view={view} />}
       {view.kind === "page" && <ContentPageView view={view} />}
+      {(view.kind === "cart" || view.kind === "checkout" || view.kind === "order") && target.preview && (
+        <section className="mx-auto max-w-xl py-8 text-center" data-testid="preview-no-orders">
+          <h1 className="font-sf-display text-3xl text-sf-text">Not available in preview</h1>
+          <p className="mt-2 text-sf-muted">Cart, checkout and order pages work on the published store only.</p>
+        </section>
+      )}
+      {!target.preview && view.kind === "cart" && <CartView ctx={clientCtx} />}
+      {!target.preview && view.kind === "checkout" && <CheckoutView ctx={clientCtx} defaultCountry={target.store.country ?? "IN"} onlineIsTest={onlinePaymentProviderId() === "fake"} />}
+      {!target.preview && view.kind === "order" && <OrderView ctx={clientCtx} orderNumber={view.orderNumber} />}
     </StorefrontShell>
   );
 }

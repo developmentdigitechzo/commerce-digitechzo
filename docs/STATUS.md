@@ -14,7 +14,8 @@ The foundation is built and tested: merchants can sign up, create a draft store 
 | Team roles | Five roles (owner, admin, manager, staff, analyst) with different permissions; enforced by the server | BL-TEN-02 |
 | Separation of merchants | One merchant can never see another's stores, keys or events | BL-TEN-01 |
 | Two start paths | Choose "Create a New Store" or "Connect Existing Store" on equal footing | BL-ONB-01 |
-| Native store | Create a draft store (country, currency, time zone checked); setup checklist honestly shows unbuilt steps as unavailable; publish is blocked until required steps are done (they cannot be done yet) | BL-ONB-02, -03 |
+| Native store | Create a draft store (country, currency, time zone checked); setup checklist honestly shows unbuilt steps as unavailable; checklist is derived from real state: payments (cash on delivery on), shipping and tax (merchant confirms review), policies (returns, privacy, terms published with own text); online provider shown as planned; store can be published once all are real | BL-ONB-02, -03, BL-ORD-M6B |
+| Cart, checkout, orders (native) | Public cart (browser keeps only variant ids and quantities), checkout with cash on delivery, order confirmation page from saved state, rate-limited public actions; merchant orders list, detail, status steps, cancel, cash collected, refund record; checkout settings. Online payment works only with the fake test provider in development; no emails or WhatsApp are sent | BL-ORD-M6B |
 | Connect a website | Custom website only. Get a key (shown once), rotate it, disconnect (type DISCONNECT), reconnect. WooCommerce and Shopify show "Not available yet" | BL-INT-01..03 |
 | Events | A website can send 12 kinds of events; duplicates are ignored; bad or oversized requests are refused; events appear in a log (last 25) | BL-EVT-01, -02 |
 | Live status | Store page shows connection health and refreshes itself, with a "Data as of" time | BL-UX-03 |
@@ -46,6 +47,8 @@ The foundation is built and tested: merchants can sign up, create a draft store 
 | Native commerce: products, stock, cart, checkout, payments, orders, tax, shipping, storefront | Catalogue/inventory in progress; the rest not started; payment, tax and shipping wait on your decisions (D-02, D-05) |
 | Automation worker (runs automations on their own) | Built and tested: bounded tick, leases, per-tenant fairness, quiet hours in the store time zone, runtime metering, stale-store usage recount. **Not running anywhere yet**: someone must call `POST /api/internal/worker-tick` from a scheduler or run `npm run worker` (needs `WORKER_SECRET` / Postgres). Messages go to a local test outbox only; no live provider (founder decision). No merchant screen for runs yet |
 | Automation (e.g. abandoned checkout recovery) | Engine and worker built; templates screen, consent screens and approvals not started |
+| Native commerce: real online payment, couriers, GST invoices, order messages | Not started; payment provider waits on your decision (D-02) |
+| Automation (e.g. abandoned checkout recovery) | Engine in progress; templates, consent, screens and approvals not started |
 | Messaging (WhatsApp/email) | Not started; waiting on D-04 |
 | Event processing | Events are stored but not yet turned into orders, customers or analytics |
 | Connectors | WooCommerce plugin and Shopify not started; encrypted credential storage required first (BL-INT-05) |

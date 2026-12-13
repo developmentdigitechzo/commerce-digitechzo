@@ -148,7 +148,7 @@ test.describe.serial("storefront", () => {
     await expect(page.getByTestId("product-title")).toHaveText("Handloom Scarf");
     await expect(page.getByTestId("product-price")).toContainText("1,499.00");
     await expect(page.getByText("Only 3 left")).toBeVisible();
-    await expect(page.getByTestId("buy-area")).toContainText("Checkout coming soon");
+    await expect(page.getByTestId("buy-area")).toContainText("Ordering is switched off in the preview");
     await expect(page.getByRole("button", { name: /add to (cart|bag)|buy/i })).toHaveCount(0);
     await page.screenshot({ path: `screenshots/${testInfo.project.name}-storefront-product.png`, fullPage: true });
     expect((await page.goto(`${storeUrl}/preview/products/nope`))?.status()).toBe(404);

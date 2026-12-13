@@ -1,0 +1,189 @@
+"use server";
+
+/**
+ * PUBLIC storefront server actions (cart quote, place order, order lookup). No user session exists:
+ * the store is resolved from the slug on the server, never from a browser-supplied id. Every action
+ * is rate limited per IP, validates payload size and shape before touching the database, and returns
+ * safe messages only (internal errors become a reference id).
+ */
+import { headers } from "next/headers";
+import { z } from "zod";
+import { getDb } from "@/server/db/client";
+import { payments, orders } from "@/server/db/schema";
+import { and, eq } from "drizzle-orm";
+import { isLookupSlug } from "@/lib/storefront-routing";
+import { fakePaymentProvider, fakeProviderAvailable } from "@/server/payments";
+import { confirmOnlinePayment } from "@/server/modules/order-payments";
+import { MAX_LINE_QUANTITY, MAX_LINES, MAX_MINOR } from "@/server/modules/order-core";
+import { CartNotOrderableError, quoteCart, type Quote } from "@/server/modules/order-quote";
+import { getOrderForBuyer, placeOrder, type BuyerOrderView } from "@/server/modules/orders";
+import { isDomainError } from "@/server/modules/errors";
+import { getPublicStoreBySlug } from "@/server/modules/stores";
+import { checkoutLimiters } from "@/server/security/public-limiters";
+import { clientIp, type RateLimiter } from "@/server/security/rate-limit";
+import { newTraceId } from "@/server/security/crypto";
+
+export type PublicResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; message: string; code: string; fieldErrors?: Record<string, string>; quote?: Quote };
+
+/** NUL and other control characters (including newlines) are rejected in every public string before any module sees them. */
+const CONTROL = /[\u0000-\u001F\u007F-\u009F\u2028\u2029]/;
+const short = (n: number) => z.string().max(n).refine((v) => !CONTROL.test(v), "Remove control characters.");
+
+const slugSchema = z.string().max(63).regex(/^[a-z0-9-]+$/);
+const linesSchema = z
+  .array(z.object({ variantId: short(40), quantity: z.number().int().min(1).max(MAX_LINE_QUANTITY) }))
+  .min(1)
+  .max(MAX_LINES);
+
+const quoteInput = z.object({ slug: slugSchema, lines: linesSchema });
+const placeInput = z.object({
+  slug: slugSchema,
+  idempotencyKey: short(128).refine((v) => v.length >= 8, "Too short."),
+  lines: linesSchema,
+  customer: z.object({ name: short(100), email: short(254).optional(), phone: short(40).optional(), marketingConsent: z.boolean() }),
+  shippingAddress: z.object({
+    line1: short(200),
+    line2: short(200).optional(),
+    city: short(100),
+    state: short(100).optional(),
+    postalCode: short(20),
+    country: short(2),
+  }),
+  paymentMethod: z.enum(["cod", "online"]),
+  expectedTotalMinor: z.number().int().min(0).max(MAX_MINOR).optional(),
+});
+const lookupInput = z.object({ slug: slugSchema, orderNumber: z.union([z.number().int(), short(12)]), proof: short(254) });
+
+async function limited(limiter: RateLimiter): Promise<boolean> {
+  return limiter.take(clientIp(await headers()));
+}
+
+const tooMany: PublicResult<never> = { ok: false, code: "rate_limited", message: "Too many requests. Please wait a moment and try again." };
+const badRequest: PublicResult<never> = { ok: false, code: "validation", message: "That request was not valid. Refresh the page and try again." };
+
+function fail(e: unknown): PublicResult<never> {
+  if (e instanceof CartNotOrderableError) return { ok: false, code: "cart_changed", message: e.message, quote: e.quote };
+  if (isDomainError(e)) return { ok: false, code: e.code, message: e.message, fieldErrors: e.fieldErrors };
+  const ref = newTraceId();
+  console.error(`[${ref}]`, e);
+  return { ok: false, code: "internal", message: `Something failed on our side. Please try again; if it keeps happening contact the store and mention reference ${ref}.` };
+}
+
+async function storeFor(slug: string) {
+  if (!isLookupSlug(slug)) return null;
+  return getPublicStoreBySlug(await getDb(), slug);
+}
+
+const notFound: PublicResult<never> = { ok: false, code: "not_found", message: "Store not found." };
+
+export async function quoteCartAction(input: unknown): Promise<PublicResult<Quote>> {
+  if (!(await limited(checkoutLimiters.quote))) return tooMany;
+  const p = quoteInput.safeParse(input);
+  if (!p.success) return badRequest;
+  try {
+    const store = await storeFor(p.data.slug);
+    if (!store) return notFound;
+    return { ok: true, data: await quoteCart(await getDb(), store.id, p.data.lines) };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export interface PlacedOrderDto {
+  orderNumber: number;
+  paymentMethod: "cod" | "online";
+  paymentStatus: string;
+  totalMinor: number;
+  currency: string;
+  replayed: boolean;
+}
+
+export async function placeOrderAction(input: unknown): Promise<PublicResult<PlacedOrderDto>> {
+  if (!(await limited(checkoutLimiters.place))) return tooMany;
+  const p = placeInput.safeParse(input);
+  if (!p.success) return badRequest;
+  try {
+    const store = await storeFor(p.data.slug);
+    if (!store) return notFound;
+    const { slug: _slug, ...rest } = p.data;
+    void _slug;
+    const placed = await placeOrder(await getDb(), { ...rest, storeId: store.id });
+    return {
+      ok: true,
+      data: {
+        orderNumber: placed.order.orderNumber,
+        paymentMethod: placed.order.paymentMethod,
+        paymentStatus: placed.payment.status,
+        totalMinor: placed.order.totalMinor,
+        currency: placed.order.currency,
+        replayed: placed.replayed,
+      },
+    };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export interface BuyerOrderDto extends Omit<BuyerOrderView, "placedAt" | "cancelledAt" | "timeline"> {
+  placedAt: string;
+  cancelledAt: string | null;
+  timeline: { status: string | null; paymentStatus: string | null; at: string }[];
+  /** True only in development with the fake provider while an online payment is still pending. */
+  testPaymentAvailable: boolean;
+}
+
+function toDto(v: BuyerOrderView): BuyerOrderDto {
+  return {
+    ...v,
+    placedAt: v.placedAt.toISOString(),
+    cancelledAt: v.cancelledAt?.toISOString() ?? null,
+    timeline: v.timeline.map((t) => ({ ...t, at: t.at.toISOString() })),
+    testPaymentAvailable: v.paymentMethod === "online" && v.paymentStatus === "awaiting_payment" && v.status !== "cancelled" && fakeProviderAvailable(),
+  };
+}
+
+/** Reads the persisted order. The order number alone proves nothing: the email or phone used at checkout is required. */
+export async function lookupOrderAction(input: unknown): Promise<PublicResult<BuyerOrderDto>> {
+  if (!(await limited(checkoutLimiters.lookup))) return tooMany;
+  const p = lookupInput.safeParse(input);
+  if (!p.success) return badRequest;
+  try {
+    const store = await storeFor(p.data.slug);
+    if (!store) return notFound;
+    return { ok: true, data: toDto(await getOrderForBuyer(await getDb(), store.id, p.data.orderNumber, p.data.proof)) };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/**
+ * DEVELOPMENT ONLY. Stands in for "the payment provider called us back" using the fake provider, so
+ * the awaiting-payment -> paid flow can be seen locally. Refuses in production. The order is still
+ * only marked paid through confirmOnlinePayment's verification.
+ */
+export async function simulateTestPaymentAction(input: unknown): Promise<PublicResult<BuyerOrderDto>> {
+  if (!fakeProviderAvailable()) return { ok: false, code: "unavailable", message: "Test payments are not available." };
+  if (!(await limited(checkoutLimiters.simulate))) return tooMany;
+  const p = lookupInput.safeParse(input);
+  if (!p.success) return badRequest;
+  try {
+    const store = await storeFor(p.data.slug);
+    if (!store) return notFound;
+    const db = await getDb();
+    const view = await getOrderForBuyer(db, store.id, p.data.orderNumber, p.data.proof); // proof check
+    const [pay] = await db
+      .select({ reference: payments.providerReference })
+      .from(payments)
+      .innerJoin(orders, and(eq(orders.tenantId, payments.tenantId), eq(orders.storeId, payments.storeId), eq(orders.id, payments.orderId)))
+      .where(and(eq(payments.tenantId, store.tenantId), eq(payments.storeId, store.id), eq(orders.orderNumber, view.orderNumber), eq(payments.provider, "fake")))
+      .limit(1);
+    if (!pay?.reference) return { ok: false, code: "not_found", message: "There is no pending test payment for this order." };
+    const evidence = fakePaymentProvider.issueConfirmation(pay.reference, { outcome: "paid" });
+    await confirmOnlinePayment(db, { storeId: store.id, provider: "fake", evidence });
+    return { ok: true, data: toDto(await getOrderForBuyer(db, store.id, p.data.orderNumber, p.data.proof)) };
+  } catch (e) {
+    return fail(e);
+  }
+}

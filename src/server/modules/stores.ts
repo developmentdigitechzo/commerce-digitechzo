@@ -1,8 +1,9 @@
-import { and, asc, eq, gt } from "drizzle-orm";
+import { and, asc, eq, gt, inArray } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import type { Db } from "@/server/db/factory";
-import { products, stores, tenants, type Store } from "@/server/db/schema";
+import { products, storeCommerceReviews, storeCommerceSettings, storePages, stores, tenants, type Store } from "@/server/db/schema";
+import { onlinePaymentProviderId } from "@/server/payments";
 import { isSupportedCountry, isSupportedCurrency, isSupportedTimezone } from "@/lib/locale-options";
 import { authorize, type TenantContext } from "@/server/tenancy/permissions";
 import { recordAudit } from "./audit";
@@ -94,11 +95,29 @@ export interface ChecklistItem {
   state: ChecklistState;
 }
 
+/** Facts about the store that the checklist is derived from. Every field comes from persisted state. */
+export interface PublishReadiness {
+  catalogReady: boolean;
+  /** At least one payment method that really works is switched on (cash on delivery today). */
+  paymentsReady: boolean;
+  /** A merchant explicitly confirmed shipping and tax were reviewed. */
+  shippingTaxReviewed: boolean;
+  /** Returns, privacy and terms pages are published (template placeholder text cannot be published). */
+  policiesReady: boolean;
+}
+
+export const POLICY_PAGE_SLUGS = ["returns", "privacy", "terms"] as const;
+
 /**
  * Native-store publish checklist. Steps whose modules are not built yet are
- * reported as "unavailable" — never as complete (UI spec §6.2).
+ * reported as "unavailable" — never as complete (UI spec §6.2). The second argument stays a boolean
+ * for older callers; the third carries the commerce facts.
  */
-export function nativeStoreChecklist(store: Store, catalogReady = false): ChecklistItem[] {
+export function nativeStoreChecklist(
+  store: Store,
+  catalogReady = false,
+  extra: Partial<Omit<PublishReadiness, "catalogReady">> = {},
+): ChecklistItem[] {
   const profileComplete = Boolean(store.name && store.country && store.currency && store.timezone);
   return [
     {
@@ -118,25 +137,67 @@ export function nativeStoreChecklist(store: Store, catalogReady = false): Checkl
     {
       key: "payments",
       title: "Payments",
-      description: "Connect a payment provider so customers can pay.",
+      description: "Turn on at least one way for customers to pay. Cash on delivery is available now.",
       required: true,
+      state: extra.paymentsReady ? "complete" : "not_started",
+    },
+    {
+      key: "payments_online",
+      title: "Online payment provider",
+      description: "Card, UPI and wallet payments. No payment provider is connected yet.",
+      required: false,
       state: "unavailable",
     },
     {
       key: "shipping_tax",
       title: "Shipping and tax",
-      description: "Define where you ship and how tax is applied.",
+      description: "Set a flat shipping fee and a tax rate (zero is allowed) and confirm you have reviewed them.",
       required: true,
-      state: "unavailable",
+      state: extra.shippingTaxReviewed ? "complete" : "not_started",
     },
     {
       key: "policies",
       title: "Store policies",
-      description: "Returns, refunds, privacy and terms pages.",
+      description: "Write and publish your returns, privacy and terms pages.",
       required: true,
-      state: "unavailable",
+      state: extra.policiesReady ? "complete" : "not_started",
     },
   ];
+}
+
+/** Reads the persisted facts behind the checklist (tenant + store scoped). */
+export async function loadPublishReadiness(db: Db, tenantId: string, storeId: string): Promise<PublishReadiness> {
+  const [catalogReady, [settings], [review], pageRows] = await Promise.all([
+    hasSellableProduct(db, tenantId, storeId),
+    db
+      .select({ cod: storeCommerceSettings.codEnabled, online: storeCommerceSettings.onlinePaymentEnabled })
+      .from(storeCommerceSettings)
+      .where(and(eq(storeCommerceSettings.tenantId, tenantId), eq(storeCommerceSettings.storeId, storeId)))
+      .limit(1),
+    db
+      .select({ at: storeCommerceReviews.shippingTaxReviewedAt })
+      .from(storeCommerceReviews)
+      .where(and(eq(storeCommerceReviews.tenantId, tenantId), eq(storeCommerceReviews.storeId, storeId)))
+      .limit(1),
+    db
+      .select({ slug: storePages.slug })
+      .from(storePages)
+      .where(
+        and(
+          eq(storePages.tenantId, tenantId),
+          eq(storePages.storeId, storeId),
+          eq(storePages.published, true),
+          inArray(storePages.slug, [...POLICY_PAGE_SLUGS]),
+        ),
+      ),
+  ]);
+  const published = new Set(pageRows.map((r) => r.slug));
+  return {
+    catalogReady,
+    paymentsReady: Boolean(settings && (settings.cod || (settings.online && onlinePaymentProviderId() !== null))),
+    shippingTaxReviewed: Boolean(review),
+    policiesReady: POLICY_PAGE_SLUGS.every((s) => published.has(s)),
+  };
 }
 
 /** True only when the store has at least one ACTIVE product with a price above zero (never faked). */
@@ -156,9 +217,13 @@ export async function hasSellableProduct(db: Db, tenantId: string, storeId: stri
   return rows.length > 0;
 }
 
-export function publishBlockers(store: Store, catalogReady = false): ChecklistItem[] {
+export function publishBlockers(
+  store: Store,
+  catalogReady = false,
+  extra: Partial<Omit<PublishReadiness, "catalogReady">> = {},
+): ChecklistItem[] {
   if (store.mode !== "native") return [];
-  return nativeStoreChecklist(store, catalogReady).filter((i) => i.required && i.state !== "complete");
+  return nativeStoreChecklist(store, catalogReady, extra).filter((i) => i.required && i.state !== "complete");
 }
 
 /** FR-ONB-02 AC: "Cannot publish with mandatory setup incomplete." */
@@ -166,7 +231,8 @@ export async function publishStore(db: Db, ctx: TenantContext, storeId: string):
   authorize(ctx, "store.publish");
   const store = await getStore(db, ctx, storeId);
   if (store.mode !== "native") throw new DomainError("validation", "Only native stores can be published.");
-  const blockers = publishBlockers(store, await hasSellableProduct(db, ctx.tenantId, store.id));
+  const readiness = await loadPublishReadiness(db, ctx.tenantId, store.id);
+  const blockers = publishBlockers(store, readiness.catalogReady, readiness);
   if (blockers.length > 0) {
     throw new DomainError(
       "validation",

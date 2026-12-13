@@ -13,7 +13,12 @@ export interface SfContext {
   currency: string;
   basePath: string;
   href: (path: string) => string;
+  /** Merchant preview: ordering is switched off. */
+  preview?: boolean;
 }
+
+/** The serializable part of SfContext: what a server component may pass to a client component. */
+export type SfClientContext = Omit<SfContext, "href">;
 
 export function makeHref(basePath: string) {
   return (path: string) => {

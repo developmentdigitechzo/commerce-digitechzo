@@ -36,12 +36,26 @@ describe("storefront rendering (static markup)", () => {
     expect(makeHref("/s/acme")("/")).toBe("/s/acme");
   });
 
-  it("product page is truthful: no purchase button, honest buy area, stock label", () => {
-    const html = renderToStaticMarkup(createElement(ProductView, { ctx: ctx(), view: { kind: "product", product: product(), variantId: product().variants[0]!.id } }));
-    expect(html).toContain("Checkout coming soon");
-    expect(html).not.toMatch(/<button/i);
-    expect(html).toContain("In stock");
-    expect(html).toContain("₹499.00");
+  it("product page is truthful: Add to cart only when ordering is open; honest notes otherwise", () => {
+    const id = product().variants[0]!.id;
+    const render = (ordering: "open" | "no_payment", preview = false, p = product()) =>
+      renderToStaticMarkup(createElement(ProductView, { ctx: { ...ctx(), preview }, view: { kind: "product", product: p, variantId: id, ordering } }));
+    const open = render("open");
+    expect(open).toContain("Add to cart");
+    expect(open).toContain("In stock");
+    expect(open).toContain("₹499.00");
+    // No payment method on: no dead buy button, plain explanation.
+    const noPay = render("no_payment");
+    expect(noPay).toContain("Ordering is not available yet");
+    expect(noPay).not.toMatch(/<button/i);
+    // Preview never sells.
+    const prev = render("open", true);
+    expect(prev).toContain("Ordering is switched off in the preview");
+    expect(prev).not.toMatch(/<button/i);
+    // Sold out option: no button.
+    const sold = render("open", false, product({ variants: [{ ...product().variants[0]!, availability: "sold_out", stockLabel: "Sold out" }] }));
+    expect(sold).toContain("cannot be ordered right now");
+    expect(sold).not.toMatch(/<button/i);
   });
 
   it("empty store and empty search states render without products", () => {
@@ -54,10 +68,10 @@ describe("storefront rendering (static markup)", () => {
   });
 
   it("JSON-LD only contains real price and availability", () => {
-    const ld = productJsonLd({ url: null, view: { kind: "product", product: product({ availability: "sold_out" }), variantId: "x" }, description: "" });
+    const ld = productJsonLd({ url: null, view: { kind: "product", product: product({ availability: "sold_out" }), variantId: "x", ordering: "open" }, description: "" });
     expect(ld).toMatchObject({ "@type": "Product", offers: { "@type": "Offer", price: "499.00", priceCurrency: "INR", availability: "https://schema.org/OutOfStock" } });
     expect(JSON.stringify(ld)).not.toMatch(/image|aggregateRating|review/i);
-    const range = productJsonLd({ url: null, view: { kind: "product", product: product({ maxPriceMinor: 99900 }), variantId: "x" }, description: "" });
+    const range = productJsonLd({ url: null, view: { kind: "product", product: product({ maxPriceMinor: 99900 }), variantId: "x", ordering: "open" }, description: "" });
     expect(range).toMatchObject({ offers: { "@type": "AggregateOffer", lowPrice: "499.00", highPrice: "999.00" } });
   });
 });

@@ -4,7 +4,7 @@ import { requireContext } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { can, type TenantContext } from "@/server/tenancy/permissions";
 import type { Store } from "@/server/db/schema";
-import { getStore, hasSellableProduct, nativeStoreChecklist, publishBlockers } from "@/server/modules/stores";
+import { getStore, loadPublishReadiness, nativeStoreChecklist, publishBlockers, type PublishReadiness } from "@/server/modules/stores";
 import { getStoreIntegration, listActiveKeys } from "@/server/modules/integrations";
 import { listRecentEvents } from "@/server/modules/events";
 import { isDomainError } from "@/server/modules/errors";
@@ -50,7 +50,7 @@ export default async function StorePage({ params }: { params: Promise<{ storeId:
         <NativeStoreView
           store={store}
           canPublish={can(ctx.role, "store.publish")}
-          catalogReady={await hasSellableProduct(await getDb(), ctx.tenantId, store.id)}
+          readiness={await loadPublishReadiness(await getDb(), ctx.tenantId, store.id)}
         />
       ) : (
         <ConnectedStoreView store={store} ctx={ctx} />
@@ -197,14 +197,14 @@ async function ConnectedStoreView({ store, ctx }: { store: Store; ctx: TenantCon
 function NativeStoreView({
   store,
   canPublish,
-  catalogReady,
+  readiness,
 }: {
   store: Store;
   canPublish: boolean;
-  catalogReady: boolean;
+  readiness: PublishReadiness;
 }) {
-  const checklist = nativeStoreChecklist(store, catalogReady);
-  const blockers = publishBlockers(store, catalogReady);
+  const checklist = nativeStoreChecklist(store, readiness.catalogReady, readiness);
+  const blockers = publishBlockers(store, readiness.catalogReady, readiness);
   const done = checklist.filter((c) => c.state === "complete").length;
   return (
     <div className="grid gap-5 lg:grid-cols-[1fr_20rem] lg:items-start">
@@ -237,6 +237,11 @@ function NativeStoreView({
                     Manage products
                   </Link>
                 )}
+                {(item.key === "payments" || item.key === "shipping_tax") && (
+                  <Link href={`/app/stores/${store.id}/settings`} className="text-sm font-medium text-accent-700 hover:underline">
+                    Checkout settings
+                  </Link>
+                )}
                 {item.key === "policies" && (
                   <Link href={`/app/stores/${store.id}/storefront`} className="text-sm font-medium text-accent-700 hover:underline">
                     Edit store pages
@@ -267,6 +272,12 @@ function NativeStoreView({
           <div className="flex flex-wrap gap-2">
             <Link href={`/app/stores/${store.id}/storefront`} data-testid="storefront-link" className={buttonClass("secondary", undefined, "sm")}>
               Storefront settings
+            </Link>
+            <Link href={`/app/stores/${store.id}/orders`} data-testid="orders-link" className={buttonClass("secondary", undefined, "sm")}>
+              <Icon name="orders" size="sm" /> Orders
+            </Link>
+            <Link href={`/app/stores/${store.id}/settings`} data-testid="settings-link" className={buttonClass("secondary", undefined, "sm")}>
+              Checkout settings
             </Link>
             <a href={`/app/stores/${store.id}/preview`} target="_blank" rel="noopener" data-testid="preview-link" className={buttonClass("secondary", undefined, "sm")}>
               <Icon name="preview" size="sm" /> Preview store

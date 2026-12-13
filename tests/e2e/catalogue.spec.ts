@@ -79,7 +79,7 @@ test("merchant builds a catalogue: product, variant, stock, search/filter, check
   await expect(page.getByText("Stock updated. 8 on hand.")).toBeVisible();
   await expect(page.getByTestId("variant-on-hand")).toContainText("8");
 
-  // Activate the product -> checklist flips; payments etc. remain unavailable.
+  // Activate the product -> checklist flips; payments etc. stay not started until the merchant sets them up.
   await page.getByLabel("Status").selectOption("active");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText("Product saved.")).toBeVisible();
@@ -87,7 +87,8 @@ test("merchant builds a catalogue: product, variant, stock, search/filter, check
   await page.screenshot({ path: `screenshots/${testInfo.project.name}-product-detail.png`, fullPage: true });
   await page.goto(storeUrl);
   await expect(page.getByTestId("checklist-catalog")).toContainText("Complete");
-  await expect(page.getByTestId("checklist-payments")).toContainText("Planned");
+  await expect(page.getByTestId("checklist-payments")).toContainText("Not started");
+  await expect(page.getByTestId("checklist-payments_online")).toContainText("Planned");
   await expect(page.getByTestId("publish-blockers")).not.toContainText("Add products");
 
   // Second product so search/filter are exercised for real.

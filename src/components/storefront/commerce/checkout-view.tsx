@@ -1,0 +1,246 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useRef, useState, type FormEvent } from "react";
+import { clearCart, getCheckoutKey, saveOrderProof, useCart, useHydrated } from "@/lib/cart-storage";
+import { formatMinor } from "@/lib/money";
+import { countryOptions } from "@/lib/locale-options";
+import { placeOrderAction } from "@/server/actions/checkout";
+import { SfButtonLink, makeHref, type SfClientContext } from "../parts";
+import { noMethods } from "./cart-view";
+import { SfField, SfInput, sfInput } from "./fields";
+import { QuoteTotals } from "./money-summary";
+import { useQuote } from "./use-quote";
+
+type Fields = Record<string, string>;
+
+export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest }: { ctx: SfClientContext; defaultCountry: string; onlineIsTest: boolean }) {
+  const ctx = { ...base, href: makeHref(base.basePath) };
+  const router = useRouter();
+  const { lines } = useCart(ctx.slug);
+  const hydrated = useHydrated();
+  const { state, replace } = useQuote(ctx.slug, lines);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Fields>({});
+  const [method, setMethod] = useState<"cod" | "online" | "">("");
+  const submitting = useRef(false);
+
+  if (!hydrated) return <p role="status" className="text-sf-muted">Loading checkout…</p>;
+  if (lines.length === 0 && !done) {
+    return (
+      <section className="mx-auto max-w-xl py-8 text-center" data-testid="checkout-empty">
+        <h1 className="font-sf-display text-3xl text-sf-text">Nothing to check out</h1>
+        <p className="mt-2 text-sf-muted">Your cart is empty.</p>
+        <div className="mt-6 flex justify-center"><SfButtonLink href={ctx.href("/shop")}>Continue shopping</SfButtonLink></div>
+      </section>
+    );
+  }
+  const quote = state.status === "ready" || state.status === "loading" || state.status === "error" ? state.quote : null;
+  if (!quote) {
+    return state.status === "error" ? (
+      <p role="alert" className="text-sf-text" data-testid="checkout-error">{state.message}</p>
+    ) : (
+      <div className="h-40 animate-pulse rounded-sf bg-sf-surface motion-reduce:animate-none" role="status" aria-label="Checking your cart" />
+    );
+  }
+
+  const methods = quote.paymentMethods;
+  const chosen = method && methods[method] ? method : methods.cod ? "cod" : methods.online ? "online" : "";
+  const blocked = noMethods(quote) || !quote.orderable;
+
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (submitting.current || !quote || blocked || !chosen) return;
+    submitting.current = true;
+    setBusy(true);
+    setMessage(null);
+    setNotice(null);
+    setErrors({});
+    const fd = new FormData(e.currentTarget);
+    const s = (k: string) => String(fd.get(k) ?? "").trim();
+    const opt = (k: string) => (s(k) ? s(k) : undefined);
+    try {
+      const res = await placeOrderAction({
+        slug: ctx.slug,
+        idempotencyKey: getCheckoutKey(ctx.slug),
+        lines,
+        customer: { name: s("name"), email: opt("email"), phone: opt("phone"), marketingConsent: fd.get("marketingConsent") === "on" },
+        shippingAddress: { line1: s("line1"), line2: opt("line2"), city: s("city"), state: opt("state"), postalCode: s("postalCode"), country: s("country") },
+        paymentMethod: chosen,
+        expectedTotalMinor: quote.totalMinor,
+      });
+      if (res.ok) {
+        const proof = (s("email") || s("phone")).toLowerCase();
+        saveOrderProof(ctx.slug, res.data.orderNumber, proof);
+        setDone(true);
+        clearCart(ctx.slug);
+        router.push(ctx.href(`/order?n=${res.data.orderNumber}`));
+        return; // stay "busy" while navigating
+      }
+      if (res.quote) {
+        const old = quote.totalMinor;
+        replace(res.quote);
+        setNotice(
+          res.quote.orderable
+            ? `${res.message} The total is now ${formatMinor(res.quote.totalMinor, res.quote.currency)} (it was ${formatMinor(old, res.quote.currency)}). Nothing has been charged or ordered.`
+            : `${res.message} Nothing has been charged or ordered.`,
+        );
+      } else {
+        setMessage(res.message);
+        if (res.fieldErrors) setErrors(res.fieldErrors);
+      }
+    } catch {
+      setMessage("We could not reach the store. Check your connection and try again. Your order was not placed unless you see a confirmation.");
+    }
+    submitting.current = false;
+    setBusy(false);
+  }
+
+  const e = (k: string) => errors[k];
+  return (
+    <section aria-labelledby="checkout-title" data-testid="checkout-page">
+      <h1 id="checkout-title" className="font-sf-display text-3xl text-sf-text sm:text-4xl">Checkout</h1>
+      <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_22rem] lg:items-start">
+        <form onSubmit={onSubmit} noValidate className="flex flex-col gap-8" aria-describedby={message ? "checkout-message" : undefined}>
+          {notice && (
+            <div role="alert" className="rounded-sf border border-sf-border bg-sf-surface px-4 py-3 text-sm text-sf-text" data-testid="checkout-notice">
+              {notice}{" "}
+              <Link href={ctx.href("/cart")} className="font-medium underline">Review cart</Link>
+            </div>
+          )}
+          {noMethods(quote) && (
+            <p role="alert" className="rounded-sf border border-sf-border bg-sf-surface px-4 py-3 text-sm text-sf-text" data-testid="no-payment-note">
+              This store has not turned on a way to pay yet, so it cannot take orders right now.
+            </p>
+          )}
+          {!quote.orderable && !noMethods(quote) && (
+            <p role="alert" className="rounded-sf border border-sf-border bg-sf-surface px-4 py-3 text-sm text-sf-text">
+              Some items in your cart cannot be ordered as they are. <Link href={ctx.href("/cart")} className="font-medium underline">Fix your cart</Link> to continue.
+            </p>
+          )}
+
+          <fieldset className="grid gap-4 sm:grid-cols-2">
+            <legend className="mb-3 font-sf-display text-xl text-sf-text">Your details</legend>
+            <div className="sm:col-span-2">
+              <SfField label="Full name" name="name" error={e("customer.name")}>
+                <SfInput name="name" autoComplete="name" maxLength={100} required error={e("customer.name")} />
+              </SfField>
+            </div>
+            <SfField label="Email" name="email" error={e("customer.email")} hint="Used to find your order. Email or phone is required.">
+              <SfInput name="email" type="email" autoComplete="email" maxLength={254} error={e("customer.email")} hint="Used to find your order. Email or phone is required." />
+            </SfField>
+            <SfField label="Phone" name="phone" error={e("customer.phone")}>
+              <SfInput name="phone" type="tel" autoComplete="tel" inputMode="tel" maxLength={40} error={e("customer.phone")} />
+            </SfField>
+            <label className="flex min-h-11 items-start gap-3 text-sm text-sf-text sm:col-span-2">
+              <input type="checkbox" name="marketingConsent" className="mt-1 h-5 w-5 shrink-0" />
+              <span>Send me news and offers from {ctx.storeName}. Optional. (Not required to order.)</span>
+            </label>
+          </fieldset>
+
+          <fieldset className="grid gap-4 sm:grid-cols-2">
+            <legend className="mb-3 font-sf-display text-xl text-sf-text">Shipping address</legend>
+            <div className="sm:col-span-2">
+              <SfField label="Address line 1" name="line1" error={e("shippingAddress.line1")}>
+                <SfInput name="line1" autoComplete="address-line1" maxLength={200} required error={e("shippingAddress.line1")} />
+              </SfField>
+            </div>
+            <div className="sm:col-span-2">
+              <SfField label="Address line 2 (optional)" name="line2" error={e("shippingAddress.line2")}>
+                <SfInput name="line2" autoComplete="address-line2" maxLength={200} error={e("shippingAddress.line2")} />
+              </SfField>
+            </div>
+            <SfField label="City" name="city" error={e("shippingAddress.city")}>
+              <SfInput name="city" autoComplete="address-level2" maxLength={100} required error={e("shippingAddress.city")} />
+            </SfField>
+            <SfField label="State / region (optional)" name="state" error={e("shippingAddress.state")}>
+              <SfInput name="state" autoComplete="address-level1" maxLength={100} error={e("shippingAddress.state")} />
+            </SfField>
+            <SfField label="Postal code" name="postalCode" error={e("shippingAddress.postalCode")}>
+              <SfInput name="postalCode" autoComplete="postal-code" maxLength={20} required error={e("shippingAddress.postalCode")} />
+            </SfField>
+            <SfField label="Country" name="country" error={e("shippingAddress.country")}>
+              <select id="country" name="country" defaultValue={defaultCountry} autoComplete="country" className={sfInput}>
+                {countryOptions.map((c) => (
+                  <option key={c.code} value={c.code}>{c.name}</option>
+                ))}
+              </select>
+            </SfField>
+          </fieldset>
+
+          <fieldset className="flex flex-col gap-3">
+            <legend className="mb-1 font-sf-display text-xl text-sf-text">Payment</legend>
+            {methods.cod && (
+              <PayOption id="pay-cod" checked={chosen === "cod"} onSelect={() => setMethod("cod")} title="Cash on delivery" body="Pay when your order arrives. Nothing is charged now." />
+            )}
+            {methods.online && (
+              <PayOption
+                id="pay-online"
+                checked={chosen === "online"}
+                onSelect={() => setMethod("online")}
+                title={onlineIsTest ? "Pay online (test provider)" : "Pay online"}
+                body={onlineIsTest ? "Development only: no real money moves. The order stays unpaid until the test payment is confirmed." : "Your order stays unpaid until the payment is confirmed."}
+              />
+            )}
+            {!methods.cod && !methods.online && <p className="text-sm text-sf-muted">No payment method is available.</p>}
+            {e("paymentMethod") && <p role="alert" className="text-xs font-medium text-sf-text">! {e("paymentMethod")}</p>}
+          </fieldset>
+
+          {message && (
+            <p id="checkout-message" role="alert" className="rounded-sf border border-sf-border bg-sf-surface px-4 py-3 text-sm text-sf-text" data-testid="checkout-message">
+              {message}
+            </p>
+          )}
+          <div>
+            <button
+              type="submit"
+              disabled={busy || blocked || !chosen}
+              aria-disabled={busy || blocked || !chosen}
+              data-testid="place-order"
+              className="on-primary inline-flex min-h-12 w-full items-center justify-center rounded-sf bg-sf-primary px-6 text-sm font-medium tracking-wide text-sf-on-primary hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
+            >
+              {busy ? "Placing your order…" : chosen === "online" ? `Place order, pay ${formatMinor(quote.totalMinor, quote.currency)} online` : `Place order for ${formatMinor(quote.totalMinor, quote.currency)}`}
+            </button>
+            <p className="mt-2 text-xs text-sf-muted">The total is calculated again by the store when you place the order.</p>
+          </div>
+        </form>
+
+        <aside className="rounded-sf border border-sf-border bg-sf-surface p-5 lg:sticky lg:top-6" aria-labelledby="co-summary">
+          <h2 id="co-summary" className="font-sf-display text-xl text-sf-text">Order summary</h2>
+          <ul className="mt-4 flex flex-col gap-3 text-sm" data-testid="checkout-lines">
+            {quote.lines.map((l) => (
+              <li key={l.variantId} className="flex justify-between gap-3 text-sf-text">
+                <span className="min-w-0 break-words">
+                  {l.productName ?? "Item no longer available"}
+                  {l.variantTitle && l.variantTitle.toLowerCase() !== "default" ? ` (${l.variantTitle})` : ""} × {l.quantity}
+                  {l.problem && <span className="block text-sf-muted">{l.problem.message}</span>}
+                </span>
+                {l.lineTotalMinor !== null && <span className="shrink-0 tabular-nums">{formatMinor(l.lineTotalMinor, quote.currency)}</span>}
+              </li>
+            ))}
+          </ul>
+          <div className="mt-4 border-t border-sf-border pt-4" aria-live="polite">
+            <QuoteTotals quote={quote} />
+          </div>
+          <Link href={ctx.href("/cart")} className="mt-4 inline-flex min-h-11 items-center text-sm underline text-sf-text">Edit cart</Link>
+        </aside>
+      </div>
+    </section>
+  );
+}
+
+function PayOption({ id, checked, onSelect, title, body }: { id: string; checked: boolean; onSelect: () => void; title: string; body: string }) {
+  return (
+    <label htmlFor={id} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-sf border border-sf-border bg-sf-bg p-4 has-[:checked]:border-sf-primary has-[:checked]:ring-1 has-[:checked]:ring-sf-primary">
+      <input id={id} type="radio" name="paymentMethod" checked={checked} onChange={onSelect} className="mt-1 h-5 w-5 shrink-0" />
+      <span>
+        <span className="block text-sm font-medium text-sf-text">{title}</span>
+        <span className="block text-sm text-sf-muted">{body}</span>
+      </span>
+    </label>
+  );
+}
