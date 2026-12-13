@@ -40,3 +40,6 @@ Standing rule: no paid service, production deployment, live messaging, domain/DN
 | D-11 | File and image storage (product media, exports) | Local disk is cheapest but ties to one server; object storage adds cost | Before media upload | BL-CAT-06 |
 | D-12 | Domain names and DNS ownership (app, storefront subdomains, email sending domain) | Founder-owned accounts only | Before pilot | BL-STF-02, BL-PLT-11 |
 | D-13 | Overall monthly infrastructure budget ceiling | Gives hard limit for D-01, D-03, D-04, D-11 | Before first paid service | BL-PLT-20 |
+| D-14 | Invoice format and tax layout for the launch market must be reviewed by a tax professional before documents are called invoices | Ship "receipt/bill" wording first; add statutory fields after review | Before invoices go live | BL-OPS-06; see UNIFIED_OPS.md |
+| D-15 | Interface languages for first release | Tamil + English with a string layer | Before UX phase | BL-OPS-13 |
+| D-16 | POS first release without offline mode and without printer/scanner hardware | Yes | Before POS | BL-OPS-05, -14 |

@@ -392,3 +392,7 @@ Every new task must also include: tenant-isolation test for new tables, permissi
 | BL-ADV-06 | Enquiry/lead automation for non-commerce sites | R-ADV-06 | P2 | not started |
 | BL-ADV-07 | Subscription / replenishment purchasing | R-ADV-07 | P2 | not started |
 | BL-ADV-08 | Cross-store shared customer identity policy | R-TEN-09 | P2 | not started |
+
+## Unified operations (BL-OPS-01..14)
+
+Tracked in [UNIFIED_OPS.md](UNIFIED_OPS.md): channel on orders, locations, reservations, roles, POS, invoices, returns, audit centre, marketplace register, mobile navigation and Tamil/English.
