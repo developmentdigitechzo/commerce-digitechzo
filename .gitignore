@@ -12,3 +12,5 @@ playwright-report/
 screenshots/
 coverage/
 .DS_Store
+
+.claude/
