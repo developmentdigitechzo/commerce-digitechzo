@@ -14,6 +14,7 @@ import { sql } from "drizzle-orm";
 import type { Db } from "@/server/db/factory";
 import { workerState } from "@/server/db/schema";
 import { processDueRuns, type JobFinishedEvent, type ProcessSummary } from "@/server/modules/automation-engine";
+import { reverifyDueDomains, type DnsResolver, type ReverifySummary } from "@/server/modules/domains";
 import type { MessageSender } from "@/server/modules/message-sender";
 import { dayPeriod, reconcileStaleStores, recordUsage } from "@/server/modules/usage";
 
@@ -27,6 +28,8 @@ export const TICK_DEFAULTS = {
   chunkSize: 5,
   reconcileEveryMs: 15 * 60_000,
   reconcileLimit: 25,
+  /** Domain re-verification is OFF unless a limit is passed (see `reverifyDomainsLimit`). */
+  reverifyDomainsLimitCap: 50,
 } as const;
 
 export interface WorkerTickOptions {
@@ -46,6 +49,19 @@ export interface WorkerTickOptions {
   workerId?: string;
   reconcileEveryMs?: number;
   reconcileLimit?: number;
+  /**
+   * Re-check at most this many verified custom domains (not checked in 24h) per tick. 0 / undefined = step disabled.
+   * Each check is a DNS lookup, so the batch is small and stops at the tick's time budget.
+   */
+  reverifyDomainsLimit?: number;
+  /** DNS resolver for the step above (tests inject a fake). */
+  dnsResolver?: DnsResolver;
+}
+
+/** Reads the optional env switch for callers (worker process, cron route). Not read inside the tick itself. */
+export function reverifyLimitFromEnv(env: Record<string, string | undefined> = process.env): number {
+  const n = Number(env.DOMAIN_REVERIFY_LIMIT);
+  return Number.isFinite(n) && n > 0 ? Math.min(Math.trunc(n), TICK_DEFAULTS.reverifyDomainsLimitCap) : 0;
 }
 
 export interface WorkerTickResult {
@@ -57,6 +73,8 @@ export interface WorkerTickResult {
   /** null = the reconcile was not due (or another worker holds this cadence slot). */
   reconciledStores: number | null;
   reconcileFailed: boolean;
+  /** null = the step is disabled (no limit given) or the time budget was already used up. */
+  reverifiedDomains: ReverifySummary | null;
 }
 
 function clamp(n: number | undefined, def: number, min: number, max: number): number {
@@ -149,6 +167,16 @@ export async function runWorkerTick(db: Db, opts: WorkerTickOptions = {}): Promi
     }
   }
 
+  let reverifiedDomains: ReverifySummary | null = null;
+  const reverifyLimit = clamp(opts.reverifyDomainsLimit, 0, 0, TICK_DEFAULTS.reverifyDomainsLimitCap);
+  if (reverifyLimit > 0 && clock() < deadlineAtMs) {
+    try {
+      reverifiedDomains = await reverifyDueDomains(db, opts.dnsResolver, { limit: reverifyLimit, now, shouldStop: () => clock() >= deadlineAtMs });
+    } catch (error) {
+      console.error("domain re-verification failed", { error: safeErrorSummary(error) });
+    }
+  }
+
   const endMs = clock();
   const result: WorkerTickResult = {
     startedAt: new Date(startMs).toISOString(),
@@ -157,6 +185,7 @@ export async function runWorkerTick(db: Db, opts: WorkerTickOptions = {}): Promi
     runs,
     reconciledStores,
     reconcileFailed,
+    reverifiedDomains,
   };
   await db
     .insert(workerState)

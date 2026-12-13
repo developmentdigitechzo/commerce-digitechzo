@@ -8,13 +8,13 @@
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/server/db/factory";
-import { categories, products, seoMeta, storeDomains, storePages, storeRedirects, variants, type SeoEntityType, type SeoMeta, type Store, type StoreRedirect } from "@/server/db/schema";
+import { categories, products, seoMeta, storeDomains, storePages, storeRedirects, stores, variants, type SeoEntityType, type SeoMeta, type Store, type StoreRedirect } from "@/server/db/schema";
 import { SEO_ENTITY_TYPES, SEO_ROBOTS } from "@/server/db/schema-seo";
 import { authorize, type TenantContext } from "@/server/tenancy/permissions";
 import { META_DESCRIPTION_MAX, META_TITLE_MAX } from "@/lib/seo-preview";
 import { MAX_REDIRECTS_PER_STORE, checkRedirectGraph, normalizeFromPath, normalizeToPath } from "@/lib/redirect-rules";
 import { getAppUrl } from "@/lib/app-url";
-import { hostOfUrl } from "@/lib/hostname";
+import { hostOfUrl, validateHostname } from "@/lib/hostname";
 import { recordAudit } from "./audit";
 import { DomainError } from "./errors";
 import { platformHostOf } from "./domains";
@@ -29,7 +29,19 @@ const LIST_CATEGORIES = 100;
 const LIST_PAGES = 50;
 
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
-const text = (max: number, msg: string) => z.string().trim().max(max, msg).refine((v) => !CONTROL.test(v), "Remove control characters.");
+/**
+ * Invisible formatting characters that can reorder or hide text in search results and social cards: bidi embeddings,
+ * overrides and isolates (U+202A-202E, U+2066-2069), LRM/RLM, zero-width space, word joiner and BOM. Zero-width
+ * joiner/non-joiner (U+200C/200D) stay allowed: Indic and Persian scripts need them.
+ */
+const INVISIBLE_FORMAT = /[\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/;
+const text = (max: number, msg: string) =>
+  z
+    .string()
+    .trim()
+    .max(max, msg)
+    .refine((v) => !CONTROL.test(v), "Remove control characters.")
+    .refine((v) => !INVISIBLE_FORMAT.test(v), "Remove hidden direction or zero-width characters.");
 
 export const seoInput = z.object({
   entityType: z.enum(SEO_ENTITY_TYPES),
@@ -59,22 +71,44 @@ async function nativeStore(db: Db, ctx: TenantContext, storeId: string): Promise
 
 const isLocalHost = (h: string) => h === "localhost" || h.endsWith(".localhost");
 
-/** Hosts a canonical URL may use: the platform address, the app address (path mode) and VERIFIED custom domains of this store. */
-export async function allowedCanonicalHosts(db: Db, store: Pick<Store, "id" | "tenantId" | "slug">): Promise<Set<string>> {
+export interface CanonicalPolicy {
+  /** Hosts where any path is acceptable: the platform address and VERIFIED custom domains of this store. */
+  hosts: Set<string>;
+  /** The app host is acceptable only for this store's own `/s/<slug>` path-mode tree. */
+  appHost: string;
+  appPathPrefix: string;
+  allows(url: URL): boolean;
+}
+
+/** What a canonical URL may point at: the store's platform address, its verified custom domains, and its own `/s/<slug>` path on the app host. */
+export async function allowedCanonicalHosts(db: Db, store: Pick<Store, "id" | "tenantId" | "slug">): Promise<CanonicalPolicy> {
   const hosts = new Set<string>();
   const platform = platformHostOf(store.slug);
   if (platform) hosts.add(platform.replace(/:\d+$/, ""));
-  const app = hostOfUrl(getAppUrl());
-  if (app) hosts.add(app);
+  const appHost = hostOfUrl(getAppUrl());
+  const appPathPrefix = store.slug ? `/s/${store.slug}` : "";
   const rows = await db
     .select({ hostname: storeDomains.hostname })
     .from(storeDomains)
     .where(and(eq(storeDomains.tenantId, store.tenantId), eq(storeDomains.storeId, store.id), eq(storeDomains.dnsStatus, "verified")));
   for (const r of rows) hosts.add(r.hostname);
-  return hosts;
+  return {
+    hosts,
+    appHost,
+    appPathPrefix,
+    allows(url) {
+      const h = url.hostname.toLowerCase();
+      if (hosts.has(h)) return true;
+      if (appHost && h === appHost && appPathPrefix) {
+        const p = url.pathname.toLowerCase();
+        return p === appPathPrefix || p.startsWith(`${appPathPrefix}/`);
+      }
+      return false;
+    },
+  };
 }
 
-function httpsUrl(raw: string, label: string, allowedHosts?: Set<string>): string {
+function httpsUrl(raw: string, label: string, policy?: CanonicalPolicy): string {
   let u: URL;
   try {
     u = new URL(raw);
@@ -85,11 +119,27 @@ function httpsUrl(raw: string, label: string, allowedHosts?: Set<string>): strin
   if (!okScheme) throw new DomainError("validation", "Please correct the highlighted fields.", { [label]: "The address must start with https://." });
   if (u.username || u.password) throw new DomainError("validation", "Please correct the highlighted fields.", { [label]: "The address cannot contain a username or password." });
   if (u.hash) throw new DomainError("validation", "Please correct the highlighted fields.", { [label]: "Remove the “#” part of the address." });
-  if (allowedHosts && !allowedHosts.has(u.hostname.toLowerCase())) {
+  if (policy && !policy.allows(u)) {
     throw new DomainError("validation", "Please correct the highlighted fields.", {
       [label]: "The canonical address must use this store's own address or one of its verified custom domains.",
     });
   }
+  return u.toString();
+}
+
+/** Social image: https only, on a public hostname (no localhost, IP literal, single-label or reserved-ending host). */
+function ogImage(raw: string): string {
+  const bad = (msg: string) => new DomainError("validation", "Please correct the highlighted fields.", { ogImageUrl: msg });
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    throw bad("Enter a full address starting with https://.");
+  }
+  if (u.protocol !== "https:") throw bad("The image address must start with https://.");
+  if (u.username || u.password) throw bad("The address cannot contain a username or password.");
+  if (u.hash) throw bad("Remove the “#” part of the address.");
+  if (!validateHostname(u.hostname).ok) throw bad("The image must be hosted on a public website address, not localhost or a number address.");
   return u.toString();
 }
 
@@ -123,7 +173,7 @@ export async function upsertSeoMeta(db: Db, ctx: TenantContext, storeId: string,
   const entityId = data.entityId ?? null;
   await entityName(db, store, data.entityType, entityId);
   const canonical = data.canonicalUrl ? httpsUrl(data.canonicalUrl, "canonicalUrl", await allowedCanonicalHosts(db, store)) : null;
-  const ogImage = data.ogImageUrl ? httpsUrl(data.ogImageUrl, "ogImageUrl") : null;
+  const ogImageUrl = data.ogImageUrl ? ogImage(data.ogImageUrl) : null;
   const values = {
     metaTitle: data.metaTitle,
     metaDescription: data.metaDescription,
@@ -131,7 +181,7 @@ export async function upsertSeoMeta(db: Db, ctx: TenantContext, storeId: string,
     robots: data.robots,
     ogTitle: data.ogTitle,
     ogDescription: data.ogDescription,
-    ogImageUrl: ogImage,
+    ogImageUrl,
     updatedAt: new Date(),
   };
   const [row] = await db
@@ -261,39 +311,31 @@ export async function listRedirects(db: Db, ctx: TenantContext, storeId: string)
 const redirectInput = z.object({ fromPath: z.string(), toPath: z.string(), status: z.union([z.literal(301), z.literal(302)]).default(301) });
 export type RedirectInput = z.input<typeof redirectInput>;
 
-function validateRedirect(existing: StoreRedirect[], raw: RedirectInput, ignoreId?: string) {
+function validateRedirect(existing: StoreRedirect[], raw: RedirectInput) {
   const data = parse(redirectInput, raw);
   const from = normalizeFromPath(data.fromPath);
   if (!from.ok) throw new DomainError("validation", "Please correct the highlighted fields.", { fromPath: from.error });
   const to = normalizeToPath(data.toPath);
   if (!to.ok) throw new DomainError("validation", "Please correct the highlighted fields.", { toPath: to.error });
-  const others = existing.filter((e) => e.id !== ignoreId);
-  if (others.some((e) => e.fromPath === from.path)) throw new DomainError("conflict", "A redirect for this old path already exists.", { fromPath: "A redirect for this old path already exists." });
-  const graphError = checkRedirectGraph(others, { fromPath: from.path, toPath: to.path });
+  if (existing.some((e) => e.fromPath === from.path)) throw new DomainError("conflict", "A redirect for this old path already exists.", { fromPath: "A redirect for this old path already exists." });
+  const graphError = checkRedirectGraph(existing, { fromPath: from.path, toPath: to.path });
   if (graphError) throw new DomainError("validation", "Please correct the highlighted fields.", { toPath: graphError });
   return { fromPath: from.path, toPath: to.path, status: data.status };
 }
 
 export async function createRedirect(db: Db, ctx: TenantContext, storeId: string, input: RedirectInput): Promise<StoreRedirect> {
   const store = await nativeStore(db, ctx, storeId);
-  const existing = await db.select().from(storeRedirects).where(and(eq(storeRedirects.tenantId, ctx.tenantId), eq(storeRedirects.storeId, store.id))).limit(MAX_REDIRECTS_PER_STORE + 1);
-  const v = validateRedirect(existing, input);
-  const [row] = await db.insert(storeRedirects).values({ tenantId: ctx.tenantId, storeId: store.id, ...v }).onConflictDoNothing({ target: [storeRedirects.storeId, storeRedirects.fromPath] }).returning();
-  if (!row) throw new DomainError("conflict", "A redirect for this old path already exists.", { fromPath: "A redirect for this old path already exists." });
-  await recordAudit(db, { tenantId: ctx.tenantId, storeId: store.id, actorType: "user", actorId: ctx.userId, action: "seo.redirect_created", targetType: "store_redirect", targetId: row.id, summary: { status: row.status } });
-  return row;
-}
-
-export async function updateRedirect(db: Db, ctx: TenantContext, storeId: string, redirectId: string, input: RedirectInput): Promise<StoreRedirect> {
-  const store = await nativeStore(db, ctx, storeId);
-  if (!z.uuid().safeParse(redirectId).success) throw new DomainError("not_found", "Redirect not found.");
-  const existing = await db.select().from(storeRedirects).where(and(eq(storeRedirects.tenantId, ctx.tenantId), eq(storeRedirects.storeId, store.id))).limit(MAX_REDIRECTS_PER_STORE + 1);
-  if (!existing.some((e) => e.id === redirectId)) throw new DomainError("not_found", "Redirect not found.");
-  const v = validateRedirect(existing, input, redirectId);
-  const [row] = await db.update(storeRedirects).set(v).where(and(eq(storeRedirects.tenantId, ctx.tenantId), eq(storeRedirects.storeId, store.id), eq(storeRedirects.id, redirectId))).returning();
-  if (!row) throw new DomainError("not_found", "Redirect not found.");
-  await recordAudit(db, { tenantId: ctx.tenantId, storeId: store.id, actorType: "user", actorId: ctx.userId, action: "seo.redirect_updated", targetType: "store_redirect", targetId: row.id });
-  return row;
+  // Lock the store row, then read + check + insert: two concurrent creates cannot both pass the 500 cap or the loop check.
+  return db.transaction(async (tx) => {
+    const t = tx as unknown as Db;
+    await t.select({ id: stores.id }).from(stores).where(and(eq(stores.tenantId, ctx.tenantId), eq(stores.id, store.id))).for("no key update");
+    const existing = await t.select().from(storeRedirects).where(and(eq(storeRedirects.tenantId, ctx.tenantId), eq(storeRedirects.storeId, store.id))).limit(MAX_REDIRECTS_PER_STORE + 1);
+    const v = validateRedirect(existing, input);
+    const [row] = await t.insert(storeRedirects).values({ tenantId: ctx.tenantId, storeId: store.id, ...v }).onConflictDoNothing({ target: [storeRedirects.storeId, storeRedirects.fromPath] }).returning();
+    if (!row) throw new DomainError("conflict", "A redirect for this old path already exists.", { fromPath: "A redirect for this old path already exists." });
+    await recordAudit(t, { tenantId: ctx.tenantId, storeId: store.id, actorType: "user", actorId: ctx.userId, action: "seo.redirect_created", targetType: "store_redirect", targetId: row.id, summary: { status: row.status } });
+    return row;
+  });
 }
 
 export async function deleteRedirect(db: Db, ctx: TenantContext, storeId: string, redirectId: string): Promise<void> {
@@ -344,9 +386,9 @@ export async function getPublicSeo(db: Db, store: PublicStoreRef & Pick<Store, "
   let canonicalUrl = row.canonicalUrl;
   if (canonicalUrl) {
     // A verified domain may have been removed since the canonical was saved: re-check, never emit a stale host.
-    const hosts = await allowedCanonicalHosts(db, { id: store.id, tenantId: store.tenantId, slug: store.slug });
+    const policy = await allowedCanonicalHosts(db, { id: store.id, tenantId: store.tenantId, slug: store.slug });
     try {
-      if (!hosts.has(new URL(canonicalUrl).hostname.toLowerCase())) canonicalUrl = null;
+      if (!policy.allows(new URL(canonicalUrl))) canonicalUrl = null;
     } catch {
       canonicalUrl = null;
     }
@@ -379,44 +421,46 @@ export interface SitemapEntry {
 export async function listSitemapEntries(db: Db, store: Store, origin: string): Promise<SitemapEntry[] | null> {
   if (store.status !== "active" || store.mode !== "native") return null;
   const base = origin.replace(/\/+$/, "");
-  const noindexRows = await db
-    .select({ entityType: seoMeta.entityType, entityId: seoMeta.entityId })
+  // noindex is excluded IN SQL (NOT EXISTS), never via a loaded set: a store with thousands of noindex rows must not
+  // silently lose exclusions to a row limit.
+  const noindexed = (type: SeoEntityType, idCol: unknown) =>
+    sql`not exists (select 1 from ${seoMeta} where ${seoMeta.tenantId} = ${store.tenantId} and ${seoMeta.storeId} = ${store.id} and ${seoMeta.entityType} = ${type} and ${seoMeta.entityId} = ${idCol} and ${seoMeta.robots} = 'noindex')`;
+  const [homeNoindex] = await db
+    .select({ id: seoMeta.id })
     .from(seoMeta)
-    .where(and(eq(seoMeta.tenantId, store.tenantId), eq(seoMeta.storeId, store.id), eq(seoMeta.robots, "noindex")))
-    .limit(MAX_SITEMAP_URLS);
-  const noindex = new Set(noindexRows.map((r) => `${r.entityType}:${r.entityId ?? ""}`));
-  const excluded = (type: SeoEntityType, id: string | null) => noindex.has(`${type}:${id ?? ""}`);
+    .where(and(eq(seoMeta.tenantId, store.tenantId), eq(seoMeta.storeId, store.id), eq(seoMeta.entityType, "home"), eq(seoMeta.robots, "noindex")))
+    .limit(1);
 
   const sellable = sql`exists (select 1 from ${variants} where ${variants.tenantId} = ${products.tenantId} and ${variants.storeId} = ${products.storeId} and ${variants.productId} = ${products.id} and ${variants.archivedAt} is null and coalesce(${variants.priceOverrideMinor}, ${products.basePriceMinor}) > 0)`;
   const [pageRows, catRows, prodRows] = await Promise.all([
     db
       .select({ id: storePages.id, slug: storePages.slug, updatedAt: storePages.updatedAt })
       .from(storePages)
-      .where(and(eq(storePages.tenantId, store.tenantId), eq(storePages.storeId, store.id), eq(storePages.published, true)))
+      .where(and(eq(storePages.tenantId, store.tenantId), eq(storePages.storeId, store.id), eq(storePages.published, true), noindexed("page", storePages.id)))
       .orderBy(asc(storePages.sort), asc(storePages.slug))
       .limit(MAX_SITEMAP_URLS),
     db
       .select({ id: categories.id, slug: categories.slug, updatedAt: sql<Date>`greatest(${categories.updatedAt}, max(${products.updatedAt}))`.mapWith((v) => new Date(v as string)) })
       .from(categories)
       .innerJoin(products, and(eq(products.tenantId, categories.tenantId), eq(products.storeId, categories.storeId), eq(products.categoryId, categories.id), eq(products.status, "active"), sellable))
-      .where(and(eq(categories.tenantId, store.tenantId), eq(categories.storeId, store.id), isNull(categories.archivedAt)))
+      .where(and(eq(categories.tenantId, store.tenantId), eq(categories.storeId, store.id), isNull(categories.archivedAt), noindexed("category", categories.id)))
       .groupBy(categories.id)
       .orderBy(asc(categories.slug))
       .limit(MAX_SITEMAP_URLS),
     db
       .select({ id: products.id, slug: products.slug, updatedAt: products.updatedAt })
       .from(products)
-      .where(and(eq(products.tenantId, store.tenantId), eq(products.storeId, store.id), eq(products.status, "active"), sellable))
+      .where(and(eq(products.tenantId, store.tenantId), eq(products.storeId, store.id), eq(products.status, "active"), sellable, noindexed("product", products.id)))
       .orderBy(desc(products.updatedAt), asc(products.id))
       .limit(MAX_SITEMAP_URLS),
   ]);
 
   const entries: SitemapEntry[] = [];
-  if (!excluded("home", null)) entries.push({ loc: `${base}/`, lastmod: store.updatedAt });
+  if (!homeNoindex) entries.push({ loc: `${base}/`, lastmod: store.updatedAt });
   entries.push({ loc: `${base}/shop`, lastmod: store.updatedAt });
-  for (const c of catRows) if (!excluded("category", c.id)) entries.push({ loc: `${base}/shop?category=${encodeURIComponent(c.slug)}`, lastmod: c.updatedAt });
-  for (const p of pageRows) if (!excluded("page", p.id)) entries.push({ loc: `${base}/pages/${encodeURIComponent(p.slug)}`, lastmod: p.updatedAt });
-  for (const p of prodRows) if (!excluded("product", p.id)) entries.push({ loc: `${base}/products/${encodeURIComponent(p.slug)}`, lastmod: p.updatedAt });
+  for (const c of catRows) entries.push({ loc: `${base}/shop?category=${encodeURIComponent(c.slug)}`, lastmod: c.updatedAt });
+  for (const p of pageRows) entries.push({ loc: `${base}/pages/${encodeURIComponent(p.slug)}`, lastmod: p.updatedAt });
+  for (const p of prodRows) entries.push({ loc: `${base}/products/${encodeURIComponent(p.slug)}`, lastmod: p.updatedAt });
   return entries.slice(0, MAX_SITEMAP_URLS);
 }
 
@@ -435,7 +479,7 @@ export function renderRobotsTxt(opts: { open: boolean; origin: string; basePath:
     `Disallow: ${bp}/cart`,
     `Disallow: ${bp}/checkout`,
     `Disallow: ${bp}/order`,
-    `Sitemap: ${opts.origin.replace(/\/+$/, "")}/sitemap.xml`,
+    ...(opts.origin ? [`Sitemap: ${opts.origin.replace(/\/+$/, "")}/sitemap.xml`] : []),
     "",
   ].join("\n");
 }

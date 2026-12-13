@@ -7,7 +7,7 @@
  * is reserved for a future hosting provider that issues per-store hostnames.
  */
 import { sql } from "drizzle-orm";
-import { type AnyPgColumn, boolean, foreignKey, index, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, boolean, foreignKey, index, integer, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { stores } from "./schema";
 
 export const DOMAIN_KINDS = ["platform_subdomain", "custom"] as const;
@@ -26,7 +26,10 @@ export const storeDomains = pgTable(
     id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
     tenantId: uuid("tenant_id").notNull(),
     storeId: uuid("store_id").notNull(),
-    /** Lowercase ASCII (punycode for international names). Globally unique: a hostname serves exactly one store. */
+    /**
+     * Lowercase ASCII (punycode for international names). Unique per store; globally unique only among VERIFIED rows
+     * (partial index), so an unproven claim can never block the real owner.
+     */
     hostname: text("hostname").notNull(),
     kind: text("kind").$type<DomainKind>().notNull().default("custom"),
     /** Random value the merchant publishes in a DNS TXT record to prove ownership. Not a secret. */
@@ -35,13 +38,20 @@ export const storeDomains = pgTable(
     sslStatus: text("ssl_status").$type<SslStatus>().notNull().default("not_started"),
     isPrimary: boolean("is_primary").notNull().default(false),
     lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
+    /** Last time the ownership TXT record was actually seen. Null until first verified. */
+    lastVerifiedAt: timestamp("last_verified_at", { withTimezone: true }),
+    /** Consecutive re-checks of a verified domain that found the record gone. At 3 the domain is downgraded. */
+    consecutiveFailures: integer("consecutive_failures").notNull().default(0),
     lastError: text("last_error"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     storeFk(t, "store_domains_store_fk"),
-    unique("store_domains_hostname_key").on(t.hostname),
+    // One row per (store, hostname); the same hostname may be CLAIMED by several stores, but verified by only one.
+    unique("store_domains_store_hostname_key").on(t.storeId, t.hostname),
+    uniqueIndex("store_domains_verified_hostname_idx").on(t.hostname).where(sql`${t.dnsStatus} = 'verified'`),
+    index("store_domains_hostname_idx").on(t.hostname),
     index("store_domains_store_idx").on(t.tenantId, t.storeId),
     // At most one primary custom domain per store.
     uniqueIndex("store_domains_one_primary_idx").on(t.storeId).where(sql`${t.isPrimary}`),

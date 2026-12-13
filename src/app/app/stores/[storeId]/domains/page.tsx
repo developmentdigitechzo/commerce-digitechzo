@@ -9,7 +9,8 @@ import { Alert, ButtonLink, Card, Disclosure, EmptyState, KeyValue, PageHeader, 
 import { Icon } from "@/components/icons";
 import { StatusBadge } from "@/components/status-badge";
 import { CopyButton } from "@/components/copy-button";
-import { domainHealth, domainStatusMeta } from "@/lib/domain-health";
+import { MAIN_ADDRESS_AFTER_CERTIFICATE_COPY, domainHealth, domainStatusMeta } from "@/lib/domain-health";
+import { hostnameDisplay } from "@/lib/hostname";
 import { formatDateTime } from "@/lib/format";
 import { storeStatusMeta } from "@/lib/status";
 import { storeOrigin } from "@/lib/storefront-routing";
@@ -122,6 +123,7 @@ export default async function DomainsPage({ params }: { params: Promise<{ storeI
               {listing.platformIsPrimary && <span className="rounded-md border border-graphite-200 bg-graphite-100 px-2 py-0.5 text-xs font-medium text-graphite-700">Main address</span>}
             </div>
             <p className="text-sm text-graphite-700">This address is always available and needs no DNS setup.</p>
+            {listing.primaryWaitingForCertificate && <p className="text-sm text-graphite-700" data-testid="main-address-pending">{MAIN_ADDRESS_AFTER_CERTIFICATE_COPY}</p>}
             {!listing.platformIsPrimary && canManage && <PrimaryForm storeId={store.id} domainId="platform" label="Use this as the main address" />}
           </div>
         </Card>
@@ -138,20 +140,30 @@ export default async function DomainsPage({ params }: { params: Promise<{ storeI
             {listing.domains.map((d) => {
               const health = domainHealth(d);
               const ins = instructionsFor(d);
+              const shown = hostnameDisplay(d.hostname);
               return (
                 <div key={d.id} className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-graphite-200 p-3 sm:p-4" data-testid="domain-row" data-hostname={d.hostname}>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="break-all text-base font-semibold text-navy-900">{d.hostname}</span>
+                    <span className="break-all text-base font-semibold text-navy-900">{shown.isIdn ? shown.unicode : d.hostname}</span>
                     <StatusBadge meta={domainStatusMeta(d)} />
-                    {d.isPrimary && d.dnsStatus === "verified" && <span className="rounded-md border border-graphite-200 bg-graphite-100 px-2 py-0.5 text-xs font-medium text-graphite-700">Main address</span>}
+                    {d.isPrimary && d.dnsStatus === "verified" && d.sslStatus === "active" && <span className="rounded-md border border-graphite-200 bg-graphite-100 px-2 py-0.5 text-xs font-medium text-graphite-700">Main address</span>}
+                    {d.isPrimary && d.dnsStatus === "verified" && d.sslStatus !== "active" && <span className="rounded-md border border-graphite-200 bg-graphite-100 px-2 py-0.5 text-xs font-medium text-graphite-700">Chosen as main address</span>}
                   </div>
+                  {shown.isIdn && (
+                    <p className="text-xs text-graphite-700" data-testid="idn-forms">
+                      International name. Written out: <span className="break-all font-mono">{shown.punycode}</span>. Check that this is exactly the domain you own.
+                    </p>
+                  )}
+                  {d.isPrimary && d.dnsStatus === "verified" && d.sslStatus !== "active" && <p className="text-sm text-graphite-700">{MAIN_ADDRESS_AFTER_CERTIFICATE_COPY}</p>}
                   <p className="text-sm text-graphite-700" data-testid="domain-next-step">{health.nextStep}</p>
-                  <dl className="grid gap-3 sm:grid-cols-3">
+                  <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     <KeyValue label="DNS ownership">{d.dnsStatus === "verified" ? "Verified" : d.dnsStatus === "failed" ? "Does not match" : d.dnsStatus === "pending" ? "Not found yet" : "Not checked"}</KeyValue>
                     <KeyValue label="SSL certificate">{d.sslStatus === "active" ? "Active" : d.sslStatus === "failed" ? "Failed" : "Not verified yet"}</KeyValue>
+                    <KeyValue label="Last verified">{d.lastVerifiedAt ? formatDateTime(d.lastVerifiedAt, store.timezone) : "Never"}</KeyValue>
                     <KeyValue label="Last checked">{d.lastCheckedAt ? formatDateTime(d.lastCheckedAt, store.timezone) : "Never"}</KeyValue>
                     {d.lastError && d.dnsStatus !== "verified" && <KeyValue label="Last result">{d.lastError}</KeyValue>}
                   </dl>
+                  {!d.expired && (
                   <Disclosure summary="DNS records to add">
                     <div className="flex flex-col gap-3">
                       <p>Add these at the company where you bought the domain. Changes can take from a few minutes to a day to spread.</p>
@@ -167,9 +179,10 @@ export default async function DomainsPage({ params }: { params: Promise<{ storeI
                       <p className="text-xs text-graphite-500">{ins.sslNote}</p>
                     </div>
                   </Disclosure>
+                  )}
                   {canManage ? (
                     <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start">
-                      <VerifyForm storeId={store.id} domainId={d.id} />
+                      {!d.expired && <VerifyForm storeId={store.id} domainId={d.id} />}
                       {d.dnsStatus === "verified" && !d.isPrimary && <PrimaryForm storeId={store.id} domainId={d.id} label="Make main address" />}
                       <RemoveForm storeId={store.id} domainId={d.id} hostname={d.hostname} />
                     </div>

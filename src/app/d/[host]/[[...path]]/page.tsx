@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { notFound, permanentRedirect } from "next/navigation";
 import type { Metadata } from "next";
+import { normalizeRequestHost } from "@/lib/hostname";
 import { loadStoreByHost, type SearchParams } from "@/components/storefront/load";
 import { StorefrontRoute, storefrontMetadata, type StorefrontTarget } from "@/components/storefront/render";
 
@@ -14,7 +15,7 @@ type Props = { params: Promise<{ host: string; path?: string[] }>; searchParams:
 async function resolve(host: string, path: string[], sp: SearchParams): Promise<StorefrontTarget> {
   let hostname: string;
   try {
-    hostname = decodeURIComponent(host).toLowerCase();
+    hostname = normalizeRequestHost(decodeURIComponent(host));
   } catch {
     notFound();
   }

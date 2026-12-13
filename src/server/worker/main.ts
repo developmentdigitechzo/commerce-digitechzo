@@ -7,7 +7,7 @@
  */
 import { createDb } from "@/server/db/factory";
 import { senderFromEnv } from "@/server/modules/test-outbox-sender";
-import { runWorkerTick } from "./tick";
+import { reverifyLimitFromEnv, runWorkerTick } from "./tick";
 
 const idleMs = Math.min(Math.max(Number(process.env.WORKER_POLL_MS) || 5_000, 1_000), 60_000);
 const busyMs = 250;
@@ -41,7 +41,7 @@ async function main() {
   while (!stopping) {
     let delay = idleMs;
     try {
-      const r = await runWorkerTick(db, { sender });
+      const r = await runWorkerTick(db, { sender, reverifyDomainsLimit: reverifyLimitFromEnv() });
       if (r.runs.claimed > 0 || r.reconciledStores) {
         console.log("worker: pass", JSON.stringify({ ms: r.durationMs, runs: r.runs, reconciled: r.reconciledStores }));
       }

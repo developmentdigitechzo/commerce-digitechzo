@@ -48,6 +48,30 @@ export interface RoutingConfig {
   customDomains?: { enabled: boolean; platformHosts: string[] };
 }
 
+/**
+ * Custom-domain routing switch, derived from the environment. Fails CLOSED: it is on only when the operator set
+ * STORE_DOMAIN_TARGET AND APP_URL names a valid host, because that host is what keeps the merchant app itself
+ * out of the `/d/<host>` rewrite. Without it every dotted host (the app included) would be treated as a store.
+ */
+export function customDomainRouting(env: Record<string, string | undefined>): { enabled: boolean; platformHosts: string[]; warning: string | null } {
+  if (!(env.STORE_DOMAIN_TARGET ?? "").trim()) return { enabled: false, platformHosts: [], warning: null };
+  let host = "";
+  try {
+    const u = new URL(env.APP_URL ?? "");
+    if (u.protocol === "http:" || u.protocol === "https:") host = u.hostname.toLowerCase();
+  } catch {
+    host = "";
+  }
+  if (!host) {
+    return {
+      enabled: false,
+      platformHosts: [],
+      warning: "STORE_DOMAIN_TARGET is set but APP_URL is missing or not a valid URL, so custom-domain routing is OFF. Set APP_URL (for example https://app.example.com) to enable it.",
+    };
+  }
+  return { enabled: true, platformHosts: [host], warning: null };
+}
+
 export type RouteDecision =
   | { action: "pass" }
   | { action: "rewrite"; pathname: string; slug: string }

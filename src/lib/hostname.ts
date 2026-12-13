@@ -91,3 +91,31 @@ export function hostOfUrl(url: string | undefined): string {
     return "";
   }
 }
+
+/**
+ * Common multi-part public suffixes where "one label + suffix" is the registrable (apex) name. A small built-in
+ * list, not the full Public Suffix List: it only decides which DNS advice to show, never what is accepted.
+ */
+const MULTI_PART_SUFFIXES = new Set([
+  "co.in", "org.in", "net.in", "firm.in", "gen.in", "ind.in",
+  "co.uk", "org.uk", "com.au", "net.au", "co.nz", "co.za", "com.br", "com.sg", "com.my", "co.jp",
+]);
+
+/** True for a root (apex) domain: `example.com`, `example.co.in`. False for `www.example.com`, `shop.example.co.in`. */
+export function isApexHost(hostname: string): boolean {
+  const labels = hostname.toLowerCase().replace(/\.$/, "").split(".");
+  if (labels.length === 2) return true;
+  return labels.length === 3 && MULTI_PART_SUFFIXES.has(labels.slice(1).join("."));
+}
+
+/** Unicode and punycode forms of a stored hostname, and whether any label is international. */
+export function hostnameDisplay(hostname: string): { unicode: string; punycode: string; isIdn: boolean } {
+  const punycode = hostname.toLowerCase();
+  const unicode = domainToUnicode(punycode) || punycode;
+  return { unicode, punycode, isIdn: unicode !== punycode };
+}
+
+/** One trailing dot (the DNS root) is not part of the name: `example.org.` is `example.org`. Lowercases too. */
+export function normalizeRequestHost(raw: string): string {
+  return raw.trim().toLowerCase().replace(/\.$/, "");
+}
