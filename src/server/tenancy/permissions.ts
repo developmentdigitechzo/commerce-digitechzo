@@ -19,6 +19,8 @@ export const actions = [
   "ai.use",
   "ai.read",
   "ai.manage",
+  "catalogue.read",
+  "catalogue.write",
 ] as const;
 export type Action = (typeof actions)[number];
 
@@ -37,10 +39,21 @@ const matrix: Record<Role, ReadonlySet<Action>> = {
     "ai.use",
     "ai.read",
     "ai.manage",
+    "catalogue.read",
+    "catalogue.write",
   ]),
-  manager: new Set<Action>(["store.read", "store.update", "integration.read", "events.read", "ai.use", "ai.read"]),
-  staff: new Set<Action>(["store.read", "integration.read"]),
-  analyst: new Set<Action>(["store.read", "integration.read", "events.read", "ai.read"]),
+  manager: new Set<Action>([
+    "store.read",
+    "store.update",
+    "integration.read",
+    "events.read",
+    "ai.use",
+    "ai.read",
+    "catalogue.read",
+    "catalogue.write",
+  ]),
+  staff: new Set<Action>(["store.read", "integration.read", "catalogue.read"]),
+  analyst: new Set<Action>(["store.read", "integration.read", "events.read", "ai.read", "catalogue.read"]),
 };
 
 export interface TenantContext {

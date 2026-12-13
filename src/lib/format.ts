@@ -4,8 +4,11 @@ export function formatDateTime(value: Date | string | null | undefined, timeZone
   const d = typeof value === "string" ? new Date(value) : value;
   try {
     return new Intl.DateTimeFormat("en-GB", {
-      dateStyle: "medium",
-      timeStyle: "short",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
       timeZone: timeZone || "UTC",
       timeZoneName: "short",
     }).format(d);

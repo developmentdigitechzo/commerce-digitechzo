@@ -1,7 +1,7 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, gt } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/server/db/factory";
-import { stores, type Store } from "@/server/db/schema";
+import { products, stores, type Store } from "@/server/db/schema";
 import { isSupportedCountry, isSupportedCurrency, isSupportedTimezone } from "@/lib/locale-options";
 import { authorize, type TenantContext } from "@/server/tenancy/permissions";
 import { recordAudit } from "./audit";
@@ -85,7 +85,7 @@ export interface ChecklistItem {
  * Native-store publish checklist. Steps whose modules are not built yet are
  * reported as "unavailable" — never as complete (UI spec §6.2).
  */
-export function nativeStoreChecklist(store: Store): ChecklistItem[] {
+export function nativeStoreChecklist(store: Store, catalogReady = false): ChecklistItem[] {
   const profileComplete = Boolean(store.name && store.country && store.currency && store.timezone);
   return [
     {
@@ -98,9 +98,9 @@ export function nativeStoreChecklist(store: Store): ChecklistItem[] {
     {
       key: "catalog",
       title: "Add products",
-      description: "Create your first product with price and stock.",
+      description: "Create and activate your first product with a price.",
       required: true,
-      state: "unavailable",
+      state: catalogReady ? "complete" : "not_started",
     },
     {
       key: "payments",
@@ -126,9 +126,26 @@ export function nativeStoreChecklist(store: Store): ChecklistItem[] {
   ];
 }
 
-export function publishBlockers(store: Store): ChecklistItem[] {
+/** True only when the store has at least one ACTIVE product with a price above zero (never faked). */
+export async function hasSellableProduct(db: Db, tenantId: string, storeId: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: products.id })
+    .from(products)
+    .where(
+      and(
+        eq(products.tenantId, tenantId),
+        eq(products.storeId, storeId),
+        eq(products.status, "active"),
+        gt(products.basePriceMinor, 0),
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
+export function publishBlockers(store: Store, catalogReady = false): ChecklistItem[] {
   if (store.mode !== "native") return [];
-  return nativeStoreChecklist(store).filter((i) => i.required && i.state !== "complete");
+  return nativeStoreChecklist(store, catalogReady).filter((i) => i.required && i.state !== "complete");
 }
 
 /** FR-ONB-02 AC: "Cannot publish with mandatory setup incomplete." */
@@ -136,7 +153,7 @@ export async function publishStore(db: Db, ctx: TenantContext, storeId: string):
   authorize(ctx, "store.publish");
   const store = await getStore(db, ctx, storeId);
   if (store.mode !== "native") throw new DomainError("validation", "Only native stores can be published.");
-  const blockers = publishBlockers(store);
+  const blockers = publishBlockers(store, await hasSellableProduct(db, ctx.tenantId, store.id));
   if (blockers.length > 0) {
     throw new DomainError(
       "validation",
