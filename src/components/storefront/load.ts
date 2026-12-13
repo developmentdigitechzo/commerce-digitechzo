@@ -3,6 +3,7 @@ import { cache } from "react";
 import { getDb } from "@/server/db/client";
 import type { Store } from "@/server/db/schema";
 import { getPublicStoreBySlug } from "@/server/modules/stores";
+import { getPublicPaymentMethods } from "@/server/modules/storefront-checkout";
 import { isLookupSlug } from "@/lib/storefront-routing";
 import { firstParagraph } from "@/lib/page-body";
 import {
@@ -35,7 +36,10 @@ const one = (v: string | string[] | undefined) => ((Array.isArray(v) ? v[0] : v)
 export type ViewData =
   | { kind: "home"; categories: PublicCategory[]; latest: PublicProductCard[]; aboutTeaser: string }
   | { kind: "shop"; result: PublicProductPage; categories: PublicCategory[]; q: string; category: string; sort: ProductSort }
-  | { kind: "product"; product: PublicProduct; variantId: string }
+  | { kind: "product"; product: PublicProduct; variantId: string; ordering: "open" | "no_payment" }
+  | { kind: "cart" }
+  | { kind: "checkout" }
+  | { kind: "order"; orderNumber: string }
   | { kind: "page"; page: PublicPage };
 
 export interface Loaded {
@@ -50,7 +54,7 @@ export async function loadStorefrontView(store: Store, segments: string[], sp: S
   const [first, second, ...rest] = segments;
   if (rest.length > 0) return null;
   const known =
-    segments.length === 0 || (first === "shop" && !second) || (first === "products" && second) || (first === "pages" && second);
+    segments.length === 0 || (first === "shop" && !second) || ((first === "cart" || first === "checkout" || first === "order") && !second) || (first === "products" && second) || (first === "pages" && second);
   if (!known) return null;
 
   const [theme, pages] = await Promise.all([getPublicTheme(db, store), listPublicPages(db, store)]);
@@ -63,6 +67,9 @@ export async function loadStorefrontView(store: Store, segments: string[], sp: S
     ]);
     return { theme, pages, view: { kind: "home", categories, latest: latest.items, aboutTeaser: about ? firstParagraph(about.body) : "" } };
   }
+  if (first === "cart") return { theme, pages, view: { kind: "cart" } };
+  if (first === "checkout") return { theme, pages, view: { kind: "checkout" } };
+  if (first === "order") return { theme, pages, view: { kind: "order", orderNumber: one(sp.n).trim().replace(/[^0-9]/g, "").slice(0, 9) } };
   if (first === "shop") {
     const sortRaw = one(sp.sort);
     const sort = (PRODUCT_SORTS as readonly string[]).includes(sortRaw) ? (sortRaw as ProductSort) : "newest";
@@ -79,7 +86,8 @@ export async function loadStorefrontView(store: Store, segments: string[], sp: S
     if (!product) return null;
     const wanted = one(sp.variant);
     const variantId = product.variants.find((v) => v.id === wanted)?.id ?? product.variants[0]!.id;
-    return { theme, pages, view: { kind: "product", product, variantId } };
+    const methods = await getPublicPaymentMethods(db, store);
+    return { theme, pages, view: { kind: "product", product, variantId, ordering: methods.cod || methods.online ? "open" : "no_payment" } };
   }
   const page = await getPublicPage(db, store, decodeSeg(second!));
   if (!page) return null;

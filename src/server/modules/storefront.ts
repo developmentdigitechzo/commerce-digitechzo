@@ -49,6 +49,8 @@ export interface PublicVariant {
   priceMinor: number;
   availability: Availability;
   stockLabel: string;
+  /** Units that can be bought when stock is limiting and low; undefined when not limiting or plentiful. */
+  left?: number;
 }
 
 export interface PublicProduct {
@@ -269,7 +271,7 @@ export async function getPublicProduct(db: Db, store: PublicStoreRef, productSlu
     anyAvailable ||= isUnbounded || have > 0;
     anyUnbounded ||= isUnbounded;
     if (!isUnbounded) tracked += have;
-    return { id: v.id, title: v.title, options: v.options ?? {}, priceMinor: v.price, availability: av.a, stockLabel: stockLabel(av.a, av.left) };
+    return { id: v.id, title: v.title, options: v.options ?? {}, priceMinor: v.price, availability: av.a, stockLabel: stockLabel(av.a, av.left), ...(av.left !== undefined ? { left: av.left } : {}) };
   });
   const prices = outVariants.map((v) => v.priceMinor);
   const overall = availabilityOf(anyAvailable, anyUnbounded, tracked);

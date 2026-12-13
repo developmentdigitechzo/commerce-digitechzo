@@ -85,6 +85,13 @@
       "when": 1797129955351,
       "tag": "0011_storefront",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797130285057,
+      "tag": "0012_commerce_review",
+      "breakpoints": true
     }
   ]
 }

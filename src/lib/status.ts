@@ -83,3 +83,28 @@ export const eventStatusMeta = {
   processed: { label: "Processed", tone: "success", icon: "check", hint: "Processed." },
   failed: { label: "Failed", tone: "danger", icon: "x", hint: "Processing failed." },
 } as const satisfies Record<string, StatusMeta>;
+
+/* ------------------------------------------------------------------ orders (M6b) */
+
+export type OrderStatusKey = "placed" | "confirmed" | "packed" | "shipped" | "delivered" | "cancelled";
+export type PaymentStatusKey = "pay_on_delivery" | "awaiting_payment" | "paid" | "failed" | "cancelled" | "refunded";
+
+export const orderStatusMeta: Record<OrderStatusKey, StatusMeta> = {
+  placed: { label: "Placed", tone: "info", icon: "clock", hint: "The order was received and has not been confirmed by the store yet." },
+  confirmed: { label: "Confirmed", tone: "progress", icon: "dot", hint: "The store confirmed the order." },
+  packed: { label: "Packed", tone: "progress", icon: "dot", hint: "The store packed the order." },
+  shipped: { label: "Shipped", tone: "progress", icon: "dot", hint: "The store marked the order as shipped." },
+  delivered: { label: "Delivered", tone: "success", icon: "check", hint: "The store marked the order as delivered." },
+  cancelled: { label: "Cancelled", tone: "neutral", icon: "x", hint: "The order was cancelled and its stock returned to the shelf." },
+};
+
+export const paymentStatusMeta: Record<PaymentStatusKey, StatusMeta> = {
+  pay_on_delivery: { label: "Pay on delivery", tone: "info", icon: "clock", hint: "Cash is collected when the order is delivered. Nothing has been paid yet." },
+  awaiting_payment: { label: "Awaiting payment", tone: "warning", icon: "clock", hint: "The online payment has not been confirmed yet." },
+  paid: { label: "Paid", tone: "success", icon: "check", hint: "Payment was confirmed." },
+  failed: { label: "Payment failed", tone: "danger", icon: "alert", hint: "The online payment failed." },
+  cancelled: { label: "Payment cancelled", tone: "neutral", icon: "x", hint: "The payment was cancelled with the order." },
+  refunded: { label: "Refund recorded", tone: "neutral", icon: "dot", hint: "The store recorded a refund. DigiTechzo does not move money." },
+};
+
+export const paymentMethodLabel = { cod: "Cash on delivery", online: "Online payment" } as const;
