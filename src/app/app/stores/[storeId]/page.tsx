@@ -282,6 +282,9 @@ function NativeStoreView({
             <a href={`/app/stores/${store.id}/preview`} target="_blank" rel="noopener" data-testid="preview-link" className={buttonClass("secondary", undefined, "sm")}>
               <Icon name="preview" size="sm" /> Preview store
             </a>
+            <Link href={`/app/stores/${store.id}/brand`} data-testid="brand-link" className={buttonClass("secondary", undefined, "sm")}>
+              <Icon name="ai" size="sm" /> Brand profile
+            </Link>
             {store.mode === "native" && (
               <Link href={`/app/stores/${store.id}/template`} data-testid="template-link" className={buttonClass("secondary", undefined, "sm")}>
                 Template and capabilities

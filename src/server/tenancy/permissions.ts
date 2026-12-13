@@ -29,6 +29,8 @@ export const actions = [
   "orders.write",
   "storefront.manage",
   "template.manage",
+  "brand.read",
+  "brand.manage",
 ] as const;
 export type Action = (typeof actions)[number];
 
@@ -77,6 +79,13 @@ const matrix: Record<Role, ReadonlySet<Action>> = {
   staff: new Set<Action>(["store.read", "integration.read", "catalogue.read", "orders.read", "orders.write"]),
   analyst: new Set<Action>(["store.read", "integration.read", "events.read", "ai.read", "automation.read", "catalogue.read", "usage.read", "orders.read"]),
 };
+
+/* Phase G (brand profile). Added as separate statements so parallel matrix edits merge cleanly. */
+for (const r of ["admin", "manager"] as const) {
+  (matrix[r] as Set<Action>).add("brand.read");
+  (matrix[r] as Set<Action>).add("brand.manage");
+}
+for (const r of ["staff", "analyst"] as const) (matrix[r] as Set<Action>).add("brand.read");
 
 export interface TenantContext {
   userId: string;
