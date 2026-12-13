@@ -100,3 +100,21 @@ describe("rate limiter", () => {
     expect((rl as unknown as { buckets: Map<string, unknown> }).buckets.size).toBeLessThanOrEqual(10);
   });
 });
+
+describe("store slug", () => {
+  it("slugify yields valid non-reserved slugs for odd names", async () => {
+    const { slugify, isValidSlug } = await import("@/server/modules/store-slug");
+    for (const n of ["Aurora Goods", "  --  ", "அழகு கடை", "A", "www", "App", "x".repeat(200), "Café Déjà Vu!!", "ab"]) {
+      const s = slugify(n);
+      expect(isValidSlug(s), `${n} -> ${s}`).toBe(true);
+    }
+    expect(slugify("Aurora Goods")).toBe("aurora-goods");
+    expect(slugify("Aurora Goods", "ab12cd")).toBe("aurora-goods-ab12cd");
+  });
+  it("rejects hostile or reserved slugs", async () => {
+    const { isValidSlug } = await import("@/server/modules/store-slug");
+    for (const s of ["", "a", "-ab", "ab-", "a--b", "UPPER", "a.b", "a_b", "a/b", "admin", "www", "x".repeat(41)]) {
+      expect(isValidSlug(s), s).toBe(false);
+    }
+  });
+});

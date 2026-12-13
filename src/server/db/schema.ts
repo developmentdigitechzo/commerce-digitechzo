@@ -141,11 +141,17 @@ export const stores = pgTable(
     currency: text("currency"),
     timezone: text("timezone"),
     websiteUrl: text("website_url"),
+    /** Public subdomain label for native storefronts (`<slug>.<root domain>`); null for connected stores. */
+    slug: text("slug"),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [unique("stores_tenant_id_id_key").on(t.tenantId, t.id), index("stores_tenant_idx").on(t.tenantId)],
+  (t) => [
+    unique("stores_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("stores_slug_key").on(t.slug),
+    index("stores_tenant_idx").on(t.tenantId),
+  ],
 );
 
 /* ------------------------------------------------------------ integrations */

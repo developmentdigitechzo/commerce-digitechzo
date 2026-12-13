@@ -256,3 +256,22 @@ describe("tenant isolation (P0)", () => {
     await expect(getStore(db, a, "../../etc/passwd")).rejects.toMatchObject({ code: "not_found" });
   });
 });
+
+describe("store public address", () => {
+  it("gives each native store a unique slug, even for identical names across tenants", async () => {
+    const { createNativeStore, getPublicStoreBySlug } = await import("@/server/modules/stores");
+    const a = await makeTenant(db, "slugA");
+    const b = await makeTenant(db, "slugB");
+    const p = { name: "Same Name Shop", country: "IN", currency: "INR", timezone: "Asia/Kolkata" };
+    const [s1, s2, s3] = [await createNativeStore(db, a, p), await createNativeStore(db, b, p), await createNativeStore(db, b, p)];
+    expect(new Set([s1.slug, s2.slug, s3.slug]).size).toBe(3);
+    expect(s1.slug).toBe("same-name-shop");
+    expect((await getPublicStoreBySlug(db, s2.slug!.toUpperCase()))?.id).toBe(s2.id);
+    expect(await getPublicStoreBySlug(db, "does-not-exist")).toBeNull();
+  });
+  it("connected stores have no public slug and are not publicly resolvable", async () => {
+    const t = await makeTenant(db, "slugC");
+    const { store } = await connectCustomStore(db, t, { name: "Linked Shop", websiteUrl: "https://l.example.com" });
+    expect(store.slug).toBeNull();
+  });
+});

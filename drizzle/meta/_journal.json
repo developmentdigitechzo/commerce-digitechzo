@@ -57,6 +57,13 @@
       "when": 1797127969335,
       "tag": "0007_usage_idem_per_metric",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797128438331,
+      "tag": "0008_store_slug",
+      "breakpoints": true
     }
   ]
 }

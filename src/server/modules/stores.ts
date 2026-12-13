@@ -1,10 +1,12 @@
 import { and, asc, eq, gt } from "drizzle-orm";
+import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import type { Db } from "@/server/db/factory";
 import { products, stores, type Store } from "@/server/db/schema";
 import { isSupportedCountry, isSupportedCurrency, isSupportedTimezone } from "@/lib/locale-options";
 import { authorize, type TenantContext } from "@/server/tenancy/permissions";
 import { recordAudit } from "./audit";
+import { slugify } from "./store-slug";
 import { DomainError } from "./errors";
 import { assertTransition, storeTransitions } from "./state-machines";
 import { visibleText, zodFieldErrors } from "./validation";
@@ -25,30 +27,38 @@ export async function createNativeStore(db: Db, ctx: TenantContext, input: Store
     throw new DomainError("validation", "Please correct the highlighted fields.", zodFieldErrors(parsed.error));
   }
   return db.transaction(async (tx) => {
-    const [store] = await tx
-      .insert(stores)
-      .values({
-        tenantId: ctx.tenantId,
-        name: parsed.data.name,
-        mode: "native",
-        platform: "native",
-        status: "draft",
-        country: parsed.data.country,
-        currency: parsed.data.currency,
-        timezone: parsed.data.timezone,
-      })
-      .returning();
+    // Globally unique public address; on collision retry with a short random suffix (bounded).
+    let store: Store | undefined;
+    for (let attempt = 0; attempt < 6 && !store; attempt++) {
+      const suffix = attempt === 0 ? "" : randomBytes(3).toString("hex");
+      [store] = await tx
+        .insert(stores)
+        .values({
+          tenantId: ctx.tenantId,
+          name: parsed.data.name,
+          mode: "native",
+          platform: "native",
+          status: "draft",
+          country: parsed.data.country,
+          currency: parsed.data.currency,
+          timezone: parsed.data.timezone,
+          slug: slugify(parsed.data.name, suffix),
+        })
+        .onConflictDoNothing({ target: stores.slug })
+        .returning();
+    }
+    if (!store) throw new DomainError("conflict", "Could not reserve a public address for this store. Please try again.");
     await recordAudit(tx as unknown as Db, {
       tenantId: ctx.tenantId,
-      storeId: store!.id,
+      storeId: store.id,
       actorType: "user",
       actorId: ctx.userId,
       action: "store.created",
       targetType: "store",
-      targetId: store!.id,
+      targetId: store.id,
       summary: { mode: "native" },
     });
-    return store!;
+    return store;
   });
 }
 
@@ -177,4 +187,10 @@ export async function publishStore(db: Db, ctx: TenantContext, storeId: string):
     targetId: storeId,
   });
   return updated;
+}
+
+/** Public lookup for storefront routing: native stores only. The caller decides what a draft store may show publicly. */
+export async function getPublicStoreBySlug(db: Db, slug: string): Promise<Store | null> {
+  const [s] = await db.select().from(stores).where(and(eq(stores.slug, slug.toLowerCase()), eq(stores.mode, "native"))).limit(1);
+  return s ?? null;
 }
