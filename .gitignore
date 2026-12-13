@@ -12,3 +12,4 @@ playwright-report/
 screenshots/
 coverage/
 .DS_Store
+screenshots-ui/

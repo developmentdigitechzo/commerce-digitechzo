@@ -1,6 +1,8 @@
 import { requireContext } from "@/server/auth/session";
 import { EVENT_NAMES, MAX_EVENT_BYTES } from "@/server/modules/events";
-import { Card, PageHeader } from "@/components/ui";
+import { Card, Disclosure, PageHeader, SectionTitle, TableWrap, tableClass, tdClass, thClass, theadClass } from "@/components/ui";
+import { CopyButton } from "@/components/copy-button";
+import { Icon } from "@/components/icons";
 
 export const metadata = { title: "Developer Center" };
 
@@ -32,39 +34,63 @@ export default async function DevelopersPage() {
   await requireContext();
   return (
     <>
-      <PageHeader
-        title="Developer Center"
-        description="Connect a custom website by sending commerce events from your server. The store and workspace are determined by your API key — never by the request body."
-      />
-      <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
-        <Card className="p-5">
-          <h2 className="text-sm font-semibold text-navy-900">Send an event</h2>
-          <pre className="mt-3 overflow-x-auto rounded-lg bg-navy-950 p-4 font-mono text-xs leading-relaxed text-graphite-100">
-            {example}
-          </pre>
-          <h3 className="mt-6 text-sm font-semibold text-navy-900">Responses</h3>
-          <dl className="mt-2 divide-y divide-graphite-200 text-sm">
-            {responses.map(([code, text]) => (
-              <div key={code} className="grid gap-1 py-2 sm:grid-cols-[14rem_1fr]">
-                <dt className="font-mono text-xs text-graphite-900">{code}</dt>
-                <dd className="text-graphite-700">{text}</dd>
-              </div>
-            ))}
-          </dl>
-          <h3 className="mt-6 text-sm font-semibold text-navy-900">Rules</h3>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-graphite-700">
-            <li>Every response includes a <code className="font-mono text-xs">trace_id</code> — quote it when contacting support.</li>
-            <li><code className="font-mono text-xs">occurred_at</code> must be within the last 30 days and not more than 5 minutes in the future.</li>
-            <li>Order and payment events must come from your server, not from browser code.</li>
-            <li>Send only the personal data you need. Never send card numbers or passwords.</li>
-          </ul>
-        </Card>
-        <Card className="p-5">
-          <h2 className="text-sm font-semibold text-navy-900">Supported event names</h2>
-          <p className="mt-1 text-xs text-graphite-500">Schema version 1</p>
-          <ul className="mt-3 flex flex-col gap-1">
+      <PageHeader title="Developer Center" breadcrumb={[{ label: "Connections" }, { label: "Developer Center" }]} />
+      <p className="-mt-2 mb-5 flex items-center gap-2 text-sm text-graphite-700">
+        <Icon name="info" size="sm" className="text-graphite-500" />
+        Your API key decides the store and workspace. The request body never does.
+      </p>
+      <div className="grid gap-5 lg:grid-cols-[1fr_16rem] lg:items-start">
+        <div className="flex min-w-0 flex-col gap-5">
+          <Card>
+            <div className="flex items-center justify-between gap-2 border-b border-graphite-200 px-4 py-3">
+              <SectionTitle icon="developers">Send an event</SectionTitle>
+              <CopyButton text={example} label="Copy" />
+            </div>
+            <pre className="m-4 overflow-x-auto rounded-md bg-navy-950 p-4 font-mono text-xs leading-relaxed text-graphite-100">{example}</pre>
+          </Card>
+
+          <Card>
+            <div className="border-b border-graphite-200 px-4 py-3">
+              <SectionTitle icon="messages">Responses</SectionTitle>
+            </div>
+            <TableWrap>
+              <table className={tableClass}>
+                <thead className={theadClass}>
+                  <tr>
+                    <th scope="col" className={thClass}>Status</th>
+                    <th scope="col" className={thClass}>Meaning</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-graphite-200">
+                  {responses.map(([code, text]) => (
+                    <tr key={code}>
+                      <td className={`${tdClass} whitespace-nowrap align-top font-mono text-xs text-graphite-900`}>{code}</td>
+                      <td className={`${tdClass} text-graphite-700`}>{text}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableWrap>
+          </Card>
+
+          <Disclosure summary="Rules">
+            <ul className="list-disc space-y-1 pl-5">
+              <li>Every response includes a <code className="font-mono text-xs">trace_id</code>. Quote it to support.</li>
+              <li><code className="font-mono text-xs">occurred_at</code> must be within the last 30 days and at most 5 minutes ahead.</li>
+              <li>Send order and payment events from your server, not browser code.</li>
+              <li>Send only the personal data you need. Never send card numbers or passwords.</li>
+            </ul>
+          </Disclosure>
+        </div>
+
+        <Card>
+          <div className="flex items-center justify-between gap-2 border-b border-graphite-200 px-4 py-3">
+            <SectionTitle icon="orders">Event names</SectionTitle>
+            <span className="text-xs text-graphite-500">Schema v1</span>
+          </div>
+          <ul className="flex flex-wrap gap-1.5 p-4">
             {EVENT_NAMES.map((n) => (
-              <li key={n} className="font-mono text-xs text-graphite-900">
+              <li key={n} className="rounded-md bg-graphite-100 px-2 py-1 font-mono text-xs text-graphite-900">
                 {n}
               </li>
             ))}

@@ -11,9 +11,6 @@ export default async function SignUpPage() {
   return (
     <Card className="p-6 sm:p-8">
       <h1 className="text-xl font-semibold text-navy-900">Create your account</h1>
-      <p className="mt-1 text-sm text-graphite-700">
-        One workspace for your business. You choose to create a new store or connect an existing one next.
-      </p>
       <div className="mt-6">
         <SignUpForm />
       </div>

@@ -9,14 +9,14 @@ export function PublishForm({ storeId, blockers, canPublish }: { storeId: string
   const [state, action] = useActionState(publishStoreAction, { ok: false });
   const blocked = blockers.length > 0;
   return (
-    <form action={action} className="mt-3 flex flex-col gap-3">
+    <form action={action} className="mt-2 flex flex-col gap-3">
       <input type="hidden" name="storeId" value={storeId} />
       {blocked && (
-        <p className="text-sm text-graphite-700" data-testid="publish-blockers">
-          Publishing is blocked until these required steps are complete: {blockers.join(", ")}.
+        <p className="text-xs text-graphite-700" data-testid="publish-blockers">
+          Required first: {blockers.join(", ")}.
         </p>
       )}
-      {!canPublish && <p className="text-sm text-graphite-700">Your role cannot publish stores.</p>}
+      {!canPublish && <p className="text-sm text-graphite-700">Your role cannot publish.</p>}
       {state.message && <Alert tone={state.ok ? "success" : "danger"}>{state.message}</Alert>}
       <SubmitButton pendingLabel="Publishing…" disabled={blocked || !canPublish}>
         Publish store

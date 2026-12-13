@@ -11,11 +11,10 @@ export default async function CreateStorePage() {
   return (
     <>
       <PageHeader
-        eyebrow="Create a New Store · Step 1 of 5"
-        title="Store profile"
-        description="Start with the basics. Your store stays a draft until every required step is complete."
+        title="Create a store"
+        breadcrumb={[{ label: "Stores", href: "/app/stores" }, { label: "Add store", href: "/app/onboarding" }, { label: "Create" }]}
       />
-      <Card className="max-w-2xl p-6">
+      <Card className="max-w-2xl p-5">
         {can(ctx.role, "store.create") ? (
           <CreateStoreForm countries={countryOptions} timezones={timezoneOptions} />
         ) : (

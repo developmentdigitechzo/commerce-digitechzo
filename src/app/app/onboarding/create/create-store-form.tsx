@@ -25,8 +25,8 @@ export function CreateStoreForm({ countries, timezones }: { countries: Country[]
   return (
     <form action={action} className="flex flex-col gap-5" noValidate>
       {state.message && !state.ok && <Alert>{state.message}</Alert>}
-      <Field label="Store name" name="name" error={fe.name} hint="Shown to customers. You can change it later.">
-        <Input name="name" defaultValue={v.name} invalid={!!fe.name} required maxLength={80} placeholder="e.g. Aurora Goods" />
+      <Field label="Store name" name="name" error={fe.name} hint="Shown to customers.">
+        <Input name="name" defaultValue={v.name} invalid={!!fe.name} required maxLength={80} placeholder="Store name" />
       </Field>
       <div className="grid gap-5 sm:grid-cols-2">
         <Field label="Country / region" name="country" error={fe.country}>
@@ -59,7 +59,7 @@ export function CreateStoreForm({ countries, timezones }: { countries: Country[]
           </Select>
         </Field>
       </div>
-      <Field label="Time zone" name="timezone" error={fe.timezone} hint="Used for reports and scheduled automations.">
+      <Field label="Time zone" name="timezone" error={fe.timezone} hint="Used for reports and schedules.">
         <Select name="timezone" value={timezone} onChange={(e) => setTimezone(e.target.value)} invalid={!!fe.timezone}>
           {timezones.map((t) => (
             <option key={t} value={t}>

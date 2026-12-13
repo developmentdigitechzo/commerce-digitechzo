@@ -1,15 +1,23 @@
 "use client";
 
-import { useState } from "react";
-import { Button } from "./ui";
+import { useState, useSyncExternalStore } from "react";
+import { Button, Alert } from "./ui";
+import { Icon } from "./icons";
 
-/** Displays a newly issued secret exactly once, with a copy control and a ready-to-run test command. */
-export function CredentialsPanel({ secret, siteId }: { secret: string; siteId?: string }) {
+const subscribe = () => () => {};
+const browserOrigin = () => window.location.origin;
+const serverOrigin = () => "";
+
+/**
+ * Displays a newly issued secret exactly once, with a copy control and a ready-to-run test command.
+ * `baseUrl` is the server-provided public URL (APP_URL); the browser origin is the fallback so the
+ * command never contains an empty host.
+ */
+export function CredentialsPanel({ secret, siteId, baseUrl }: { secret: string; siteId?: string; baseUrl?: string }) {
   const [copied, setCopied] = useState<string | null>(null);
-  const [{ origin, now }] = useState(() => ({
-    origin: typeof window !== "undefined" ? window.location.origin : "",
-    now: new Date(),
-  }));
+  const [now] = useState(() => new Date());
+  const windowOrigin = useSyncExternalStore(subscribe, browserOrigin, serverOrigin);
+  const origin = (baseUrl?.trim() || windowOrigin).replace(/\/+$/, "");
   const curl = `curl -X POST ${origin}/api/v1/events \\
   -H "Authorization: Bearer ${secret}" \\
   -H "Content-Type: application/json" \\
@@ -21,40 +29,42 @@ export function CredentialsPanel({ secret, siteId }: { secret: string; siteId?: 
       setCopied(label);
       setTimeout(() => setCopied(null), 2000);
     } catch {
-      setCopied("Copy failed — select the text manually");
+      setCopied("Copy failed. Select the text manually.");
     }
   }
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="rounded-lg border border-warning-700/30 bg-warning-50 p-4 text-sm text-warning-700">
-        <strong>Copy this server key now.</strong> It is shown only once and must stay on your server — never in browser code.
-      </div>
+      <Alert tone="warning" title="Copy this server key now">
+        Shown once. Keep it on your server, never in browser code.
+      </Alert>
       <div>
-        <div className="mb-1 text-xs font-medium uppercase tracking-wide text-graphite-500">Server API key</div>
+        <div className="mb-1 text-xs font-medium text-graphite-500">Server API key</div>
         <div className="flex items-stretch gap-2">
-          <code data-testid="secret" className="min-w-0 flex-1 break-all rounded-lg bg-navy-950 px-3 py-2 font-mono text-xs text-white">
+          <code data-testid="secret" className="min-w-0 flex-1 break-all rounded-md bg-navy-950 px-3 py-2 font-mono text-xs text-white">
             {secret}
           </code>
           <Button type="button" variant="secondary" onClick={() => copy("Key copied", secret)}>
+            <Icon name="copy" size="sm" />
             Copy
           </Button>
         </div>
       </div>
       {siteId && (
         <div>
-          <div className="mb-1 text-xs font-medium uppercase tracking-wide text-graphite-500">Public site ID</div>
-          <code className="block break-all rounded-lg bg-graphite-100 px-3 py-2 font-mono text-xs">{siteId}</code>
+          <div className="mb-1 text-xs font-medium text-graphite-500">Public site ID</div>
+          <code className="block break-all rounded-md bg-graphite-100 px-3 py-2 font-mono text-xs">{siteId}</code>
         </div>
       )}
       <div>
-        <div className="mb-1 flex items-center justify-between">
-          <span className="text-xs font-medium uppercase tracking-wide text-graphite-500">Send a test event from your server</span>
-          <button type="button" className="text-xs font-medium text-accent-700 hover:underline" onClick={() => copy("Command copied", curl)}>
+        <div className="mb-1 flex items-center justify-between gap-2">
+          <span className="text-xs font-medium text-graphite-500">Test event (run on your server)</span>
+          <Button type="button" variant="ghost" size="sm" onClick={() => copy("Command copied", curl)}>
+            <Icon name="copy" size="sm" />
             Copy command
-          </button>
+          </Button>
         </div>
-        <pre className="overflow-x-auto rounded-lg bg-navy-950 p-3 font-mono text-xs leading-relaxed text-graphite-100">{curl}</pre>
+        <pre className="overflow-x-auto rounded-md bg-navy-950 p-3 font-mono text-xs leading-relaxed text-graphite-100">{curl}</pre>
       </div>
       <p role="status" aria-live="polite" className="min-h-5 text-xs text-success-700">
         {copied}
