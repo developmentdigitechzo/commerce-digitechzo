@@ -9,7 +9,7 @@
  *     that declare it as a stop condition. No messaging or provider call happens at intake.
  */
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import type { Db } from "@/server/db/factory";
 import { automationRuns, automations, events, operations } from "@/server/db/schema";
 import {
@@ -26,6 +26,7 @@ export const AUTOMATION_JOB_KIND = "automation.run";
 /** Runs in these states have not started executing a step right now and may be cancelled safely. */
 export const CANCELLABLE_RUN_STATUSES = ["queued", "paused", "needs_attention"] as const;
 const MAX_STOP_SCAN = 500;
+const STOP_PAGE = 100;
 
 export interface IntakeEvent {
   tenantId: string;
@@ -114,65 +115,84 @@ async function createMatchingRuns(db: Db, ev: IntakeEvent): Promise<number> {
   return created;
 }
 
-/** Cancels pending runs whose stop rules match this event. In-flight runs re-check before each action. */
+/**
+ * Cancels pending runs whose stop rules match this event. In-flight runs re-check before each action.
+ * Bounded: the scan reads at most MAX_STOP_SCAN pending runs per event (keyset pages of STOP_PAGE).
+ * Runs beyond the bound are not lost: the worker re-checks stop rules before every send.
+ */
 async function cancelRunsStoppedBy(db: Db, ev: IntakeEvent): Promise<number> {
-  const candidates = await db
-    .select({
-      id: automationRuns.id,
-      operationId: automationRuns.operationId,
-      snapshot: automationRuns.definitionSnapshot,
-      triggerPayload: events.payload,
-      triggerOccurredAt: events.occurredAt,
-    })
-    .from(automationRuns)
-    .innerJoin(events, eq(events.id, automationRuns.eventRowId))
-    .where(
-      and(
-        eq(automationRuns.tenantId, ev.tenantId),
-        eq(automationRuns.storeId, ev.storeId),
-        inArray(automationRuns.status, [...CANCELLABLE_RUN_STATUSES]),
-        sql`${automationRuns.definitionSnapshot} -> 'stop' @> jsonb_build_array(jsonb_build_object('event', ${ev.eventName}::text))`,
-      ),
-    )
-    .limit(MAX_STOP_SCAN);
-
   let cancelled = 0;
-  for (const c of candidates) {
-    const parsed = parseDefinition(c.snapshot);
-    if (!parsed.success || ev.occurredAt < c.triggerOccurredAt) continue;
-    const hit = parsed.data.stop.find((s) =>
-      stopMatches(s, { name: ev.eventName, payload: ev.payload }, c.triggerPayload as EventPayload),
-    );
-    if (!hit) continue;
-    if (await cancelRun(db, { tenantId: ev.tenantId, runId: c.id, operationId: c.operationId, reason: `stopped:${hit.event}`, now: ev.now })) {
-      cancelled++;
+  let scanned = 0;
+  let afterId: string | null = null;
+  while (scanned < MAX_STOP_SCAN) {
+    const page = await db
+      .select({
+        id: automationRuns.id,
+        operationId: automationRuns.operationId,
+        snapshot: automationRuns.definitionSnapshot,
+        triggerPayload: events.payload,
+        triggerOccurredAt: events.occurredAt,
+      })
+      .from(automationRuns)
+      .innerJoin(events, eq(events.id, automationRuns.eventRowId))
+      .where(
+        and(
+          eq(automationRuns.tenantId, ev.tenantId),
+          eq(automationRuns.storeId, ev.storeId),
+          inArray(automationRuns.status, [...CANCELLABLE_RUN_STATUSES]),
+          sql`${automationRuns.definitionSnapshot} -> 'stop' @> jsonb_build_array(jsonb_build_object('event', ${ev.eventName}::text))`,
+          afterId ? gt(automationRuns.id, afterId) : undefined,
+        ),
+      )
+      .orderBy(asc(automationRuns.id))
+      .limit(Math.min(STOP_PAGE, MAX_STOP_SCAN - scanned));
+    if (page.length === 0) break;
+    scanned += page.length;
+    afterId = page[page.length - 1]!.id;
+    for (const c of page) {
+      const parsed = parseDefinition(c.snapshot);
+      if (!parsed.success || ev.occurredAt < c.triggerOccurredAt) continue;
+      const hit = parsed.data.stop.find((s) =>
+        stopMatches(s, { name: ev.eventName, payload: ev.payload }, c.triggerPayload as EventPayload),
+      );
+      if (!hit) continue;
+      if (await cancelRun(db, { tenantId: ev.tenantId, runId: c.id, operationId: c.operationId, reason: `stopped:${hit.event}`, now: ev.now })) {
+        cancelled++;
+      }
     }
+    if (page.length < STOP_PAGE) break;
   }
   return cancelled;
 }
 
-/** Cancels a PENDING run (guarded: a run that is executing or finished is left alone). */
+/**
+ * Cancels a PENDING run (guarded: a run that is executing or finished is left alone). Job and run rows
+ * change in ONE transaction, so a crash between the two writes can never leave a cancelled job with a
+ * run that still looks queued.
+ */
 export async function cancelRun(
   db: Db,
   p: { tenantId: string; runId: string; operationId: string; reason: string; now: Date },
 ): Promise<boolean> {
-  const op = await db
-    .update(operations)
-    .set({ status: "cancelled", lockedUntil: null, finishedAt: p.now, updatedAt: p.now })
-    .where(
-      and(
-        eq(operations.id, p.operationId),
-        eq(operations.tenantId, p.tenantId),
-        inArray(operations.status, [...CANCELLABLE_RUN_STATUSES]),
-      ),
-    )
-    .returning({ id: operations.id });
-  if (op.length === 0) return false;
-  await db
-    .update(automationRuns)
-    .set({ status: "cancelled", stopReason: p.reason, nextRunAt: null, finishedAt: p.now, updatedAt: p.now })
-    .where(and(eq(automationRuns.id, p.runId), eq(automationRuns.tenantId, p.tenantId)));
-  return true;
+  return db.transaction(async (tx) => {
+    const op = await tx
+      .update(operations)
+      .set({ status: "cancelled", lockedUntil: null, finishedAt: p.now, updatedAt: p.now })
+      .where(
+        and(
+          eq(operations.id, p.operationId),
+          eq(operations.tenantId, p.tenantId),
+          inArray(operations.status, [...CANCELLABLE_RUN_STATUSES]),
+        ),
+      )
+      .returning({ id: operations.id });
+    if (op.length === 0) return false;
+    await tx
+      .update(automationRuns)
+      .set({ status: "cancelled", stopReason: p.reason, waitingReason: null, nextRunAt: null, finishedAt: p.now, updatedAt: p.now })
+      .where(and(eq(automationRuns.id, p.runId), eq(automationRuns.tenantId, p.tenantId)));
+    return true;
+  });
 }
 
 /**

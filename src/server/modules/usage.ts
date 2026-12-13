@@ -214,7 +214,10 @@ export async function reconcileStoreUsage(db: Db, ctx: TenantContext, storeId: s
  * Bounded sweep for a scheduler: recounts up to `limit` stores that have never been reconciled or
  * were reconciled longest ago. Never scans the whole table in one call.
  */
-export async function reconcileStaleStores(db: Db, opts: { limit?: number; now?: Date } = {}): Promise<number> {
+export async function reconcileStaleStores(
+  db: Db,
+  opts: { limit?: number; now?: Date; /** Only stores never reconciled or last reconciled before this instant. */ olderThan?: Date } = {},
+): Promise<number> {
   const limit = Math.min(Math.max(opts.limit ?? 25, 1), 100);
   const now = opts.now ?? new Date();
   const rows = await db
@@ -229,7 +232,12 @@ export async function reconcileStaleStores(db: Db, opts: { limit?: number; now?:
         eq(usageCounters.period, GAUGE_PERIOD),
       ),
     )
-    .where(and(eq(stores.mode, "native")))
+    .where(
+      and(
+        eq(stores.mode, "native"),
+        opts.olderThan ? sql`(${usageCounters.updatedAt} is null or ${usageCounters.updatedAt} < ${opts.olderThan.toISOString()}::timestamptz)` : undefined,
+      ),
+    )
     .orderBy(sql`${usageCounters.updatedAt} asc nulls first`, stores.id)
     .limit(limit);
   for (const r of rows) await reconcileCatalogueForStore(db, r.tenantId, r.id, now);

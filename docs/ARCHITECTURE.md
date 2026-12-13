@@ -129,9 +129,22 @@ Rationale: the PRD envelope wins over the Blueprint's field list (conflict C-04)
 
 Truthfulness rules: "Connected" only after a real event; "Live" only after verified publish (native publish verification pending, BL-ONB-09); `StatusBadge` always shows text plus icon; status page polls `/api/app/stores/[storeId]/status` (3 s growing to 30 s, stops when hidden or settled) and shows a "Data as of" timestamp. The status route is tenant-scoped and returns 404 for foreign stores.
 
-## 9. Operations queue (schema only)
+## 9. Operations queue and worker
 
-`operations` stores kind, status, `idempotency_key` (unique per tenant), input/progress/result, `attempts`, `max_attempts` (default 5), `run_after`, `locked_until`, start/finish times, and has a claim index on `(status, run_after)`. The legal transition map is tested (U). **No claimer, runner, retry or dead-letter code exists.** Plan (BL-PLT-02, in progress by the automation agent): claim using those columns, bounded concurrency, exponential backoff with cap, stuck-job recovery, per-tenant fairness. Anything that is queued must show its real state, never a guessed percentage (R-UX-05).
+`operations` stores kind, status, `idempotency_key` (unique per tenant), input/progress/result, `attempts`, `max_attempts` (default 5), `run_after`, `locked_until` and a claim index on `(status, run_after)`. Automation runs are jobs of kind `automation.run` (`automation-engine.ts`).
+
+**Worker (`src/server/worker/`).** `runWorkerTick(db, opts)` is ONE bounded pass: claim due runs with `FOR UPDATE SKIP LOCKED` plus a lease token, run them, record `job_runtime_ms` per execution (idempotent ledger key = lease token), reconcile stale-store usage at most every 15 minutes (the cadence slot is one atomic upsert, so concurrent workers reconcile once), and write a heartbeat row (`worker_state`). Bounds per tick: max runs 25 (cap 200), max wall time 20 s (cap 55 s), per-tenant share 5 runs while other tenants have work (idle capacity may be used afterwards), per-run timeout 60 s (a run parks itself with reason `worker_time_budget` and resumes), per-send timeout 15 s (unknown outcome, retried with the same idempotency key). Before every step that does work the worker re-checks its lease and the automation status (paused or deleted stops the run) and the stop rules. Expired leases are reclaimed; a job that keeps crashing is failed after `max_attempts`.
+
+| Entry point | How | Notes |
+|---|---|---|
+| Cron / hosting scheduler | `POST /api/internal/worker-tick` with `Authorization: Bearer $WORKER_SECRET` | Secret compared in constant time (hash then `timingSafeEqual`); unset or under 16 characters = 503; per-IP and global rate limits; body and query ignored; returns counts only |
+| Second process | `npm run worker` (loop, idle poll `WORKER_POLL_MS`, SIGINT/SIGTERM finish the current pass) | Needs `DATABASE_URL` (the embedded PGlite file allows one process; use the route then) |
+
+No timer runs inside the Next server. Any number of callers may run at once; correctness comes from the database (leases, idempotency keys), not from there being only one.
+
+**Quiet hours.** Optional `quietHours {start, end, appliesTo}` in the automation definition, evaluated in the STORE's time zone (Intl, so DST and day boundaries follow the zone). A send step inside the window is not sent: the run stays `queued` with `waiting_reason = quiet_hours` and `next_run_at` set to the window end; consent and stop rules are re-checked when it resumes. A store without a valid time zone is not guessed: the run goes to `needs attention`.
+
+**Messaging.** No live provider exists. `MESSAGE_SENDER` empty = refuse truthfully (`needs attention`); `test_outbox` = write to `test_outbox_messages` (recipient masked, idempotent per key). Run wording is in `src/lib/automation-wording.ts`: "sent to test outbox", never "delivered".
 
 ## 10. AI gateway (`src/server/ai/`)
 
@@ -186,6 +199,7 @@ Nothing here is approved. Hosting, domain and any paid service need founder appr
 | Tests use PGlite only; Postgres driver path and real row locking untested | BL-PLT-16 |
 | No CI, backups, structured logging, metrics or admin interface | BL-PLT-04, -10, -12, -18 |
 | Events are stored but not processed | BL-EVT-03 |
+| Worker has no external caller wired yet (cron/scheduler or `npm run worker` must be set up at deploy); no live messaging provider | BL-AUT-FU, D-01 |
 | No email/notification channel, so no verification or reset | BL-ACC-04, -05 |
 | Turbopack warns about dynamic path tracing in `factory.ts` (migrations folder join); build still succeeds | informational |
 | `playwright.config.ts` says e2e builds first, but `npm run test:e2e` does not | run `npm run build` first |
