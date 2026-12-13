@@ -34,7 +34,7 @@ export default async function OverviewPage() {
                 <span>
                   {s.status === "draft"
                     ? `Finish setting up “${s.name}” before it can be published.`
-                    : `“${s.name}” is waiting for its first verified event.`}
+                    : `“${s.name}” is waiting for a verified event from the connected store.`}
                 </span>
                 <Link href={`/app/stores/${s.id}`} className="font-medium text-accent-700 hover:underline">
                   Continue →

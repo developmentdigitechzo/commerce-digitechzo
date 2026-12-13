@@ -27,7 +27,7 @@ export function toFormState(e: unknown, values?: Record<string, string>): FormSt
   console.error(`[${referenceId}]`, e);
   return {
     ok: false,
-    message: `Something failed on our side and nothing was saved. Try again; if it keeps happening, contact support with reference ${referenceId}.`,
+    message: `Something failed on our side. Refresh to check the current state before trying again; if it keeps happening, contact support with reference ${referenceId}.`,
     values,
     referenceId,
   };

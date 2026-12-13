@@ -1,4 +1,4 @@
-import { and, eq, gt } from "drizzle-orm";
+import { and, asc, eq, gt } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/server/db/factory";
 import { memberships, sessions, tenants, users, type Role } from "@/server/db/schema";
@@ -6,18 +6,18 @@ import { hashPassword, randomToken, sha256, verifyPassword } from "@/server/secu
 import type { TenantContext } from "@/server/tenancy/permissions";
 import { recordAudit } from "./audit";
 import { DomainError } from "./errors";
-import { zodFieldErrors } from "./validation";
+import { visibleText, zodFieldErrors } from "./validation";
 
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 export const signUpSchema = z.object({
-  name: z.string().trim().min(1, "Enter your name.").max(120),
+  name: visibleText(1, 120, "Enter your name."),
   email: z.string().trim().toLowerCase().email("Enter a valid email address.").max(254),
   password: z
     .string()
     .min(10, "Use at least 10 characters.")
     .max(200, "Use at most 200 characters."),
-  organizationName: z.string().trim().min(1, "Enter your business or organization name.").max(120),
+  organizationName: visibleText(1, 120, "Enter your business or organization name."),
 });
 export type SignUpInput = z.input<typeof signUpSchema>;
 
@@ -32,7 +32,11 @@ export interface CreatedSession {
   userId: string;
 }
 
-async function createSession(db: Db, userId: string, tenantId: string | null): Promise<CreatedSession> {
+async function createSession(
+  db: Pick<Db, "insert">,
+  userId: string,
+  tenantId: string | null,
+): Promise<CreatedSession> {
   const token = randomToken(32);
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
   await db.insert(sessions).values({ id: sha256(token), userId, activeTenantId: tenantId, expiresAt });
@@ -48,13 +52,16 @@ export async function signUp(db: Db, input: SignUpInput): Promise<CreatedSession
   const data = parsed.data;
   const passwordHash = await hashPassword(data.password);
 
-  const { userId, tenantId } = await db.transaction(async (tx) => {
+  const duplicate = () =>
+    new DomainError("conflict", "An account with this email already exists. Sign in instead.", {
+      email: "An account with this email already exists.",
+    });
+
+  try {
+    // Session is created inside the same transaction: either everything exists or nothing does.
+    return await db.transaction(async (tx) => {
     const existing = await tx.select({ id: users.id }).from(users).where(eq(users.email, data.email)).limit(1);
-    if (existing.length > 0) {
-      throw new DomainError("conflict", "An account with this email already exists. Sign in instead.", {
-        email: "An account with this email already exists.",
-      });
-    }
+    if (existing.length > 0) throw duplicate();
     const [user] = await tx
       .insert(users)
       .values({ email: data.email, name: data.name, passwordHash })
@@ -69,11 +76,22 @@ export async function signUp(db: Db, input: SignUpInput): Promise<CreatedSession
       targetType: "tenant",
       targetId: tenant!.id,
     });
-    return { userId: user!.id, tenantId: tenant!.id };
-  });
+    const session = await createSession(tx, user!.id, tenant!.id);
+    return { ...session, tenantId: tenant!.id };
+    });
+  } catch (e) {
+    // Two concurrent sign-ups with the same email: the loser hits the unique constraint.
+    if (isUniqueViolation(e)) throw duplicate();
+    throw e;
+  }
+}
 
-  const session = await createSession(db, userId, tenantId);
-  return { ...session, tenantId };
+function isUniqueViolation(e: unknown): boolean {
+  for (let cur: unknown = e, depth = 0; cur && depth < 4; depth++) {
+    if ((cur as { code?: unknown }).code === "23505") return true;
+    cur = (cur as { cause?: unknown }).cause;
+  }
+  return false;
 }
 
 /** Generic failure message so the response does not reveal which emails exist. */
@@ -93,10 +111,13 @@ export async function signIn(db: Db, input: { email: string; password: string })
   const ok = await verifyPassword(parsed.data.password, user.passwordHash);
   if (!ok) throw new DomainError("unauthenticated", INVALID_LOGIN);
 
+  // Deterministic choice among workspaces that are still usable (active membership + active tenant).
   const [membership] = await db
     .select({ tenantId: memberships.tenantId })
     .from(memberships)
-    .where(and(eq(memberships.userId, user.id), eq(memberships.status, "active")))
+    .innerJoin(tenants, eq(tenants.id, memberships.tenantId))
+    .where(and(eq(memberships.userId, user.id), eq(memberships.status, "active"), eq(tenants.status, "active")))
+    .orderBy(asc(memberships.createdAt))
     .limit(1);
   return createSession(db, user.id, membership?.tenantId ?? null);
 }

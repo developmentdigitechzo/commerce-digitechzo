@@ -7,12 +7,31 @@ import { SubmitButton } from "@/components/submit-button";
 import { CredentialsPanel } from "@/components/credentials-panel";
 import type { IntegrationStatus } from "@/server/db/schema";
 
+type Stamped<T> = T & { at?: number };
+
+/** Stamps each result so the UI can tell which action finished most recently. */
+function stamped<T extends object>(action: (prev: T, fd: FormData) => Promise<T>) {
+  return async (prev: Stamped<T>, fd: FormData): Promise<Stamped<T>> => ({ ...(await action(prev, fd)), at: Date.now() });
+}
+
+const rotateStamped = stamped<CredentialsState>(rotateKeyAction);
+const reconnectStamped = stamped<CredentialsState>(reconnectAction);
+const disconnectStamped = stamped(disconnectAction);
+
 export function IntegrationActions({ storeId, status }: { storeId: string; status: IntegrationStatus }) {
-  const [rotateState, rotate] = useActionState<CredentialsState, FormData>(rotateKeyAction, { ok: false });
-  const [reconnectState, reconnect] = useActionState<CredentialsState, FormData>(reconnectAction, { ok: false });
-  const [disconnectState, disconnect] = useActionState(disconnectAction, { ok: false });
+  const [rotateState, rotate] = useActionState<Stamped<CredentialsState>, FormData>(rotateStamped, { ok: false });
+  const [reconnectState, reconnect] = useActionState<Stamped<CredentialsState>, FormData>(reconnectStamped, { ok: false });
+  const [disconnectState, disconnect] = useActionState(disconnectStamped, { ok: false });
   const [confirming, setConfirming] = useState(false);
-  const issued = rotateState.ok ? rotateState : reconnectState.ok ? reconnectState : null;
+
+  // Only the most recent action's outcome is shown, so a revoked key is never presented as current.
+  const latest = [rotateState, reconnectState, disconnectState]
+    .filter((s) => s.at)
+    .sort((a, b) => (b.at ?? 0) - (a.at ?? 0))[0];
+  const issued =
+    latest && latest !== disconnectState && latest.ok && status !== "disconnected"
+      ? (latest as Stamped<CredentialsState>)
+      : null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -22,8 +41,10 @@ export function IntegrationActions({ storeId, status }: { storeId: string; statu
           <CredentialsPanel secret={issued.secret} />
         </>
       )}
-      {[rotateState, reconnectState].map((s, i) => (!s.ok && s.message ? <Alert key={i}>{s.message}</Alert> : null))}
-      {disconnectState.message && <Alert tone={disconnectState.ok ? "success" : "danger"}>{disconnectState.message}</Alert>}
+      {latest && !latest.ok && latest.message && latest !== disconnectState && <Alert>{latest.message}</Alert>}
+      {latest === disconnectState && disconnectState.message && (
+        <Alert tone={disconnectState.ok ? "success" : "danger"}>{disconnectState.message}</Alert>
+      )}
 
       <div className="flex flex-wrap gap-2">
         {status === "disconnected" ? (

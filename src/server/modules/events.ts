@@ -1,7 +1,7 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/server/db/factory";
-import { apiKeys, events, integrations, stores, type EventRow } from "@/server/db/schema";
+import { apiKeys, events, integrations, stores, tenants, type EventRow } from "@/server/db/schema";
 import { newTraceId, sha256 } from "@/server/security/crypto";
 import { authorize, type TenantContext } from "@/server/tenancy/permissions";
 import { recordAudit } from "./audit";
@@ -28,6 +28,32 @@ export const SUPPORTED_SCHEMA_VERSIONS = [1] as const;
 export const MAX_EVENT_BYTES = 32 * 1024;
 const MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
 const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * Rejects payloads Postgres jsonb cannot store (NUL, lone surrogates) or that nest too deeply.
+ * These are permanent errors: answer 400 so producers do not retry them forever.
+ */
+function unsafePayloadReason(value: unknown, depth = 0): string | null {
+  if (depth > 20) return "data is nested too deeply (max 20 levels).";
+  if (typeof value === "string") {
+    if (value.includes("\u0000")) return "data must not contain NUL characters.";
+    if (!value.isWellFormed()) return "data must be valid Unicode text.";
+    return null;
+  }
+  if (Array.isArray(value)) {
+    for (const v of value) {
+      const r = unsafePayloadReason(v, depth + 1);
+      if (r) return r;
+    }
+  } else if (value && typeof value === "object") {
+    for (const [k, v] of Object.entries(value)) {
+      if (k.includes("\u0000") || !k.isWellFormed()) return "data keys must be valid text.";
+      const r = unsafePayloadReason(v, depth + 1);
+      if (r) return r;
+    }
+  }
+  return null;
+}
 
 const idString = z
   .string()
@@ -82,7 +108,13 @@ function fail(
  */
 export async function ingestEvent(
   db: Db,
-  params: { authorization: string | null; rawBody: string; now?: Date },
+  params: {
+    authorization: string | null;
+    rawBody: string;
+    now?: Date;
+    /** Per-key rate limit, applied once the key is resolved (keyed by key id, not the raw header). */
+    allowKey?: (keyId: string) => boolean;
+  },
 ): Promise<IngestResult> {
   const traceId = newTraceId();
   const now = params.now ?? new Date();
@@ -101,12 +133,16 @@ export async function ingestEvent(
       integrationId: apiKeys.integrationId,
       revokedAt: apiKeys.revokedAt,
       integrationStatus: integrations.status,
+      tenantStatus: tenants.status,
+      storeStatus: stores.status,
     })
     .from(apiKeys)
     .innerJoin(
       integrations,
       and(eq(integrations.id, apiKeys.integrationId), eq(integrations.tenantId, apiKeys.tenantId)),
     )
+    .innerJoin(tenants, eq(tenants.id, apiKeys.tenantId))
+    .innerJoin(stores, and(eq(stores.id, apiKeys.storeId), eq(stores.tenantId, apiKeys.tenantId)))
     .where(eq(apiKeys.secretHash, sha256(secret)))
     .limit(1);
 
@@ -115,6 +151,12 @@ export async function ingestEvent(
   }
   if (key.integrationStatus === "disconnected") {
     return fail(403, "integration_disconnected", "This integration is disconnected. Reconnect it in DigiTechzo Commerce.", traceId);
+  }
+  if (key.tenantStatus !== "active" || key.storeStatus === "archived" || key.storeStatus === "paused") {
+    return fail(403, "store_unavailable", "This store is not accepting events right now.", traceId);
+  }
+  if (params.allowKey && !params.allowKey(key.id)) {
+    return fail(429, "rate_limited", "Too many requests for this key. Retry with backoff.", traceId);
   }
 
   if (Buffer.byteLength(params.rawBody, "utf8") > MAX_EVENT_BYTES) {
@@ -137,6 +179,10 @@ export async function ingestEvent(
     );
   }
   const env = parsed.data;
+  const unsafe = unsafePayloadReason(env.data);
+  if (unsafe) {
+    return fail(400, "invalid_event", "The event payload cannot be stored.", traceId, [{ path: "data", message: unsafe }]);
+  }
   const occurredAt = new Date(env.occurred_at);
   if (occurredAt.getTime() > now.getTime() + MAX_FUTURE_SKEW_MS) {
     return fail(400, "invalid_event", "occurred_at is in the future.", traceId, [
@@ -144,12 +190,31 @@ export async function ingestEvent(
     ]);
   }
   if (occurredAt.getTime() < now.getTime() - MAX_AGE_MS) {
+    // A producer replaying an already-accepted event from a backlog must still get an idempotent 200.
+    const [seen] = await db
+      .select({ id: events.id })
+      .from(events)
+      .where(and(eq(events.storeId, key.storeId), eq(events.eventId, env.event_id)))
+      .limit(1);
+    if (seen) return { ok: true, status: "duplicate", traceId, eventId: env.event_id };
     return fail(400, "invalid_event", "occurred_at is older than 30 days.", traceId, [
       { path: "occurred_at", message: "Events older than 30 days are not accepted." },
     ]);
   }
 
-  return db.transaction(async (tx) => {
+  return db.transaction(async (tx): Promise<IngestResult> => {
+    // Re-validate the key INSIDE the transaction. This UPDATE locks the key row, so it serializes
+    // with revocation (rotate / disconnect update the same row): if a revoke committed after the
+    // lookup above, zero rows match and the event is rejected instead of slipping through.
+    const live = await tx
+      .update(apiKeys)
+      .set({ lastUsedAt: now })
+      .where(and(eq(apiKeys.id, key.id), isNull(apiKeys.revokedAt)))
+      .returning({ id: apiKeys.id });
+    if (live.length === 0) {
+      return fail(401, "invalid_api_key", "This API key is invalid or has been revoked.", traceId);
+    }
+
     const inserted = await tx
       .insert(events)
       .values({
@@ -166,8 +231,6 @@ export async function ingestEvent(
       })
       .onConflictDoNothing({ target: [events.storeId, events.eventId] })
       .returning({ id: events.id });
-
-    await tx.update(apiKeys).set({ lastUsedAt: now }).where(eq(apiKeys.id, key.id));
 
     if (inserted.length === 0) {
       return { ok: true as const, status: "duplicate" as const, traceId, eventId: env.event_id };

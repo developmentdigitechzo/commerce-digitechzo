@@ -45,7 +45,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <MobileNav>{sidebar}</MobileNav>
           <div className="min-w-0 text-sm">
             <span className="text-graphite-500">Workspace</span>{" "}
-            <span className="font-medium text-graphite-900" data-testid="workspace-name">
+            <span className="inline-block max-w-[40vw] truncate align-bottom font-medium text-graphite-900 sm:max-w-none" data-testid="workspace-name">
               {ctx.tenantName}
             </span>
           </div>

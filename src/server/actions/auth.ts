@@ -1,14 +1,32 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/server/db/client";
 import { signIn, signOut, signUp } from "@/server/modules/accounts";
+import { DomainError } from "@/server/modules/errors";
+import { authLimiters, clientIp } from "@/server/security/rate-limit";
 import { clearSessionCookie, readSessionToken, setSessionCookie } from "@/server/auth/session";
 import { formValues, toFormState, type FormState } from "./result";
+
+/**
+ * Throttle credential attempts BEFORE any password hashing, so brute force and
+ * scrypt CPU/memory exhaustion are both bounded.
+ */
+async function throttle(email: string | undefined) {
+  const ip = clientIp(await headers());
+  const emailKey = (email ?? "").trim().toLowerCase();
+  const ipOk = authLimiters.perIp.take(`ip:${ip}`);
+  const emailOk = emailKey ? authLimiters.perEmail.take(`${ip}|${emailKey}`) : true;
+  if (!ipOk || !emailOk) {
+    throw new DomainError("rate_limited", "Too many attempts. Please wait a minute and try again.");
+  }
+}
 
 export async function signUpAction(_prev: FormState, fd: FormData): Promise<FormState> {
   const values = formValues(fd, ["name", "email", "organizationName"]);
   try {
+    await throttle(values.email);
     const s = await signUp(await getDb(), {
       name: values.name!,
       email: values.email!,
@@ -25,7 +43,12 @@ export async function signUpAction(_prev: FormState, fd: FormData): Promise<Form
 export async function signInAction(_prev: FormState, fd: FormData): Promise<FormState> {
   const values = formValues(fd, ["email"]);
   try {
-    const s = await signIn(await getDb(), { email: values.email!, password: String(fd.get("password") ?? "") });
+    await throttle(values.email);
+    const db = await getDb();
+    const s = await signIn(db, { email: values.email!, password: String(fd.get("password") ?? "") });
+    // Replace (not accumulate) sessions for this browser.
+    const previous = await readSessionToken();
+    if (previous) await signOut(db, previous);
     await setSessionCookie(s.token, s.expiresAt);
   } catch (e) {
     return toFormState(e, values);

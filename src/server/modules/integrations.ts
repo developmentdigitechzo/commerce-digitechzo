@@ -8,7 +8,7 @@ import { recordAudit } from "./audit";
 import { DomainError } from "./errors";
 import { assertTransition, integrationTransitions } from "./state-machines";
 import { getStore } from "./stores";
-import { zodFieldErrors } from "./validation";
+import { visibleText, zodFieldErrors } from "./validation";
 
 /** Honest availability list (UI spec §6.3: display only integrations actually available). */
 export const platformCatalog = [
@@ -42,11 +42,16 @@ const websiteUrl = z
   .refine((value) => {
     const u = new URL(value);
     if (u.protocol === "https:") return true;
-    return u.protocol === "http:" && ["localhost", "127.0.0.1"].includes(u.hostname);
+    // Plain http only for local development, never in production.
+    return (
+      process.env.NODE_ENV !== "production" &&
+      u.protocol === "http:" &&
+      ["localhost", "127.0.0.1"].includes(u.hostname)
+    );
   }, "The website must use https://");
 
 export const connectCustomStoreSchema = z.object({
-  name: z.string().trim().min(2, "Store name must be at least 2 characters.").max(80),
+  name: visibleText(2, 80, "Store name must be at least 2 characters."),
   websiteUrl,
 });
 export type ConnectCustomStoreInput = z.input<typeof connectCustomStoreSchema>;
@@ -146,6 +151,7 @@ export interface ApiKeySummary {
 
 export async function listActiveKeys(db: Db, ctx: TenantContext, storeId: string): Promise<ApiKeySummary[]> {
   authorize(ctx, "integration.read");
+  await getStore(db, ctx, storeId);
   return db
     .select({
       id: apiKeys.id,
@@ -159,6 +165,30 @@ export async function listActiveKeys(db: Db, ctx: TenantContext, storeId: string
     .orderBy(desc(apiKeys.createdAt));
 }
 
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+/**
+ * Locks the integration row for the rest of the transaction and returns its CURRENT state.
+ * All key-changing operations go through this, so rotate / disconnect / reconnect serialize
+ * instead of racing (e.g. two rotations leaving two active keys).
+ */
+async function lockIntegration(tx: Tx, tenantId: string, integrationId: string): Promise<Integration> {
+  const [row] = await tx
+    .select()
+    .from(integrations)
+    .where(and(eq(integrations.tenantId, tenantId), eq(integrations.id, integrationId)))
+    .for("update");
+  if (!row) throw new DomainError("not_found", "This store has no integration.");
+  return row;
+}
+
+async function revokeActiveKeys(tx: Tx, tenantId: string, integrationId: string, now: Date) {
+  await tx
+    .update(apiKeys)
+    .set({ revokedAt: now })
+    .where(and(eq(apiKeys.tenantId, tenantId), eq(apiKeys.integrationId, integrationId), isNull(apiKeys.revokedAt)));
+}
+
 /** Revokes every active key of the store's integration and issues one new key. */
 export async function rotateServerKey(
   db: Db,
@@ -166,23 +196,15 @@ export async function rotateServerKey(
   storeId: string,
 ): Promise<{ secret: string; prefix: string }> {
   authorize(ctx, "integration.manage");
-  const integration = await getStoreIntegration(db, ctx, storeId);
-  if (!integration) throw new DomainError("not_found", "This store has no integration.");
-  if (integration.status === "disconnected") {
-    throw new DomainError("validation", "Reconnect the integration before issuing a new key.");
-  }
+  const found = await getStoreIntegration(db, ctx, storeId);
+  if (!found) throw new DomainError("not_found", "This store has no integration.");
   const { secret, hash, prefix } = newSecret();
   await db.transaction(async (tx) => {
-    await tx
-      .update(apiKeys)
-      .set({ revokedAt: new Date() })
-      .where(
-        and(
-          eq(apiKeys.tenantId, ctx.tenantId),
-          eq(apiKeys.integrationId, integration.id),
-          isNull(apiKeys.revokedAt),
-        ),
-      );
+    const integration = await lockIntegration(tx, ctx.tenantId, found.id);
+    if (integration.status === "disconnected") {
+      throw new DomainError("validation", "Reconnect the integration before issuing a new key.");
+    }
+    await revokeActiveKeys(tx, ctx.tenantId, integration.id, new Date());
     await tx.insert(apiKeys).values({
       tenantId: ctx.tenantId,
       storeId,
@@ -213,33 +235,18 @@ export async function rotateServerKey(
  */
 export async function disconnectIntegration(db: Db, ctx: TenantContext, storeId: string): Promise<Integration> {
   authorize(ctx, "integration.manage");
-  const integration = await getStoreIntegration(db, ctx, storeId);
-  if (!integration) throw new DomainError("not_found", "This store has no integration.");
-  assertTransition(integrationTransitions, integration.status, "disconnected", "Integration");
+  const found = await getStoreIntegration(db, ctx, storeId);
+  if (!found) throw new DomainError("not_found", "This store has no integration.");
   return db.transaction(async (tx) => {
+    const integration = await lockIntegration(tx, ctx.tenantId, found.id);
+    assertTransition(integrationTransitions, integration.status, "disconnected", "Integration");
     const now = new Date();
-    await tx
-      .update(apiKeys)
-      .set({ revokedAt: now })
-      .where(
-        and(
-          eq(apiKeys.tenantId, ctx.tenantId),
-          eq(apiKeys.integrationId, integration.id),
-          isNull(apiKeys.revokedAt),
-        ),
-      );
+    await revokeActiveKeys(tx, ctx.tenantId, integration.id, now);
     const [updated] = await tx
       .update(integrations)
-      .set({ status: "disconnected", disconnectedAt: now, updatedAt: now })
-      .where(
-        and(
-          eq(integrations.tenantId, ctx.tenantId),
-          eq(integrations.id, integration.id),
-          eq(integrations.status, integration.status),
-        ),
-      )
+      .set({ status: "disconnected", disconnectedAt: now, connectedAt: null, updatedAt: now })
+      .where(and(eq(integrations.tenantId, ctx.tenantId), eq(integrations.id, integration.id)))
       .returning();
-    if (!updated) throw new DomainError("conflict", "The integration changed. Refresh and try again.");
     await tx
       .update(stores)
       .set({ status: "pending_connection", updatedAt: now })
@@ -254,7 +261,7 @@ export async function disconnectIntegration(db: Db, ctx: TenantContext, storeId:
       targetId: integration.id,
       isSensitive: true,
     });
-    return updated;
+    return updated!;
   });
 }
 
@@ -265,23 +272,19 @@ export async function reconnectIntegration(
   storeId: string,
 ): Promise<{ secret: string; prefix: string }> {
   authorize(ctx, "integration.manage");
-  const integration = await getStoreIntegration(db, ctx, storeId);
-  if (!integration) throw new DomainError("not_found", "This store has no integration.");
-  assertTransition(integrationTransitions, integration.status, "authorization_pending", "Integration");
+  const found = await getStoreIntegration(db, ctx, storeId);
+  if (!found) throw new DomainError("not_found", "This store has no integration.");
   const { secret, hash, prefix } = newSecret();
   await db.transaction(async (tx) => {
-    const [updated] = await tx
+    const integration = await lockIntegration(tx, ctx.tenantId, found.id);
+    assertTransition(integrationTransitions, integration.status, "authorization_pending", "Integration");
+    const now = new Date();
+    // Defensive: no key issued before the disconnect may become valid again.
+    await revokeActiveKeys(tx, ctx.tenantId, integration.id, now);
+    await tx
       .update(integrations)
-      .set({ status: "authorization_pending", disconnectedAt: null, lastErrorSummary: null, updatedAt: new Date() })
-      .where(
-        and(
-          eq(integrations.tenantId, ctx.tenantId),
-          eq(integrations.id, integration.id),
-          eq(integrations.status, integration.status),
-        ),
-      )
-      .returning({ id: integrations.id });
-    if (!updated) throw new DomainError("conflict", "The integration changed. Refresh and try again.");
+      .set({ status: "authorization_pending", disconnectedAt: null, lastErrorSummary: null, updatedAt: now })
+      .where(and(eq(integrations.tenantId, ctx.tenantId), eq(integrations.id, integration.id)));
     await tx.insert(apiKeys).values({
       tenantId: ctx.tenantId,
       storeId,

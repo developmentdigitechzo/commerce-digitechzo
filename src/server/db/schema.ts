@@ -21,6 +21,7 @@ import {
   primaryKey,
   unique,
   index,
+  uniqueIndex,
   foreignKey,
 } from "drizzle-orm/pg-core";
 
@@ -170,7 +171,10 @@ export const integrations = pgTable(
       "cascade",
     ),
     unique("integrations_tenant_id_id_key").on(t.tenantId, t.id),
-    index("integrations_store_idx").on(t.tenantId, t.storeId),
+    /** Target for api_keys' composite FK: a key's store must be its integration's store. */
+    unique("integrations_tenant_store_id_key").on(t.tenantId, t.storeId, t.id),
+    /** One integration per store (reconnect reuses the same row). */
+    unique("integrations_tenant_store_key").on(t.tenantId, t.storeId),
   ],
 );
 
@@ -196,9 +200,13 @@ export const apiKeys = pgTable(
       "cascade",
     ),
     foreignKey({
-      columns: [t.tenantId, t.integrationId],
-      foreignColumns: [integrations.tenantId, integrations.id],
+      columns: [t.tenantId, t.storeId, t.integrationId],
+      foreignColumns: [integrations.tenantId, integrations.storeId, integrations.id],
     }).onDelete("cascade"),
+    /** At most one active key per integration — makes concurrent rotations safe. */
+    uniqueIndex("api_keys_one_active_per_integration")
+      .on(t.integrationId)
+      .where(sql`${t.revokedAt} is null`),
   ],
 );
 
@@ -258,6 +266,9 @@ export const operations = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [
+    foreignKey({ columns: [t.tenantId, t.storeId], foreignColumns: [stores.tenantId, stores.id] }).onDelete(
+      "cascade",
+    ),
     unique("operations_tenant_idem_key").on(t.tenantId, t.idempotencyKey),
     index("operations_claim_idx").on(t.status, t.runAfter),
     index("operations_tenant_idx").on(t.tenantId, t.createdAt),

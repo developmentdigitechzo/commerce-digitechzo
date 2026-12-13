@@ -87,7 +87,7 @@ async function ConnectedStoreView({ store, ctx }: { store: Store; ctx: TenantCon
               "No events yet"
             )}
           </KeyValue>
-          <KeyValue label="Connected since">{formatDateTime(integration.connectedAt)}</KeyValue>
+          {integration.connectedAt && <KeyValue label="Connected since">{formatDateTime(integration.connectedAt)}</KeyValue>}
           <KeyValue label="Capabilities">Server events (orders, payments, carts)</KeyValue>
         </dl>
         <div className="mt-5 border-t border-graphite-200 pt-4">

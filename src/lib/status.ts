@@ -49,7 +49,7 @@ export const storeStatusMeta = {
     label: "Pending connection",
     tone: "warning",
     icon: "clock",
-    hint: "Waiting for the external store to send its first verified event.",
+    hint: "Waiting for the external store to send a verified event (first connection, or after a disconnect/reconnect).",
   },
   active: { label: "Active", tone: "success", icon: "check", hint: "Store is live / connected." },
   paused: { label: "Paused", tone: "neutral", icon: "pause", hint: "Store is paused." },

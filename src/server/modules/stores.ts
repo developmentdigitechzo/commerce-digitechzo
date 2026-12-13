@@ -7,10 +7,10 @@ import { authorize, type TenantContext } from "@/server/tenancy/permissions";
 import { recordAudit } from "./audit";
 import { DomainError } from "./errors";
 import { assertTransition, storeTransitions } from "./state-machines";
-import { zodFieldErrors } from "./validation";
+import { visibleText, zodFieldErrors } from "./validation";
 
 export const storeProfileSchema = z.object({
-  name: z.string().trim().min(2, "Store name must be at least 2 characters.").max(80),
+  name: visibleText(2, 80, "Store name must be at least 2 characters."),
   country: z.string().trim().refine(isSupportedCountry, "Choose a supported country."),
   currency: z.string().trim().toUpperCase().refine(isSupportedCurrency, "Choose a valid currency."),
   timezone: z.string().trim().refine(isSupportedTimezone, "Choose a valid time zone."),

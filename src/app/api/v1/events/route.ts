@@ -1,14 +1,17 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getDb } from "@/server/db/client";
 import { ingestEvent, MAX_EVENT_BYTES } from "@/server/modules/events";
-import { RateLimiter } from "@/server/security/rate-limit";
-import { newTraceId, sha256 } from "@/server/security/crypto";
+import { clientIp, RateLimiter } from "@/server/security/rate-limit";
+import { newTraceId } from "@/server/security/crypto";
 
 export const dynamic = "force-dynamic";
 
-// 120 events burst, refilling at 20/s per API key; plus a coarse per-IP guard for bad keys.
+// Checked before any DB work, on every request: a coarse per-IP ceiling.
+const perIpAll = new RateLimiter(600, 50);
+// Per resolved API key (keyed by key id, so random Authorization headers can't mint buckets).
 const perKey = new RateLimiter(120, 20);
-const perIp = new RateLimiter(60, 2);
+// Stricter per-IP budget for failed authentication (key guessing).
+const perIpAuthFail = new RateLimiter(60, 2);
 
 function json(status: number, body: Record<string, unknown>) {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -20,16 +23,25 @@ function json(status: number, body: Record<string, unknown>) {
  * 403 disconnected · 413 too large · 415 wrong content type · 429 rate limited.
  */
 export async function POST(req: NextRequest) {
-  const authorization = req.headers.get("authorization");
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  const limiterKey = authorization ? sha256(authorization) : `ip:${ip}`;
+  try {
+    return await handle(req);
+  } catch (e) {
+    const traceId = newTraceId();
+    console.error(`[${traceId}] event intake failed`, e);
+    return json(500, { error: { code: "internal", message: "The event could not be processed. Retry later." }, trace_id: traceId });
+  }
+}
 
-  if (!perKey.take(limiterKey)) {
+async function handle(req: NextRequest) {
+  const authorization = req.headers.get("authorization");
+  const ip = clientIp(req.headers);
+
+  if (!perIpAll.take(ip)) {
     return json(429, { error: { code: "rate_limited", message: "Too many requests. Retry with backoff." }, trace_id: newTraceId() });
   }
 
   const contentType = req.headers.get("content-type") ?? "";
-  if (!contentType.toLowerCase().startsWith("application/json")) {
+  if (!/^application\/json\s*(;|$)/i.test(contentType)) {
     return json(415, { error: { code: "unsupported_media_type", message: "Use Content-Type: application/json." }, trace_id: newTraceId() });
   }
   const declared = Number(req.headers.get("content-length") ?? "0");
@@ -38,10 +50,14 @@ export async function POST(req: NextRequest) {
   }
 
   const raw = await readLimited(req, MAX_EVENT_BYTES + 1);
-  const result = await ingestEvent(await getDb(), { authorization, rawBody: raw });
+  const result = await ingestEvent(await getDb(), {
+    authorization,
+    rawBody: raw,
+    allowKey: (keyId) => perKey.take(keyId),
+  });
 
   if (!result.ok) {
-    if (result.httpStatus === 401 && !perIp.take(ip)) {
+    if (result.httpStatus === 401 && !perIpAuthFail.take(ip)) {
       return json(429, { error: { code: "rate_limited", message: "Too many failed attempts." }, trace_id: result.traceId });
     }
     return json(result.httpStatus, {
@@ -73,5 +89,9 @@ async function readLimited(req: NextRequest, limit: number): Promise<string> {
     }
     chunks.push(value);
   }
-  return Buffer.concat(chunks).toString("utf8");
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
+  } catch {
+    return "\u0000invalid-utf8"; // not valid JSON -> ingestEvent answers 400 invalid_json
+  }
 }

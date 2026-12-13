@@ -4,6 +4,7 @@ import { getDb } from "@/server/db/client";
 import { getStore } from "@/server/modules/stores";
 import { getStoreIntegration } from "@/server/modules/integrations";
 import { isDomainError } from "@/server/modules/errors";
+import { newTraceId } from "@/server/security/crypto";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ storeId
     if (isDomainError(e) && (e.code === "not_found" || e.code === "forbidden")) {
       return NextResponse.json({ error: "not_found" }, { status: 404 });
     }
-    throw e;
+    const traceId = newTraceId();
+    console.error(`[${traceId}] status read failed`, e);
+    return NextResponse.json({ error: "internal", trace_id: traceId }, { status: 500, headers: { "Cache-Control": "no-store" } });
   }
 }

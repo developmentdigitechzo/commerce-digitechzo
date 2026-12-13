@@ -44,3 +44,22 @@ export class RateLimiter {
     }
   }
 }
+
+/**
+ * Client IP for rate limiting. Uses the RIGHTMOST X-Forwarded-For entry (the hop appended by
+ * our own reverse proxy) — the leftmost entries are client-controlled and trivially spoofed.
+ * Falls back to X-Real-IP, then a shared bucket. Revisit when the production proxy is known.
+ */
+export function clientIp(headers: Headers): string {
+  const xff = headers.get("x-forwarded-for");
+  const last = xff?.split(",").map((s) => s.trim()).filter(Boolean).pop();
+  return last || headers.get("x-real-ip")?.trim() || "unknown";
+}
+
+/** Shared limiters for credential endpoints (brute force + scrypt CPU/memory exhaustion). */
+export const authLimiters = {
+  /** 10 attempts burst per IP, one more every 6 seconds. */
+  perIp: new RateLimiter(10, 1 / 6),
+  /** 5 attempts burst per email, one more every 30 seconds. */
+  perEmail: new RateLimiter(5, 1 / 30),
+};

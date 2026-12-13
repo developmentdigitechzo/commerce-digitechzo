@@ -12,6 +12,7 @@ import {
   reconnectIntegration,
   rotateServerKey,
 } from "@/server/modules/integrations";
+import { isDomainError } from "@/server/modules/errors";
 import { formValues, toFormState, type FormState } from "./result";
 
 export async function createNativeStoreAction(_prev: FormState, fd: FormData): Promise<FormState> {
@@ -46,8 +47,14 @@ export async function connectCustomStoreAction(_prev: CredentialsState, fd: Form
     const { session, ctx } = await requireContext();
     const db = await getDb();
     const res = await connectCustomStore(db, ctx, { name: values.name!, websiteUrl: values.websiteUrl! });
-    await setActiveStore(db, session.sessionId, res.store.id);
-    revalidatePath("/app", "layout");
+    // The store, integration and key are committed. Follow-up steps are best effort: a failure
+    // here must never hide the one-time secret or invite a retry that creates a duplicate store.
+    try {
+      await setActiveStore(db, session.sessionId, res.store.id);
+      revalidatePath("/app", "layout");
+    } catch (followUp) {
+      console.error("[connect] post-commit step failed", followUp);
+    }
     return { ok: true, storeId: res.store.id, secret: res.secret, siteId: res.integration.publicSiteId };
   } catch (e) {
     return toFormState(e, values);
@@ -110,7 +117,12 @@ export async function switchStoreAction(fd: FormData): Promise<void> {
   const { session, ctx } = await requireContext();
   const storeId = String(fd.get("storeId") ?? "");
   const db = await getDb();
-  await getStore(db, ctx, storeId);
+  try {
+    await getStore(db, ctx, storeId);
+  } catch (e) {
+    if (isDomainError(e) && e.code === "not_found") redirect("/app/stores");
+    throw e;
+  }
   await setActiveStore(db, session.sessionId, storeId);
   redirect(`/app/stores/${storeId}`);
 }
