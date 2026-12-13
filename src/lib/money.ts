@@ -14,7 +14,10 @@ export function currencyExponent(currency: string): number {
 /** "199.50" (INR) -> 19950. Returns null for anything that is not a plain non-negative decimal within the currency's precision. */
 export function parseMajorToMinor(input: string, currency: string): number | null {
   const exp = currencyExponent(currency);
-  const s = input.trim().replace(/,/g, "");
+  const trimmed = input.trim();
+  // Commas are only accepted as proper thousands separators ("1,299" yes; "1,50" is ambiguous, so refused).
+  if (trimmed.includes(",") && !/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(trimmed)) return null;
+  const s = trimmed.replace(/,/g, "");
   const m = /^(\d{1,9})(?:\.(\d+))?$/.exec(s);
   if (!m) return null;
   const frac = m[2] ?? "";

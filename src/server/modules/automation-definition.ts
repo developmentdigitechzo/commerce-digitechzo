@@ -178,7 +178,8 @@ export function normalizeContact(channel: Channel, raw: unknown): string | null 
     return e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : null;
   }
   const p = t.replace(/[\s().-]/g, "");
-  return /^\+?[0-9]{7,15}$/.test(p) ? p : null;
+  // One canonical form ("+" then digits) so an opt-out recorded as "9198..." also blocks "+9198...".
+  return /^\+?[0-9]{7,15}$/.test(p) ? `+${p.replace(/^\+/, "")}` : null;
 }
 
 /* ------------------------------------------------------------------- templates */

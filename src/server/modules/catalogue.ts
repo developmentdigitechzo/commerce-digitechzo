@@ -5,6 +5,7 @@
  * every query by tenant AND store. A foreign tenant's id behaves exactly like a missing one.
  * Money is integer minor units; the currency always comes from the store.
  */
+import { randomBytes } from "node:crypto";
 import { and, asc, desc, eq, exists, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/server/db/factory";
@@ -99,6 +100,7 @@ const variantInput = z.object({
 export type VariantInput = z.input<typeof variantInput>;
 const variantPatch = variantInput.omit({ initialStock: true }).partial();
 
+const MAX_ON_HAND = 1_000_000_000;
 const stockReasons = ["restock", "correction", "damaged", "returned", "sold", "other"] as const;
 const adjustInput = z.object({
   delta: z
@@ -110,6 +112,15 @@ const adjustInput = z.object({
   note: z.string().trim().max(300, "Note is too long.").optional(),
 });
 export type AdjustStockInput = z.input<typeof adjustInput>;
+
+/** Zod 4 applies `.default()` inside `.partial()`; keep only the keys the caller actually sent. */
+function onlyProvided<T extends Record<string, unknown>>(data: T, sent: object): Partial<T> {
+  const out: Record<string, unknown> = {};
+  for (const k of Object.keys(data)) {
+    if (Object.hasOwn(sent, k) && (sent as Record<string, unknown>)[k] !== undefined) out[k] = data[k];
+  }
+  return out as Partial<T>;
+}
 
 function parse<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
   const r = schema.safeParse(input);
@@ -197,8 +208,8 @@ export async function createCategory(db: Db, ctx: TenantContext, storeId: string
   authorize(ctx, "catalogue.write");
   await nativeStore(db, ctx, storeId);
   const data = parse(categoryInput, input);
-  const slug = data.slug ?? slugify(data.name);
-  if (!slug) throw new DomainError("validation", "Enter a URL handle.", { slug: "Enter a URL handle." });
+  // Names with no Latin letters (e.g. Tamil, Hindi) get a generated handle the merchant can edit later.
+  const slug = data.slug ?? (slugify(data.name) || `category-${randomBytes(3).toString("hex")}`);
   try {
     return await db.transaction(async (tx) => {
       const [row] = await tx
@@ -307,8 +318,7 @@ export async function createProduct(db: Db, ctx: TenantContext, storeId: string,
   authorize(ctx, "catalogue.write");
   const store = await nativeStore(db, ctx, storeId);
   const data = parse(productInput, input);
-  const slug = data.slug ?? slugify(data.name);
-  if (!slug) throw new DomainError("validation", "Enter a URL handle.", { slug: "Enter a URL handle." });
+  const slug = data.slug ?? (slugify(data.name) || `item-${randomBytes(3).toString("hex")}`);
   if (!store.currency) throw new DomainError("validation", "Set the store currency before adding products.");
   if (data.categoryId) await assertCategory(db, ctx, storeId, data.categoryId);
   try {
@@ -346,7 +356,7 @@ export async function updateProduct(
   authorize(ctx, "catalogue.write");
   await nativeStore(db, ctx, storeId);
   const existing = await loadProduct(db, ctx, storeId, productId);
-  const data = parse(productPatch, patch);
+  const data = onlyProvided(parse(productPatch, patch), patch);
   if (data.categoryId) await assertCategory(db, ctx, storeId, data.categoryId);
   const set = {
     ...(data.name !== undefined && { name: data.name }),
@@ -451,7 +461,7 @@ export async function listProducts(
       : undefined,
   );
   const limit = Math.min(Math.max(filters.limit ?? 50, 1), 200);
-  const offset = Math.max(filters.offset ?? 0, 0);
+  const offset = Number.isFinite(filters.offset) ? Math.min(Math.max(Math.trunc(filters.offset ?? 0), 0), 10_000_000) : 0;
 
   const [{ total } = { total: 0 }] = await db.select({ total: sql<number>`count(*)::int` }).from(products).where(where);
   const rows = await db
@@ -459,7 +469,7 @@ export async function listProducts(
       product: products,
       categoryName: categories.name,
       variantCount: sql<number>`(select count(*)::int from ${variants} v where v.tenant_id = ${products.tenantId} and v.store_id = ${products.storeId} and v.product_id = ${products.id} and v.archived_at is null)`,
-      stockOnHand: sql<number | null>`(select sum(i.on_hand)::int from ${variants} v join ${inventoryLevels} i on i.variant_id = v.id and i.tenant_id = v.tenant_id and i.store_id = v.store_id where v.tenant_id = ${products.tenantId} and v.store_id = ${products.storeId} and v.product_id = ${products.id} and v.archived_at is null and v.track_stock)`,
+      stockOnHand: sql<number | null>`(select sum(i.on_hand)::float8 from ${variants} v join ${inventoryLevels} i on i.variant_id = v.id and i.tenant_id = v.tenant_id and i.store_id = v.store_id where v.tenant_id = ${products.tenantId} and v.store_id = ${products.storeId} and v.product_id = ${products.id} and v.archived_at is null and v.track_stock)`,
     })
     .from(products)
     .leftJoin(categories, and(eq(categories.tenantId, products.tenantId), eq(categories.storeId, products.storeId), eq(categories.id, products.categoryId)))
@@ -606,7 +616,8 @@ export async function updateVariant(
   authorize(ctx, "catalogue.write");
   await nativeStore(db, ctx, storeId);
   const existing = await loadVariant(db, ctx, storeId, variantId);
-  const data = parse(variantPatch, patch);
+  if (existing.archivedAt) throw new DomainError("validation", "This variant is archived. Create a new variant instead.");
+  const data = onlyProvided(parse(variantPatch, patch), patch);
   try {
     return await db.transaction(async (tx) => {
       if (data.allowNegative !== undefined) {
@@ -682,8 +693,20 @@ export async function adjustStock(
   const data = parse(adjustInput, input);
   const variant = await loadVariant(db, ctx, storeId, variantId);
   if (variant.archivedAt) throw new DomainError("validation", "This variant is archived.");
+  const [owner] = await db
+    .select({ status: products.status })
+    .from(products)
+    .where(and(eq(products.tenantId, ctx.tenantId), eq(products.storeId, storeId), eq(products.id, variant.productId)))
+    .limit(1);
+  if (owner?.status === "archived") throw new DomainError("validation", "This product is archived. Restore it before changing stock.");
   if (!variant.trackStock) {
     throw new DomainError("validation", "Stock tracking is off for this variant. Turn it on to adjust stock.");
+  }
+  if ((data.reason === "restock" || data.reason === "returned") && data.delta < 0) {
+    throw new DomainError("validation", "A restock or return must add stock.", { delta: "Enter a positive quantity." });
+  }
+  if ((data.reason === "damaged" || data.reason === "sold") && data.delta > 0) {
+    throw new DomainError("validation", "Damaged or sold stock must be removed.", { delta: "Enter a negative quantity." });
   }
   return db.transaction(async (tx) => {
     const [level] = await tx
@@ -694,7 +717,8 @@ export async function adjustStock(
           eq(inventoryLevels.tenantId, ctx.tenantId),
           eq(inventoryLevels.storeId, storeId),
           eq(inventoryLevels.variantId, variant.id),
-          or(eq(inventoryLevels.allowNegative, true), sql`${inventoryLevels.onHand} + ${data.delta} >= 0`),
+          or(eq(inventoryLevels.allowNegative, true), sql`${inventoryLevels.onHand}::bigint + ${data.delta} >= 0`),
+          sql`${inventoryLevels.onHand}::bigint + ${data.delta} <= ${MAX_ON_HAND}`,
         ),
       )
       .returning();
@@ -704,6 +728,9 @@ export async function adjustStock(
         .from(inventoryLevels)
         .where(and(eq(inventoryLevels.tenantId, ctx.tenantId), eq(inventoryLevels.storeId, storeId), eq(inventoryLevels.variantId, variant.id)));
       if (!current) throw new DomainError("not_found", "Inventory record not found.");
+      if (current.onHand + data.delta > MAX_ON_HAND) {
+        throw new DomainError("validation", `Stock cannot exceed ${MAX_ON_HAND.toLocaleString("en")} units.`, { delta: "Quantity is too large." });
+      }
       throw new DomainError(
         "conflict",
         `Not enough stock: ${current.onHand} on hand, cannot remove ${Math.abs(data.delta)}.`,

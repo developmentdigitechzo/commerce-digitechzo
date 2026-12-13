@@ -252,3 +252,36 @@ export async function cancelAutomationRun(db: Db, ctx: TenantContext, runId: str
     action: "automation.run_cancelled", targetType: "automation_run", targetId: runId,
   });
 }
+
+/**
+ * Re-queues a run that ended "needs attention" (for example no messaging provider was configured
+ * at the time). The engine re-checks consent, stop rules and the automation status before it sends.
+ */
+export async function retryAutomationRun(db: Db, ctx: TenantContext, runId: string): Promise<void> {
+  authorize(ctx, "automation.manage");
+  checkId(runId, "Run");
+  const now = new Date();
+  await db.transaction(async (tx) => {
+    const [run] = await tx
+      .select({ id: automationRuns.id, operationId: automationRuns.operationId, storeId: automationRuns.storeId, status: automationRuns.status })
+      .from(automationRuns)
+      .where(and(eq(automationRuns.id, runId), eq(automationRuns.tenantId, ctx.tenantId)))
+      .for("update")
+      .limit(1);
+    if (!run) throw new DomainError("not_found", "Run not found.");
+    if (run.status !== "needs_attention") {
+      throw new DomainError("invalid_transition", `Only a run that needs attention can be retried (this one is "${run.status}").`);
+    }
+    const op = await tx
+      .update(operations)
+      .set({ status: "queued", runAfter: now, lockedUntil: null, attempts: 0, errorSummary: null, finishedAt: null, updatedAt: now })
+      .where(and(eq(operations.id, run.operationId), eq(operations.tenantId, ctx.tenantId), eq(operations.status, "needs_attention")))
+      .returning({ id: operations.id });
+    if (op.length === 0) throw new DomainError("conflict", "The run changed state; refresh and try again.");
+    await tx.update(automationRuns).set({ status: "queued", updatedAt: now }).where(eq(automationRuns.id, run.id));
+    await recordAudit(tx as unknown as Db, {
+      tenantId: ctx.tenantId, storeId: run.storeId, actorType: "user", actorId: ctx.userId,
+      action: "automation.run_retried", targetType: "automation_run", targetId: runId,
+    });
+  });
+}

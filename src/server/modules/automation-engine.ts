@@ -463,6 +463,16 @@ async function executeJob(db: Db, job: ClaimedJob, o: Required<Omit<ProcessOptio
       log.push({ step: stepIndex, action: step.action, outcome: "stopped", at: now.toISOString(), detail: stop });
       return fin({ kind: "cancelled", reason: stop }, stepIndex);
     }
+    if (step.type === "action" && step.action === "send_message") {
+      // A merchant may pause or delete the automation while earlier steps ran: re-check right before sending.
+      const [still] = await db
+        .select({ status: automations.status })
+        .from(automations)
+        .where(and(eq(automations.id, run.automationId), eq(automations.tenantId, job.tenantId)))
+        .limit(1);
+      if (!still) return fin({ kind: "cancelled", reason: "automation_deleted" }, stepIndex);
+      if (still.status !== "active") return fin({ kind: "paused" }, stepIndex);
+    }
     const r = await runAction(db, job, step, stepIndex, {
       storeId: run.storeId,
       runId: run.id,
@@ -482,7 +492,7 @@ async function executeJob(db: Db, job: ClaimedJob, o: Required<Omit<ProcessOptio
 
 export async function processDueRuns(db: Db, opts: ProcessOptions = {}): Promise<ProcessSummary> {
   const now = opts.now ?? new Date();
-  const batchSize = Math.min(Math.max(Math.trunc(opts.batchSize ?? DEFAULT_BATCH_SIZE), 1), MAX_BATCH_SIZE);
+  const batchSize = Math.min(Math.max(Math.trunc(Number.isFinite(opts.batchSize) ? (opts.batchSize as number) : DEFAULT_BATCH_SIZE), 1), MAX_BATCH_SIZE);
   const perTenantLimit = Math.max(Math.trunc(opts.perTenantLimit ?? DEFAULT_PER_TENANT_LIMIT), 1);
   const leaseMs = opts.leaseMs ?? DEFAULT_LEASE_MS;
   const summary: ProcessSummary = {

@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/ids";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireContext } from "@/server/auth/session";
@@ -62,8 +63,8 @@ export default async function ProductsPage({
   const q = one(sp.q).trim();
   const statusParam = one(sp.status);
   const status = (["all", "draft", "active", "archived"] as const).find((s) => s === statusParam) ?? "visible";
-  const categoryId = /^[0-9a-f-]{36}$/i.test(one(sp.category)) ? one(sp.category) : "";
-  const page = Math.max(1, Number.parseInt(one(sp.page), 10) || 1);
+  const categoryId = isUuid(one(sp.category)) ? one(sp.category) : "";
+  const page = Math.min(100_000, Math.max(1, Number.parseInt(one(sp.page), 10) || 1));
 
   const canWrite = can(ctx.role, "catalogue.write");
   const [{ rows, total }, categories, counts] = await Promise.all([
@@ -77,7 +78,7 @@ export default async function ProductsPage({
     listCategories(db, ctx, store.id),
     countProductsByStatus(db, ctx, store.id),
   ]);
-  const filtered = Boolean(q || categoryId || status !== "visible");
+  const filtered = Boolean(q || categoryId || status !== "visible" || page > 1);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const qs = (p: number) => {
     const u = new URLSearchParams();
