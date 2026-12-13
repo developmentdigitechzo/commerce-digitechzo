@@ -17,7 +17,7 @@ async function main() {
     console.error("worker: DATABASE_URL is empty. The embedded database allows one process; call POST /api/internal/worker-tick instead.");
     process.exit(2);
   }
-  const db = await createDb({ databaseUrl: process.env.DATABASE_URL });
+  const db = await createDb({ databaseUrl: process.env.DATABASE_URL, migrationUrl: process.env.DATABASE_URL_UNPOOLED || undefined });
   const sender = senderFromEnv(db);
   let stopping = false;
   let wake: (() => void) | null = null;

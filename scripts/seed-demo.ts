@@ -26,7 +26,7 @@ const PRODUCTS = [
 async function main() {
   const email = process.env.DEMO_EMAIL?.trim() || "demo@example.test";
   const password = process.env.DEMO_PASSWORD || randomBytes(9).toString("base64url");
-  const db = await createDb(process.env.DATABASE_URL ? { databaseUrl: process.env.DATABASE_URL } : { pgliteDir: process.env.PGLITE_DIR || "memory://" });
+  const db = await createDb(process.env.DATABASE_URL ? { databaseUrl: process.env.DATABASE_URL, migrationUrl: process.env.DATABASE_URL_UNPOOLED || undefined } : { pgliteDir: process.env.PGLITE_DIR || "memory://" });
 
   const s = await signUp(db, { name: "Demo Merchant", email, password, organizationName: "Demo Apparel Co" });
   const info = await resolveSession(db, s.token);

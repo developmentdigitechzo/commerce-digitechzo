@@ -34,13 +34,16 @@ export async function createDb(opts: CreateDbOptions = {}): Promise<Db> {
     const mDb = separate ? drizzle(mClient, { schema }) : db;
     // Two processes (app + worker) can start together on a database with pending migrations. A session-level
     // advisory lock on one reserved connection makes the second wait, then find nothing left to do.
-    const lock = await mClient.reserve();
+    let lock: Awaited<ReturnType<typeof mClient.reserve>> | null = null;
     try {
+      lock = await mClient.reserve();
       await lock`select pg_advisory_lock(727274001)`;
       await migrate(mDb, { migrationsFolder });
     } finally {
-      await lock`select pg_advisory_unlock(727274001)`.catch(() => undefined);
-      lock.release();
+      if (lock) {
+        await lock`select pg_advisory_unlock(727274001)`.catch(() => undefined);
+        lock.release();
+      }
       if (separate) await mClient.end({ timeout: 5 }).catch(() => undefined);
     }
     return db as unknown as Db;
