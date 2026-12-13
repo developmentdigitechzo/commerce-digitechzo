@@ -31,15 +31,17 @@ const LIST_PAGES = 50;
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
 /**
  * Invisible formatting characters that can reorder or hide text in search results and social cards: bidi embeddings,
- * overrides and isolates (U+202A-202E, U+2066-2069), LRM/RLM, zero-width space, word joiner and BOM. Zero-width
+ * overrides and isolates (U+202A-202E, U+2066-2069), LRM/RLM, zero-width space, word joiner and invisible operators
+ * (U+2060-2064), soft hyphen, Mongolian vowel separator, Hangul filler and BOM. Zero-width
  * joiner/non-joiner (U+200C/200D) stay allowed: Indic and Persian scripts need them.
  */
-const INVISIBLE_FORMAT = /[\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/;
+const INVISIBLE_FORMAT = /[\u00AD\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\u3164\uFEFF]/;
 const text = (max: number, msg: string) =>
   z
     .string()
     .trim()
     .max(max, msg)
+    .refine((v) => v.isWellFormed(), "Remove invalid or broken characters.")
     .refine((v) => !CONTROL.test(v), "Remove control characters.")
     .refine((v) => !INVISIBLE_FORMAT.test(v), "Remove hidden direction or zero-width characters.");
 
@@ -83,23 +85,42 @@ export interface CanonicalPolicy {
 /** What a canonical URL may point at: the store's platform address, its verified custom domains, and its own `/s/<slug>` path on the app host. */
 export async function allowedCanonicalHosts(db: Db, store: Pick<Store, "id" | "tenantId" | "slug">): Promise<CanonicalPolicy> {
   const hosts = new Set<string>();
+  // Port rule: a canonical URL uses the default port, except where this deployment itself is configured with one
+  // (a local `localhost:3000` platform address or APP_URL). Verified custom domains are always default-port.
+  const ports = new Map<string, string>();
   const platform = platformHostOf(store.slug);
-  if (platform) hosts.add(platform.replace(/:\d+$/, ""));
-  const appHost = hostOfUrl(getAppUrl());
+  if (platform) {
+    const h = platform.replace(/:\d+$/, "");
+    hosts.add(h);
+    ports.set(h, platform.match(/:(\d+)$/)?.[1] ?? "");
+  }
+  const appUrl = getAppUrl();
+  const appHost = hostOfUrl(appUrl);
+  let appPort = "";
+  try {
+    appPort = appUrl ? new URL(appUrl).port : "";
+  } catch {
+    appPort = "";
+  }
   const appPathPrefix = store.slug ? `/s/${store.slug}` : "";
   const rows = await db
     .select({ hostname: storeDomains.hostname })
     .from(storeDomains)
     .where(and(eq(storeDomains.tenantId, store.tenantId), eq(storeDomains.storeId, store.id), eq(storeDomains.dnsStatus, "verified")));
-  for (const r of rows) hosts.add(r.hostname);
+  for (const r of rows) {
+    hosts.add(r.hostname);
+    ports.set(r.hostname, "");
+  }
+  const portOk = (url: URL, expected: string) => url.port === "" ? expected === "" || (url.protocol === "https:" && expected === "443") || (url.protocol === "http:" && expected === "80") : url.port === expected;
   return {
     hosts,
     appHost,
     appPathPrefix,
     allows(url) {
       const h = url.hostname.toLowerCase();
-      if (hosts.has(h)) return true;
+      if (hosts.has(h)) return portOk(url, ports.get(h) ?? "");
       if (appHost && h === appHost && appPathPrefix) {
+        if (!portOk(url, appPort)) return false;
         const p = url.pathname.toLowerCase();
         return p === appPathPrefix || p.startsWith(`${appPathPrefix}/`);
       }

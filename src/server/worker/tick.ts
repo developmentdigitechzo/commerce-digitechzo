@@ -28,8 +28,10 @@ export const TICK_DEFAULTS = {
   chunkSize: 5,
   reconcileEveryMs: 15 * 60_000,
   reconcileLimit: 25,
-  /** Domain re-verification is OFF unless a limit is passed (see `reverifyDomainsLimit`). */
+  /** Domain re-verification runs inside a tick only when a limit is passed (see `reverifyDomainsLimit`). Callers read it from the env. */
   reverifyDomainsLimitCap: 50,
+  /** Default batch when DOMAIN_REVERIFY_LIMIT is unset. Set DOMAIN_REVERIFY_LIMIT=0 to turn re-checks off. */
+  reverifyDomainsLimitDefault: 20,
 } as const;
 
 export interface WorkerTickOptions {
@@ -60,7 +62,10 @@ export interface WorkerTickOptions {
 
 /** Reads the optional env switch for callers (worker process, cron route). Not read inside the tick itself. */
 export function reverifyLimitFromEnv(env: Record<string, string | undefined> = process.env): number {
-  const n = Number(env.DOMAIN_REVERIFY_LIMIT);
+  const raw = (env.DOMAIN_REVERIFY_LIMIT ?? "").trim();
+  // Unset / empty = a small default (a stale ownership claim must be able to lapse); an explicit 0 turns the step off.
+  if (raw === "") return TICK_DEFAULTS.reverifyDomainsLimitDefault;
+  const n = Number(raw);
   return Number.isFinite(n) && n > 0 ? Math.min(Math.trunc(n), TICK_DEFAULTS.reverifyDomainsLimitCap) : 0;
 }
 

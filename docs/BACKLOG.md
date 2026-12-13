@@ -469,3 +469,24 @@ Source: [ENHANCEMENT_GAP_ANALYSIS.md](ENHANCEMENT_GAP_ANALYSIS.md) modules 1 and
 | BL-GRW-A14 | Redirect normaliser (loops via query/slashes/case/encoding), sitemap noindex in SQL, apex suffix list, IDN acknowledgment, trailing-dot hosts | built and tested |
 | BL-GRW-A15 | SEO field safety: app-host canonical only under `/s/<slug>`, hidden characters rejected, public https social image, CHECK constraints (migration 0017); `updateRedirect` removed | built and tested |
 
+## Review 2 fixes for domains, SEO and brand (RV2-01..)
+
+Second independent review and bug hunt of the merged domains / SEO / brand pass. Regression tests: `tests/unit/review-fixes-2.test.ts`, `tests/integration/review-fixes-2.test.ts`. No migration.
+
+| ID | Item | Status | Notes |
+|---|---|---|---|
+| RV2-01 | Expiry (14 days) applies only to never-verified rows; a once-verified, downgraded domain can be re-verified | done | `isExpiredClaim`, `domainHealth`, `verifyDomain`, `listDomains` |
+| RV2-02 | Manual "Check DNS" on a verified domain follows the 3-miss rule; a hit resets the counter | done | `verifyDomain` |
+| RV2-03 | A stale verified claim lapses when the real owner proves the name (holder re-checked, downgraded, one retry); re-verification defaults to 20 per pass when `DOMAIN_REVERIFY_LIMIT` is unset (0 = off) | done | `releaseStaleHolder`, `reverifyLimitFromEnv`, `.env.example` |
+| RV2-04 | Redirect paths: one canonical form for Unicode and percent-encoded spellings (NFC), malformed escapes rejected, Location encoded | done | `lib/redirect-rules.ts` |
+| RV2-05 | Contact scrub: Unicode dashes and underscore as separators, digits glued to letters, bounded input and linear patterns | done | `scrubContactDetails` |
+| RV2-06 | Lone surrogates in brand and SEO text are a validation error | done | |
+| RV2-07 | Claim checker: Arabic/Hebrew prefixes, Cyrillic/Greek lookalikes, invisible joiners, hyphen/underscore; UI note "best effort" | done | Warning-only; not complete for every script |
+| RV2-08 | Single-character claims only for Han, Hiragana, Katakana, Hangul | done | |
+| RV2-09 | SEO hidden characters: U+2061-2064, U+180E, U+3164, U+00AD added | done | ZWJ/ZWNJ stay allowed |
+| RV2-10 | Canonical URL on app/store hosts needs the default port (or the deployment's own configured port) | done | `allowedCanonicalHosts` |
+| RV2-11 | Domain cap ignores expired rows | done | `addCustomDomain` |
+| RV2-12 | `/d/<host>/robots.txt` and `sitemap.xml` of a verified non-canonical host answer 308 to the canonical origin | done | |
+| RV2-13 | Domain form resets the international-name box after a successful add | done | NOT VERIFIED: browser check |
+| RV2-14 | Re-check batch: per-lookup timeout (0.5-5 s, default 4 s) and stop check before each lookup | done | `reverifyDueDomains` |
+| RV2-15 | Document: with custom-domain routing ON only the `APP_URL` host is exempt | done | `docs/DEPLOY_DEMO.md`, `.env.example` |

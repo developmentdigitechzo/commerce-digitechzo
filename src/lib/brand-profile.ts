@@ -40,7 +40,7 @@ export const LIMITS = {
   logoNote: 300,
   colours: 6,
   claims: 30,
-  /** Two characters, except one non-Latin letter such as 癌 (see `claimLengthOk`). */
+  /** Two characters, except one Han/Hiragana/Katakana/Hangul character such as 癌 (see `claimLengthOk`). */
   claimMin: 2,
   claimMax: 120,
 } as const;
@@ -49,7 +49,15 @@ export const LIMITS = {
 export const CONTROL_ANY = /[\u0000-\u001f\u007f]/;
 export const CONTROL_EXCEPT_NEWLINE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
 /** Zero-width and format characters: treated as a word break (a space), never silently joined or dropped. */
-const ZERO_WIDTH_BREAKS = /[\u200B-\u200F\u2028-\u202E\u2060-\u206F\uFEFF]/g;
+const ZERO_WIDTH_BREAKS = /[\u200B-\u200F\u2028-\u202E\u2060-\u206F\uFEFF\u034F\uFE00-\uFE0F\u115F\u1160\u3164\uFFA0\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/gu;
+/** Hyphens, dashes, minus and underscore between words count as a space ("miracle-cure" = "miracle cure"). */
+const WORD_JOINERS = /[-_\u2010-\u2015\u2212]+/g;
+/** Common Cyrillic and Greek letters that look like Latin ones, folded to Latin so "mirаcle" (Cyrillic а) cannot hide a phrase. Best effort, not complete. */
+const HOMOGLYPHS: Record<string, string> = {
+  "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "х": "x", "у": "y", "і": "i", "ј": "j", "ѕ": "s", "ԁ": "d", "ԛ": "q", "ԝ": "w", "һ": "h", "к": "k", "м": "m", "н": "h", "т": "t", "в": "b",
+  "ο": "o", "α": "a", "ν": "v", "ρ": "p", "ι": "i", "κ": "k", "υ": "u", "χ": "x", "ε": "e", "τ": "t",
+};
+const HOMOGLYPH_RE = new RegExp(`[${Object.keys(HOMOGLYPHS).join("")}]`, "gu");
 const SOFT_HYPHEN = /\u00AD/g;
 
 /** Known HTML event-handler attribute names. Ordinary words that start with "on" (online, onboarding) are not on this list. */
@@ -102,7 +110,7 @@ export function normalizeClaim(v: string): string {
  */
 export function foldVariants(s: string): [string, string] {
   const base = s.normalize("NFKC").replace(SOFT_HYPHEN, "");
-  const fold = (t: string) => t.replace(/\s+/g, " ").trim().toLowerCase();
+  const fold = (t: string) => t.toLowerCase().replace(HOMOGLYPH_RE, (c) => HOMOGLYPHS[c]!).replace(WORD_JOINERS, " ").replace(/\s+/g, " ").trim();
   return [fold(base.replace(ZERO_WIDTH_BREAKS, " ")), fold(base.replace(ZERO_WIDTH_BREAKS, ""))];
 }
 
@@ -116,11 +124,11 @@ export function graphemeCount(s: string): number {
   return n;
 }
 
-/** Claims need 2+ characters; a single grapheme is allowed only for a letter in a non-Latin script (e.g. the CJK ideograph 癌). */
+/** Claims need 2+ characters; a single grapheme is allowed only for a Han, Hiragana, Katakana or Hangul character (e.g. 癌). */
 export function claimLengthOk(v: string): boolean {
   const n = graphemeCount(v);
   if (n >= LIMITS.claimMin) return true;
-  return n === 1 && /\p{L}/u.test(v) && !/\p{Script=Latin}/u.test(v);
+  return n === 1 && /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(v);
 }
 
 export interface BrandProfileContent {
@@ -210,10 +218,13 @@ export interface ClaimCheckResult {
 
 /** Defensive cap on the text a single check will scan. */
 export const CLAIM_CHECK_MAX_CHARS = 200_000;
+/** Shown next to the prohibited-phrases field: the checker is a helper, not a guarantee. */
+export const CLAIM_CHECK_BEST_EFFORT_NOTE = "Matching is best effort and works better in some scripts than others. It is a warning, never a guarantee that text is safe.";
 
 const WORD_CHAR = /[\p{L}\p{N}\p{M}]/u;
 // Scripts with no spaces between words: a claim matches anywhere (no boundaries).
-const NO_BOUNDARY_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+// Arabic, Persian, Urdu and Hebrew attach prefixes (و, ب, ل, ال, ו, ה, ב ...) to the word, so they match as a substring too.
+const NO_BOUNDARY_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}]/u;
 // Scripts where suffixes attach to the stem (Tamil "மருந்துக்கு"): a claim matches as the start of a word.
 const PREFIX_SCRIPT =
   /[\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gurmukhi}\p{Script=Gujarati}\p{Script=Oriya}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Sinhala}\p{Script=Hangul}\p{Script=Tibetan}]/u;
@@ -260,7 +271,8 @@ export function countPhraseOccurrences(foldedText: string, foldedPhrase: string)
 
 /**
  * Flags prohibited-claim phrases in generated or written text (case-insensitive, whole phrase,
- * whitespace and zero-width characters count as one space). "cure" never matches "secure".
+ * whitespace, zero-width characters, hyphens and underscores count as one space; common Cyrillic/Greek lookalike
+ * letters are read as Latin). "cure" never matches "secure". Matching is best effort for some scripts.
  * It only warns; it never rewrites text and never decides that text is safe.
  */
 export function checkTextAgainstClaims(

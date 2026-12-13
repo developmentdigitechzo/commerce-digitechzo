@@ -17,6 +17,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ host
   const { host } = await params;
   const hostname = safeHost(host);
   const r = await loadStoreByHost(hostname);
+  // A verified but non-canonical host (www alias, secondary domain) sends crawlers to the canonical origin.
+  if (r?.kind === "redirect") return new Response(null, { status: 308, headers: { location: `${r.origin}/sitemap.xml`, "cache-control": "no-store" } });
   const hostMode = (await headers()).get("x-sf-mode") === "host";
   return sitemapResponse(r?.kind === "serve" ? r.store : null, request, hostMode ? "" : `/d/${hostname}`);
 }

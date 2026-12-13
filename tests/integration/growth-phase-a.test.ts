@@ -246,10 +246,11 @@ describe("DNS verification with a fake resolver", () => {
     expect(r2.domain.dnsStatus).toBe("verified");
   });
 
-  it("re-checking a verified domain whose record vanished downgrades it and drops primary", async () => {
+  it("re-checking a verified domain whose record vanished downgrades it and drops primary (on the third miss in a row; review-fixes-2 RV2-02)", async () => {
     const { ctx, store } = await setup("down");
     const d = await verified(ctx, store, "down.example.org");
     await setPrimary(db, ctx, store.id, d.id);
+    await db.update(storeDomains).set({ consecutiveFailures: 2 }).where(eq(storeDomains.id, d.id));
     const r = await verifyDomain(db, ctx, d.id, fakeResolver({}));
     expect(r.domain).toMatchObject({ dnsStatus: "pending", isPrimary: false, sslStatus: "not_started" });
     expect(await resolvePublicHost(db, d.hostname)).toBeNull();

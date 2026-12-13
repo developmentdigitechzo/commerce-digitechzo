@@ -86,8 +86,15 @@ async function loadDomain(db: Db, ctx: TenantContext, domainId: string): Promise
   return row;
 }
 
-export function isExpiredClaim(d: Pick<StoreDomain, "dnsStatus" | "createdAt">, now: Date = new Date()): boolean {
-  return d.dnsStatus !== "verified" && now.getTime() - d.createdAt.getTime() > CLAIM_EXPIRY_MS;
+/** Expiry applies only to claims that were NEVER verified. A domain that was proven once and later downgraded can always be re-checked. */
+export function isExpiredClaim(d: Pick<StoreDomain, "dnsStatus" | "createdAt" | "lastVerifiedAt">, now: Date = new Date()): boolean {
+  return d.dnsStatus !== "verified" && !d.lastVerifiedAt && now.getTime() - d.createdAt.getTime() > CLAIM_EXPIRY_MS;
+}
+
+/** SQL twin of `isExpiredClaim` (never verified, not verified now, older than the expiry window). */
+function expiredClaimSql(now: Date) {
+  const cutoff = new Date(now.getTime() - CLAIM_EXPIRY_MS);
+  return and(sql`${storeDomains.dnsStatus} <> 'verified'`, isNull(storeDomains.lastVerifiedAt), lt(storeDomains.createdAt, cutoff));
 }
 
 /** SQLSTATE 23505 anywhere in the error chain (drivers wrap the original error in `cause`). */
@@ -153,7 +160,7 @@ export async function addCustomDomain(
       const [{ n } = { n: 0 }] = await t
         .select({ n: sql<number>`count(*)`.mapWith(Number) })
         .from(storeDomains)
-        .where(and(eq(storeDomains.tenantId, ctx.tenantId), eq(storeDomains.storeId, store.id)));
+        .where(and(eq(storeDomains.tenantId, ctx.tenantId), eq(storeDomains.storeId, store.id), sql`not (${expiredClaimSql(now)})`));
       if (n >= MAX_DOMAINS_PER_STORE) throw new DomainError("limit_reached", `A store can have at most ${MAX_DOMAINS_PER_STORE} custom domains. Remove one first.`);
 
       const [row] = await t
@@ -345,10 +352,17 @@ const VERIFY_MESSAGES: Record<VerifyOutcome, string> = {
 };
 
 /** Looks the ownership TXT record up. A timeout or server failure is `lookup_failed` (we do not know). */
-async function lookupOwnership(resolver: DnsResolver, d: Pick<StoreDomain, "hostname" | "verificationToken">): Promise<VerifyOutcome> {
+async function lookupOwnership(resolver: DnsResolver, d: Pick<StoreDomain, "hostname" | "verificationToken">, timeoutMs?: number): Promise<VerifyOutcome> {
   const expected = txtRecordValue(d.verificationToken);
   try {
-    const records = (await resolver.resolveTxt(txtRecordName(d.hostname))).map((chunks) => chunks.join("").trim());
+    const answer = resolver.resolveTxt(txtRecordName(d.hostname));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limited = timeoutMs
+      ? Promise.race([answer, new Promise<never>((_, reject) => (timer = setTimeout(() => reject(Object.assign(new Error("DNS lookup timed out"), { code: "ETIMEOUT" })), timeoutMs)))])
+      : answer;
+    answer.catch(() => undefined); // a late failure after the timeout must not become an unhandled rejection
+    const raw = await limited.finally(() => timer && clearTimeout(timer));
+    const records = raw.map((chunks) => chunks.join("").trim());
     return records.length === 0 ? "not_found" : records.includes(expected) ? "verified" : records.some((r) => r.startsWith(VERIFY_VALUE_PREFIX)) ? "mismatch" : "not_found";
   } catch (e) {
     const code = (e as { code?: string })?.code ?? "";
@@ -385,21 +399,32 @@ export async function verifyDomain(db: Db, ctx: TenantContext, domainId: string,
     patch = { dnsStatus: "verified", sslStatus: d.sslStatus === "active" || d.sslStatus === "failed" ? d.sslStatus : "unknown", lastError: null, lastCheckedAt: now, lastVerifiedAt: now, consecutiveFailures: 0, updatedAt: now };
   } else if (outcome === "lookup_failed") {
     patch = { lastError: messages.lookup_failed, lastCheckedAt: now, updatedAt: now };
+  } else if (d.dnsStatus === "verified" && d.consecutiveFailures + 1 < REVERIFY_FAILURES_TO_DOWNGRADE) {
+    // Already verified: one missing record is not enough (same N-strike rule as the background re-check).
+    patch = { consecutiveFailures: d.consecutiveFailures + 1, lastError: messages[outcome], lastCheckedAt: now, updatedAt: now };
   } else {
-    // A previously verified domain whose record is gone or wrong is no longer verified (and cannot stay primary).
+    // Never verified, or missing on several checks in a row: no longer verified (and cannot stay primary).
     patch = downgradePatch(outcome, now);
   }
+  const apply = async () =>
+    (await db.update(storeDomains).set(patch).where(and(eq(storeDomains.tenantId, ctx.tenantId), eq(storeDomains.id, d.id))).returning())[0];
   let updated: StoreDomain | undefined;
   try {
-    [updated] = await db
-      .update(storeDomains)
-      .set(patch)
-      .where(and(eq(storeDomains.tenantId, ctx.tenantId), eq(storeDomains.id, d.id)))
-      .returning();
+    updated = await apply();
   } catch (e) {
     if (!isUniqueViolation(e)) throw e;
-    // Another store already holds this hostname as verified. Say nothing about who.
-    throw new DomainError("conflict", "This domain cannot be verified because it is already in use.");
+    // Another store holds this hostname as verified. We just proved THIS store owns it, so the other claim may be stale:
+    // re-check it. Only a definitive "record gone / wrong" downgrades it; say nothing about who it was.
+    if (outcome === "verified" && (await releaseStaleHolder(db, d, resolver, now))) {
+      try {
+        updated = await apply();
+      } catch (e2) {
+        if (!isUniqueViolation(e2)) throw e2;
+        throw new DomainError("conflict", "This domain cannot be verified because it is already in use.");
+      }
+    } else {
+      throw new DomainError("conflict", "This domain cannot be verified because it is already in use.");
+    }
   }
   if (!updated) throw new DomainError("not_found", "Domain not found.");
   await recordAudit(db, {
@@ -413,6 +438,35 @@ export async function verifyDomain(db: Db, ctx: TenantContext, domainId: string,
     summary: { hostname: d.hostname, outcome },
   });
   return { domain: updated, outcome, message: messages[outcome] };
+}
+
+/** Re-checks the OTHER store's verified claim on this hostname; downgrades it when its own record is gone. True if it was released. */
+async function releaseStaleHolder(db: Db, mine: StoreDomain, resolver: DnsResolver, now: Date): Promise<boolean> {
+  const [holder] = await db
+    .select()
+    .from(storeDomains)
+    .where(and(eq(storeDomains.hostname, mine.hostname), eq(storeDomains.dnsStatus, "verified"), sql`${storeDomains.id} <> ${mine.id}`))
+    .limit(1);
+  if (!holder) return true; // released in the meantime: just retry
+  const outcome = await lookupOwnership(resolver, holder);
+  if (outcome !== "not_found" && outcome !== "mismatch") return false;
+  const released = await db
+    .update(storeDomains)
+    .set(downgradePatch(outcome, now))
+    .where(and(eq(storeDomains.id, holder.id), eq(storeDomains.dnsStatus, "verified")))
+    .returning({ id: storeDomains.id });
+  if (released.length > 0) {
+    await recordAudit(db, {
+      tenantId: holder.tenantId,
+      storeId: holder.storeId,
+      actorType: "system",
+      action: "domain.verification_lost",
+      targetType: "store_domain",
+      targetId: holder.id,
+      summary: { hostname: holder.hostname, outcome, reason: "another store proved ownership" },
+    });
+  }
+  return true;
 }
 
 export interface ReverifySummary {
@@ -432,7 +486,7 @@ export interface ReverifySummary {
 export async function reverifyDueDomains(
   db: Db,
   resolver: DnsResolver = systemDnsResolver,
-  opts: { limit?: number; now?: Date; shouldStop?: () => boolean } = {},
+  opts: { limit?: number; now?: Date; shouldStop?: () => boolean; lookupTimeoutMs?: number } = {},
 ): Promise<ReverifySummary> {
   const now = opts.now ?? new Date();
   const limit = Math.min(Math.max(Math.trunc(opts.limit ?? 10), 1), 100);
@@ -443,10 +497,12 @@ export async function reverifyDueDomains(
     .where(and(eq(storeDomains.dnsStatus, "verified"), or(isNull(storeDomains.lastCheckedAt), lt(storeDomains.lastCheckedAt, cutoff))))
     .orderBy(sql`${storeDomains.lastCheckedAt} asc nulls first`, asc(storeDomains.id))
     .limit(limit);
+  // Each lookup is capped so one hung resolver cannot overshoot the tick's time budget by much (500 ms .. 5 s).
+  const lookupTimeoutMs = Math.min(Math.max(Math.trunc(opts.lookupTimeoutMs ?? 4000), 500), 5000);
   const summary: ReverifySummary = { checked: 0, stillVerified: 0, missing: 0, downgraded: 0, lookupFailed: 0 };
   for (const d of due) {
     if (opts.shouldStop?.()) break;
-    const outcome = await lookupOwnership(resolver, d);
+    const outcome = await lookupOwnership(resolver, d, lookupTimeoutMs);
     summary.checked += 1;
     const only = and(eq(storeDomains.id, d.id), eq(storeDomains.dnsStatus, "verified"));
     if (outcome === "verified") {

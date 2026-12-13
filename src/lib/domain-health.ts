@@ -16,8 +16,9 @@ export const SSL_NOT_VERIFIED_COPY = "SSL is issued by the hosting provider; not
 /** Shown wherever a verified domain is chosen as the main address but its certificate is not confirmed. */
 export const MAIN_ADDRESS_AFTER_CERTIFICATE_COPY = "Your own address becomes the main address after its certificate is confirmed.";
 
-export function domainHealth(d: { dnsStatus: DnsStatus; sslStatus: SslStatus; expired?: boolean }): DomainHealth {
-  if (d.expired && d.dnsStatus !== "verified") {
+/** `expired` only ever applies to a claim that was never verified; a downgraded domain that was proven once can be re-checked. */
+export function domainHealth(d: { dnsStatus: DnsStatus; sslStatus: SslStatus; expired?: boolean; lastVerifiedAt?: Date | null }): DomainHealth {
+  if (d.expired && d.dnsStatus !== "verified" && !d.lastVerifiedAt) {
     return { label: "Expired, add again", tone: "neutral", nextStep: "Ownership was not proven within 14 days, so this request expired. Add the domain again below to get a new record." };
   }
   switch (d.dnsStatus) {
@@ -46,7 +47,7 @@ export function domainHealth(d: { dnsStatus: DnsStatus; sslStatus: SslStatus; ex
 const TONE_ICON: Record<Tone, StatusIcon> = { neutral: "circle", info: "dot", progress: "spinner", success: "check", warning: "clock", danger: "alert" };
 
 /** Adapts a health result to the shared status badge vocabulary (src/lib/status.ts). */
-export function domainStatusMeta(d: { dnsStatus: DnsStatus; sslStatus: SslStatus; expired?: boolean }): StatusMeta {
+export function domainStatusMeta(d: { dnsStatus: DnsStatus; sslStatus: SslStatus; expired?: boolean; lastVerifiedAt?: Date | null }): StatusMeta {
   const h = domainHealth(d);
   return { label: h.label, tone: h.tone, icon: TONE_ICON[h.tone], hint: h.nextStep };
 }
