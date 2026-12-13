@@ -73,6 +73,17 @@ describe("permissions", () => {
     expect(can("staff", "automation.read")).toBe(false);
     expect(can("staff", "automation.manage")).toBe(false);
   });
+
+  it("catalogue: owner/admin/manager write, staff/analyst read only", () => {
+    for (const r of ["owner", "admin", "manager"] as const) {
+      expect(can(r, "catalogue.read")).toBe(true);
+      expect(can(r, "catalogue.write")).toBe(true);
+    }
+    for (const r of ["staff", "analyst"] as const) {
+      expect(can(r, "catalogue.read")).toBe(true);
+      expect(can(r, "catalogue.write")).toBe(false);
+    }
+  });
 });
 
 describe("rate limiter", () => {

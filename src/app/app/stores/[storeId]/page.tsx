@@ -4,7 +4,7 @@ import { requireContext } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { can, type TenantContext } from "@/server/tenancy/permissions";
 import type { Store } from "@/server/db/schema";
-import { getStore, nativeStoreChecklist, publishBlockers } from "@/server/modules/stores";
+import { getStore, hasSellableProduct, nativeStoreChecklist, publishBlockers } from "@/server/modules/stores";
 import { getStoreIntegration, listActiveKeys } from "@/server/modules/integrations";
 import { listRecentEvents } from "@/server/modules/events";
 import { isDomainError } from "@/server/modules/errors";
@@ -45,7 +45,11 @@ export default async function StorePage({ params }: { params: Promise<{ storeId:
         }
       />
       {store.mode === "native" ? (
-        <NativeStoreView store={store} canPublish={can(ctx.role, "store.publish")} />
+        <NativeStoreView
+          store={store}
+          canPublish={can(ctx.role, "store.publish")}
+          catalogReady={await hasSellableProduct(await getDb(), ctx.tenantId, store.id)}
+        />
       ) : (
         <ConnectedStoreView store={store} ctx={ctx} />
       )}
@@ -167,12 +171,14 @@ async function ConnectedStoreView({ store, ctx }: { store: Store; ctx: TenantCon
 function NativeStoreView({
   store,
   canPublish,
+  catalogReady,
 }: {
   store: Store;
   canPublish: boolean;
+  catalogReady: boolean;
 }) {
-  const checklist = nativeStoreChecklist(store);
-  const blockers = publishBlockers(store);
+  const checklist = nativeStoreChecklist(store, catalogReady);
+  const blockers = publishBlockers(store, catalogReady);
   const done = checklist.filter((c) => c.state === "complete").length;
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
@@ -202,6 +208,11 @@ function NativeStoreView({
                   {item.required && <span className="ml-2 text-xs font-normal text-graphite-500">Required</span>}
                 </div>
                 <p className="text-sm text-graphite-700">{item.description}</p>
+                {item.key === "catalog" && (
+                  <Link href={`/app/stores/${store.id}/products`} className="text-sm font-medium text-accent-700 hover:underline">
+                    Manage products
+                  </Link>
+                )}
               </div>
               <span className="shrink-0 text-xs font-medium">
                 {item.state === "complete" && <span className="text-success-700">Complete</span>}

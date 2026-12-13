@@ -19,8 +19,24 @@ export const actions = [
   "ai.use",
   "ai.read",
   "ai.manage",
-  "automation.read",
-  "automation.manage",
+    "automation.read",
+    "automation.manage",
+    "catalogue.read",
+    "catalogue.write",
+  ]),
+  manager: new Set<Action>([
+    "store.read",
+    "store.update",
+    "integration.read",
+    "events.read",
+    "ai.use",
+    "ai.read",
+    "automation.read",
+    "catalogue.read",
+    "catalogue.write",
+  ]),
+  staff: new Set<Action>(["store.read", "integration.read", "catalogue.read"]),
+  analyst: new Set<Action>(["store.read", "integration.read", "events.read", "ai.read", "automation.read", "catalogue.read"]),
 ] as const;
 export type Action = (typeof actions)[number];
 
@@ -39,6 +55,7 @@ const matrix: Record<Role, ReadonlySet<Action>> = {
     "ai.use",
     "ai.read",
     "ai.manage",
+<<<<<<< HEAD
     "automation.read",
     "automation.manage",
   ]),
@@ -53,6 +70,23 @@ const matrix: Record<Role, ReadonlySet<Action>> = {
   ]),
   staff: new Set<Action>(["store.read", "integration.read"]),
   analyst: new Set<Action>(["store.read", "integration.read", "events.read", "ai.read", "automation.read"]),
+=======
+    "catalogue.read",
+    "catalogue.write",
+  ]),
+  manager: new Set<Action>([
+    "store.read",
+    "store.update",
+    "integration.read",
+    "events.read",
+    "ai.use",
+    "ai.read",
+    "catalogue.read",
+    "catalogue.write",
+  ]),
+  staff: new Set<Action>(["store.read", "integration.read", "catalogue.read"]),
+  analyst: new Set<Action>(["store.read", "integration.read", "events.read", "ai.read", "catalogue.read"]),
+>>>>>>> worktree-agent-ae7ac359e7b43e6ff
 };
 
 export interface TenantContext {
