@@ -1,5 +1,5 @@
 /** Tenant-scoped, authorised service functions for automations and their runs. */
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/server/db/factory";
 import { automationRuns, automations, events, operations, type Automation } from "@/server/db/schema";
@@ -9,6 +9,7 @@ import { cancelRun, CANCELLABLE_RUN_STATUSES } from "./automation-intake";
 import { parseDefinition, type AutomationDefinition } from "./automation-definition";
 import { DomainError } from "./errors";
 import { getStore } from "./stores";
+import { stores } from "@/server/db/schema";
 import { canTransition } from "./state-machines";
 import { visibleText, zodFieldErrors } from "./validation";
 
@@ -18,6 +19,9 @@ export const automationTransitions: Record<AutomationStatus, readonly Automation
   active: ["paused"],
   paused: ["active", "draft"],
 };
+
+/** Upper bound of automations per store (draft, active and paused all count). */
+export const MAX_AUTOMATIONS_PER_STORE = 50;
 
 const nameSchema = visibleText(2, 80, "Name must be at least 2 characters.");
 
@@ -56,6 +60,15 @@ export async function createAutomation(
   if (!name.success) throw new DomainError("validation", "Please correct the highlighted fields.", { name: name.error.issues[0]!.message });
   const def = parseOrThrow(input.definition);
   return db.transaction(async (tx) => {
+    // Lock the store row so two concurrent creates cannot both slip under the cap.
+    await tx.select({ id: stores.id }).from(stores).where(and(eq(stores.id, storeId), eq(stores.tenantId, ctx.tenantId))).for("update");
+    const [{ n } = { n: 0 }] = await tx
+      .select({ n: count() })
+      .from(automations)
+      .where(and(eq(automations.tenantId, ctx.tenantId), eq(automations.storeId, storeId)));
+    if (Number(n) >= MAX_AUTOMATIONS_PER_STORE) {
+      throw new DomainError("conflict", `A store can have at most ${MAX_AUTOMATIONS_PER_STORE} automations. Delete or reuse one first.`);
+    }
     const [row] = await tx
       .insert(automations)
       .values({ tenantId: ctx.tenantId, storeId, name: name.data, status: "draft", definition: def, createdByUserId: ctx.userId })
@@ -181,6 +194,8 @@ export interface RunView {
   totalSteps: number;
   nextRunAt: Date | null;
   stopReason: string | null;
+  /** Persisted reason a queued run is parked (e.g. "quiet_hours"); null otherwise. */
+  waitingReason: string | null;
   lastError: string | null;
   stepLog: unknown;
   createdAt: Date;
@@ -207,6 +222,7 @@ export async function listRuns(
       snapshot: automationRuns.definitionSnapshot,
       nextRunAt: automationRuns.nextRunAt,
       stopReason: automationRuns.stopReason,
+      waitingReason: automationRuns.waitingReason,
       lastError: automationRuns.lastError,
       stepLog: automationRuns.stepLog,
       createdAt: automationRuns.createdAt,

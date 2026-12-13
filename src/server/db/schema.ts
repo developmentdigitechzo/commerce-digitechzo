@@ -243,6 +243,8 @@ export const events = pgTable(
     ),
     unique("events_store_event_id_key").on(t.storeId, t.eventId),
     index("events_store_received_idx").on(t.tenantId, t.storeId, t.receivedAt),
+    // Stop-rule rechecks look events up by (store, name, time) before every automation send.
+    index("events_store_name_occurred_idx").on(t.tenantId, t.storeId, t.eventName, t.occurredAt),
   ],
 );
 

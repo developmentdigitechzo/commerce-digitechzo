@@ -18,7 +18,7 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, lt, sql } from "drizzle-orm";
 import type { Db } from "@/server/db/factory";
-import { automationRuns, automationTasks, automations, events, operations } from "@/server/db/schema";
+import { automationRuns, automationTasks, automations, events, operations, stores } from "@/server/db/schema";
 import { currentConsent } from "./automation-consent";
 import {
   normalizeContact,
@@ -30,6 +30,7 @@ import {
   type Step,
 } from "./automation-definition";
 import { AUTOMATION_JOB_KIND } from "./automation-intake";
+import { isQuiet, isValidTimeZone, nextAllowedTime } from "./quiet-hours";
 import { operationTransitions, assertTransition } from "./state-machines";
 import { UnconfiguredMessageSender, type MessageSender } from "./message-sender";
 import type { OperationStatus } from "@/server/db/schema";
@@ -39,6 +40,10 @@ export const MAX_BATCH_SIZE = 100;
 export const DEFAULT_PER_TENANT_LIMIT = 5;
 export const DEFAULT_LEASE_MS = 5 * 60 * 1000;
 export const DEFAULT_BACKOFF_BASE_MS = 30_000;
+/** One provider call may take at most this long; a slower call is treated as an unknown (retryable) outcome. */
+export const DEFAULT_SEND_TIMEOUT_MS = 15_000;
+/** One run may hold a worker at most this long before it is parked for the next tick. */
+export const DEFAULT_RUN_TIMEOUT_MS = 60_000;
 const BACKOFF_CAP_MS = 60 * 60 * 1000;
 
 export function backoffMs(attempt: number, baseMs = DEFAULT_BACKOFF_BASE_MS): number {
@@ -54,12 +59,37 @@ export interface ProcessOptions {
   perTenantLimit?: number;
   leaseMs?: number;
   backoffBaseMs?: number;
+  /** Claim and run jobs in chunks of this size (default: one claim of `batchSize`, a single pass). */
+  chunkSize?: number;
+  /** With `chunkSize`: max runs one tenant may take per call while other tenants still have due work. */
+  perTenantTickLimit?: number;
+  /** Epoch ms: stop claiming new work after this (runs already claimed finish their current step). */
+  deadlineAtMs?: number;
+  runTimeoutMs?: number;
+  sendTimeoutMs?: number;
+  /** Real clock (epoch ms) used for timeouts and durations; injectable for tests. */
+  clock?: () => number;
+  /** Called after every executed job (never throws into the engine). Used for usage metering. */
+  onJobFinished?: (e: JobFinishedEvent) => Promise<void> | void;
+}
+
+export interface JobFinishedEvent {
+  operationId: string;
+  tenantId: string;
+  storeId: string | null;
+  /** Unique per claim: safe as an idempotency key for per-execution metering. */
+  leaseToken: string;
+  outcome: string;
+  startedAtMs: number;
+  endedAtMs: number;
 }
 
 export interface ProcessSummary {
   claimed: number;
   completed: number;
   delayed: number;
+  /** Parked with a persisted reason (quiet hours, run time budget); still queued, never "sent". */
+  deferred: number;
   retried: number;
   failed: number;
   cancelled: number;
@@ -133,8 +163,12 @@ async function failExhaustedJobs(db: Db, now: Date, limit: number): Promise<numb
 
 async function claimJobs(
   db: Db,
-  p: { now: Date; batchSize: number; perTenantLimit: number; leaseMs: number; workerId: string },
+  p: { now: Date; batchSize: number; perTenantLimit: number; leaseMs: number; workerId: string; excludeTenantIds?: string[] },
 ): Promise<ClaimedJob[]> {
+  const exclude =
+    p.excludeTenantIds && p.excludeTenantIds.length > 0
+      ? sql`AND o.tenant_id NOT IN (${sql.join(p.excludeTenantIds.map((t) => sql`${t}::uuid`), sql`, `)})`
+      : sql``;
   return db.transaction(async (tx) => {
     // 1. Fair candidate list: round-robin across tenants (rank within tenant, then by due time).
     const cand = rowsOf<{ id: string }>(
@@ -145,6 +179,7 @@ async function claimJobs(
           FROM operations o
           WHERE o.kind = ${AUTOMATION_JOB_KIND}
             AND o.attempts < o.max_attempts
+            ${exclude}
             AND ((o.status = 'queued' AND o.run_after <= ${ts(p.now)})
               OR (o.status = 'in_progress' AND o.locked_until < ${ts(p.now)}))
         ) c
@@ -199,7 +234,7 @@ async function claimJobs(
     for (const j of jobs) {
       await tx
         .update(automationRuns)
-        .set({ status: "in_progress", updatedAt: p.now })
+        .set({ status: "in_progress", waitingReason: null, updatedAt: p.now })
         .where(and(eq(automationRuns.operationId, j.id), eq(automationRuns.tenantId, j.tenantId)));
     }
     return jobs;
@@ -209,6 +244,7 @@ async function claimJobs(
 type Finish =
   | { kind: "completed" }
   | { kind: "delay"; dueAt: Date }
+  | { kind: "defer"; dueAt: Date; reason: string }
   | { kind: "retry"; dueAt: Date; error: string }
   | { kind: "failed"; error: string }
   | { kind: "needs_attention"; error: string }
@@ -218,6 +254,7 @@ type Finish =
 const TARGET: Record<Finish["kind"], OperationStatus> = {
   completed: "completed",
   delay: "queued",
+  defer: "queued",
   retry: "queued",
   failed: "failed",
   needs_attention: "needs_attention",
@@ -246,7 +283,7 @@ async function finish(
         lockedUntil: null,
         progress: null,
         runAfter: dueAt ?? undefined,
-        attempts: f.kind === "delay" || f.kind === "completed" ? 0 : undefined,
+        attempts: f.kind === "delay" || f.kind === "defer" || f.kind === "completed" ? 0 : undefined,
         errorSummary: error,
         finishedAt: terminal ? now : null,
         updatedAt: now,
@@ -269,6 +306,7 @@ async function finish(
         stepLog: cursor.log,
         nextRunAt: dueAt,
         stopReason: f.kind === "cancelled" ? f.reason : undefined,
+        waitingReason: f.kind === "defer" ? f.reason : null,
         lastError: error,
         finishedAt: terminal ? now : null,
         updatedAt: now,
@@ -305,6 +343,39 @@ async function checkpoint(
       .set({ stepIndex: cursor.stepIndex, stepLog: cursor.log, lastError: null, updatedAt: now })
       .where(and(eq(automationRuns.operationId, job.id), eq(automationRuns.tenantId, job.tenantId)));
     return true;
+  });
+}
+
+/** Extends the lease only if this worker still owns the job. False = ownership lost: do nothing further. */
+async function touchLease(db: Db, job: ClaimedJob, now: Date, leaseMs: number): Promise<boolean> {
+  const op = await db
+    .update(operations)
+    .set({ lockedUntil: new Date(now.getTime() + leaseMs), updatedAt: now })
+    .where(
+      and(
+        eq(operations.id, job.id),
+        eq(operations.tenantId, job.tenantId),
+        eq(operations.status, "in_progress"),
+        sql`${operations.progress} ->> 'leaseToken' = ${job.token}`,
+      ),
+    )
+    .returning({ id: operations.id });
+  return op.length > 0;
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number, onTimeout: T): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => resolve(onTimeout), ms);
+    p.then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(timer);
+        reject(e);
+      },
+    );
   });
 }
 
@@ -345,7 +416,7 @@ async function runAction(
   job: ClaimedJob,
   step: Extract<Step, { type: "action" }>,
   stepIndex: number,
-  ctx: { storeId: string; runId: string; payload: EventPayload; sender: MessageSender; now: Date; attempt: number; backoffBaseMs: number },
+  ctx: { storeId: string; runId: string; payload: EventPayload; sender: MessageSender; now: Date; attempt: number; backoffBaseMs: number; sendTimeoutMs: number },
 ): Promise<ActionResult> {
   if (step.action === "record_task") {
     await db
@@ -380,15 +451,21 @@ async function runAction(
 
   let result: Awaited<ReturnType<MessageSender["send"]>>;
   try {
-    result = await ctx.sender.send({
-      tenantId: job.tenantId,
-      storeId: ctx.storeId,
-      channel: step.channel,
-      to: contact,
-      template: step.template,
-      purpose: step.purpose,
-      idempotencyKey: `${ctx.runId}:${stepIndex}`,
-    });
+    // Bounded: a hung provider call cannot hold the worker. A timeout is an UNKNOWN outcome, so it is
+    // retried with the SAME idempotency key and the provider (or outbox) dedupes.
+    result = await withTimeout(
+      ctx.sender.send({
+        tenantId: job.tenantId,
+        storeId: ctx.storeId,
+        channel: step.channel,
+        to: contact,
+        template: step.template,
+        purpose: step.purpose,
+        idempotencyKey: `${ctx.runId}:${stepIndex}`,
+      }),
+      ctx.sendTimeoutMs,
+      { ok: false, kind: "retryable", error: "The messaging provider did not answer in time." } as const,
+    );
   } catch {
     result = { ok: false, kind: "retryable", error: "The messaging provider could not be reached." };
   }
@@ -408,7 +485,18 @@ async function runAction(
   };
 }
 
-async function executeJob(db: Db, job: ClaimedJob, o: Required<Omit<ProcessOptions, "workerId" | "now">> & { now: Date }): Promise<Finish["kind"] | "abandoned"> {
+interface ExecOptions {
+  now: Date;
+  sender: MessageSender;
+  leaseMs: number;
+  backoffBaseMs: number;
+  sendTimeoutMs: number;
+  /** Epoch ms after which the run parks itself for the next tick (after making at least one step of progress). */
+  deadlineMs: number;
+  clock: () => number;
+}
+
+async function executeJob(db: Db, job: ClaimedJob, o: ExecOptions): Promise<Finish["kind"] | "abandoned"> {
   const now = o.now;
   const [run] = job.runId
     ? await db
@@ -429,11 +517,6 @@ async function executeJob(db: Db, job: ClaimedJob, o: Required<Omit<ProcessOptio
     return ok ? "failed" : "abandoned";
   }
   const parsed = parseDefinition(run.definitionSnapshot);
-  const [automation] = await db
-    .select({ status: automations.status })
-    .from(automations)
-    .where(and(eq(automations.id, run.automationId), eq(automations.tenantId, job.tenantId)))
-    .limit(1);
   const [trigger] = await db
     .select({ payload: events.payload, occurredAt: events.occurredAt })
     .from(events)
@@ -442,13 +525,30 @@ async function executeJob(db: Db, job: ClaimedJob, o: Required<Omit<ProcessOptio
   if (!parsed.success || !trigger) {
     return fin({ kind: "failed", error: "The run's definition or trigger event is unavailable." }, run.stepIndex);
   }
-  if (!automation) return fin({ kind: "cancelled", reason: "automation_deleted" }, run.stepIndex);
-  if (automation.status !== "active") return fin({ kind: "paused" }, run.stepIndex);
 
   const def = parsed.data;
   const payload = trigger.payload as EventPayload;
   let stepIndex = run.stepIndex;
   let attempt = job.attempts;
+  let stepsRun = 0;
+
+  /** Ownership + authoritative automation status, re-read before EVERY step that does work. */
+  const guard = async (): Promise<Finish | "abandoned" | null> => {
+    if (!(await touchLease(db, job, now, o.leaseMs))) return "abandoned";
+    const [a] = await db
+      .select({ status: automations.status })
+      .from(automations)
+      .where(and(eq(automations.id, run.automationId), eq(automations.tenantId, job.tenantId)))
+      .limit(1);
+    if (!a) return { kind: "cancelled", reason: "automation_deleted" };
+    if (a.status !== "active") return { kind: "paused" };
+    return null;
+  };
+
+  const first = await guard();
+  if (first === "abandoned") return "abandoned";
+  if (first) return fin(first, stepIndex);
+  let fresh = true; // the guard above is still current until the first action runs
 
   for (;;) {
     const step = def.steps[stepIndex];
@@ -457,21 +557,46 @@ async function executeJob(db: Db, job: ClaimedJob, o: Required<Omit<ProcessOptio
       log.push({ step: stepIndex, action: "delay", outcome: "scheduled", at: now.toISOString(), detail: `${step.seconds}s` });
       return fin({ kind: "delay", dueAt: new Date(now.getTime() + step.seconds * 1000) }, stepIndex + 1);
     }
+    // Per-run time budget: park the run (persisted reason) instead of holding the worker. Progress first.
+    if (stepsRun > 0 && o.clock() >= o.deadlineMs) {
+      log.push({ step: stepIndex, action: step.action, outcome: "deferred_time_budget", at: now.toISOString() });
+      return fin({ kind: "defer", dueAt: new Date(now.getTime() + 1000), reason: "worker_time_budget" }, stepIndex);
+    }
+    if (!fresh) {
+      const g = await guard();
+      if (g === "abandoned") return "abandoned";
+      if (g) return fin(g, stepIndex);
+    }
+    fresh = false;
     // Stop rules are re-checked immediately before every action.
     const stop = await stoppedBy(db, job, def, { payload, occurredAt: trigger.occurredAt }, run.storeId);
     if (stop) {
       log.push({ step: stepIndex, action: step.action, outcome: "stopped", at: now.toISOString(), detail: stop });
       return fin({ kind: "cancelled", reason: stop }, stepIndex);
     }
-    if (step.type === "action" && step.action === "send_message") {
-      // A merchant may pause or delete the automation while earlier steps ran: re-check right before sending.
-      const [still] = await db
-        .select({ status: automations.status })
-        .from(automations)
-        .where(and(eq(automations.id, run.automationId), eq(automations.tenantId, job.tenantId)))
+    if (step.action === "send_message" && def.quietHours && (def.quietHours.appliesTo === "all" || step.purpose === "marketing")) {
+      const [store] = await db
+        .select({ timezone: stores.timezone })
+        .from(stores)
+        .where(and(eq(stores.id, run.storeId), eq(stores.tenantId, job.tenantId)))
         .limit(1);
-      if (!still) return fin({ kind: "cancelled", reason: "automation_deleted" }, stepIndex);
-      if (still.status !== "active") return fin({ kind: "paused" }, stepIndex);
+      if (!isValidTimeZone(store?.timezone)) {
+        // Fail safe: without a known timezone we cannot honour quiet hours, so we do not send.
+        const error = "Set this store's time zone to use quiet hours. Nothing was sent.";
+        log.push({ step: stepIndex, action: "send_message", outcome: "blocked_no_timezone", at: now.toISOString(), detail: error });
+        return fin({ kind: "needs_attention", error }, stepIndex);
+      }
+      if (isQuiet(now, store.timezone, def.quietHours)) {
+        const dueAt = nextAllowedTime(now, store.timezone, def.quietHours);
+        log.push({
+          step: stepIndex,
+          action: "send_message",
+          outcome: "deferred_quiet_hours",
+          at: now.toISOString(),
+          detail: `Waiting until ${dueAt.toISOString()} (quiet hours in ${store.timezone}). Not sent yet.`,
+        });
+        return fin({ kind: "defer", dueAt, reason: "quiet_hours" }, stepIndex);
+      }
     }
     const r = await runAction(db, job, step, stepIndex, {
       storeId: run.storeId,
@@ -481,61 +606,98 @@ async function executeJob(db: Db, job: ClaimedJob, o: Required<Omit<ProcessOptio
       now,
       attempt,
       backoffBaseMs: o.backoffBaseMs,
+      sendTimeoutMs: o.sendTimeoutMs,
     });
     log.push({ step: stepIndex, at: now.toISOString(), ...r.entry });
     if (!r.ok) return fin(r.finish, stepIndex);
     stepIndex++;
+    stepsRun++;
     attempt = 1;
     if (stepIndex < def.steps.length && !(await checkpoint(db, job, now, o.leaseMs, { stepIndex, log }))) return "abandoned";
   }
 }
 
 export async function processDueRuns(db: Db, opts: ProcessOptions = {}): Promise<ProcessSummary> {
-  const now = opts.now ?? new Date();
+  const clock = opts.clock ?? Date.now;
   const batchSize = Math.min(Math.max(Math.trunc(Number.isFinite(opts.batchSize) ? (opts.batchSize as number) : DEFAULT_BATCH_SIZE), 1), MAX_BATCH_SIZE);
   const perTenantLimit = Math.max(Math.trunc(opts.perTenantLimit ?? DEFAULT_PER_TENANT_LIMIT), 1);
   const leaseMs = opts.leaseMs ?? DEFAULT_LEASE_MS;
+  const sendTimeoutMs = Math.max(1, opts.sendTimeoutMs ?? DEFAULT_SEND_TIMEOUT_MS);
+  // A run (and its sends) must always finish well inside its lease, or another worker could take it over.
+  const runTimeoutMs = Math.max(1, Math.min(opts.runTimeoutMs ?? DEFAULT_RUN_TIMEOUT_MS, Math.floor(leaseMs / 2)));
+  const chunked = opts.chunkSize !== undefined;
+  const chunkSize = chunked ? Math.min(Math.max(Math.trunc(opts.chunkSize as number), 1), batchSize) : batchSize;
+  const tickLimit = opts.perTenantTickLimit !== undefined ? Math.max(Math.trunc(opts.perTenantTickLimit), 1) : Number.POSITIVE_INFINITY;
+  const workerId = opts.workerId ?? `worker-${randomUUID().slice(0, 8)}`;
   const summary: ProcessSummary = {
-    claimed: 0, completed: 0, delayed: 0, retried: 0, failed: 0, cancelled: 0, needsAttention: 0, paused: 0, abandoned: 0,
+    claimed: 0, completed: 0, delayed: 0, deferred: 0, retried: 0, failed: 0, cancelled: 0, needsAttention: 0, paused: 0, abandoned: 0,
   };
+  const perTenant = new Map<string, number>();
 
-  summary.failed += await failExhaustedJobs(db, now, batchSize);
-  const jobs = await claimJobs(db, {
-    now,
-    batchSize,
-    perTenantLimit,
-    leaseMs,
-    workerId: opts.workerId ?? `worker-${randomUUID().slice(0, 8)}`,
-  });
-  summary.claimed = jobs.length;
-  const resolved = {
-    sender: opts.sender ?? new UnconfiguredMessageSender(),
-    perTenantLimit,
-    batchSize,
-    leaseMs,
-    backoffBaseMs: opts.backoffBaseMs ?? DEFAULT_BACKOFF_BASE_MS,
-    now,
-  };
-  for (const job of jobs) {
-    let outcome: Finish["kind"] | "abandoned";
-    try {
-      outcome = await executeJob(db, job, resolved);
-    } catch (error) {
-      // Unexpected defect: log a safe message and leave the job to lease-expiry recovery.
-      console.error("automation job crashed", { jobId: job.id, error: error instanceof Error ? error.message : "unknown" });
-      outcome = "abandoned";
+  summary.failed += await failExhaustedJobs(db, opts.now ?? new Date(), batchSize);
+  let capped = true; // phase 1 honours the per-tenant tick cap; phase 2 lets idle capacity be used
+  while (summary.claimed < batchSize && !(opts.deadlineAtMs !== undefined && clock() >= opts.deadlineAtMs)) {
+    const now = opts.now ?? new Date(clock());
+    const excluded = capped ? [...perTenant].filter(([, n]) => n >= tickLimit).map(([t]) => t) : [];
+    const jobs = await claimJobs(db, {
+      now,
+      batchSize: Math.min(chunkSize, batchSize - summary.claimed),
+      perTenantLimit,
+      leaseMs,
+      workerId,
+      excludeTenantIds: excluded,
+    });
+    if (jobs.length === 0) {
+      if (capped && excluded.length > 0) {
+        capped = false;
+        continue;
+      }
+      break;
     }
-    switch (outcome) {
-      case "completed": summary.completed++; break;
-      case "delay": summary.delayed++; break;
-      case "retry": summary.retried++; break;
-      case "failed": summary.failed++; break;
-      case "cancelled": summary.cancelled++; break;
-      case "needs_attention": summary.needsAttention++; break;
-      case "paused": summary.paused++; break;
-      default: summary.abandoned++;
+    summary.claimed += jobs.length;
+    for (const j of jobs) perTenant.set(j.tenantId, (perTenant.get(j.tenantId) ?? 0) + 1);
+    for (const job of jobs) {
+      const startedAtMs = clock();
+      const deadlineMs = Math.min(startedAtMs + runTimeoutMs, opts.deadlineAtMs ?? Number.POSITIVE_INFINITY);
+      let outcome: Finish["kind"] | "abandoned";
+      try {
+        outcome = await executeJob(db, job, {
+          now,
+          sender: opts.sender ?? new UnconfiguredMessageSender(),
+          leaseMs,
+          backoffBaseMs: opts.backoffBaseMs ?? DEFAULT_BACKOFF_BASE_MS,
+          sendTimeoutMs,
+          deadlineMs,
+          clock,
+        });
+      } catch (error) {
+        // Unexpected defect: log a safe message and leave the job to lease-expiry recovery.
+        console.error("automation job crashed", { jobId: job.id, error: error instanceof Error ? error.message : "unknown" });
+        outcome = "abandoned";
+      }
+      switch (outcome) {
+        case "completed": summary.completed++; break;
+        case "delay": summary.delayed++; break;
+        case "defer": summary.deferred++; break;
+        case "retry": summary.retried++; break;
+        case "failed": summary.failed++; break;
+        case "cancelled": summary.cancelled++; break;
+        case "needs_attention": summary.needsAttention++; break;
+        case "paused": summary.paused++; break;
+        default: summary.abandoned++;
+      }
+      if (opts.onJobFinished) {
+        try {
+          await opts.onJobFinished({
+            operationId: job.id, tenantId: job.tenantId, storeId: job.storeId, leaseToken: job.token,
+            outcome, startedAtMs, endedAtMs: clock(),
+          });
+        } catch (error) {
+          console.error("automation job hook failed", { jobId: job.id, error: error instanceof Error ? error.message : "unknown" });
+        }
+      }
     }
+    if (!chunked) break; // legacy single pass
   }
   return summary;
 }
-

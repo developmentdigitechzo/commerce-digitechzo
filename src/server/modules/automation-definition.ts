@@ -7,6 +7,7 @@
  */
 import { z } from "zod";
 import { EVENT_NAMES, type EventName } from "./event-names";
+import { HHMM } from "./quiet-hours";
 
 export const MAX_STEPS = 10;
 export const MAX_DELAY_SECONDS = 30 * 24 * 60 * 60;
@@ -64,6 +65,15 @@ export const stopConditionSchema = z.strictObject({
 });
 export type StopCondition = z.infer<typeof stopConditionSchema>;
 
+/** Optional per-automation quiet hours, evaluated in the STORE's timezone when a send step is about to run. */
+export const quietHoursSchema = z
+  .strictObject({
+    start: z.string().regex(HHMM, "Use 24-hour HH:MM, e.g. 21:00."),
+    end: z.string().regex(HHMM, "Use 24-hour HH:MM, e.g. 09:00."),
+    appliesTo: z.enum(["all", "marketing"]).default("all"),
+  })
+  .refine((q) => q.start !== q.end, { message: "Quiet hours must start and end at different times.", path: ["end"] });
+
 export const definitionSchema = z
   .strictObject({
     version: z.literal(1),
@@ -73,6 +83,7 @@ export const definitionSchema = z
     conditions: z.array(conditionSchema).max(10).default([]),
     steps: z.array(stepSchema).min(1).max(MAX_STEPS),
     stop: z.array(stopConditionSchema).max(10).default([]),
+    quietHours: quietHoursSchema.optional(),
   })
   .superRefine((d, ctx) => {
     if (!d.steps.some((s) => s.type === "action")) {

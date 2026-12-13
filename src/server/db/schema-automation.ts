@@ -88,6 +88,8 @@ export const automationRuns = pgTable(
     /** When the next step is due (delay / retry backoff). */
     nextRunAt: timestamp("next_run_at", { withTimezone: true }),
     stopReason: text("stop_reason"),
+    /** Why a queued run is waiting beyond its plain delay (e.g. "quiet_hours"); null when not deferred. */
+    waitingReason: text("waiting_reason"),
     lastError: text("last_error"),
     stepLog: jsonb("step_log").notNull().default([]),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -156,6 +158,45 @@ export const consentRecords = pgTable(
       "cascade",
     ),
     index("consent_lookup_idx").on(t.tenantId, t.storeId, t.contact, t.channel, t.purpose, t.seq),
+  ],
+);
+
+/**
+ * Platform-level worker heartbeat (NOT tenant data, so no tenant_id): one row, key "automation".
+ * Written by the worker tick; read to show "last worker activity" truthfully (null = never ran).
+ */
+export const workerState = pgTable("worker_state", {
+  key: text("key").primaryKey(),
+  lastTickStartedAt: timestamp("last_tick_started_at", { withTimezone: true }),
+  lastTickFinishedAt: timestamp("last_tick_finished_at", { withTimezone: true }),
+  lastTickSummary: jsonb("last_tick_summary"),
+  /** Atomically claimed before each stale-store reconcile so two workers never both run it. */
+  lastReconcileAt: timestamp("last_reconcile_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * TEST outbox: where the development/test sender writes "sent" messages. Nothing here was delivered
+ * to anyone. The recipient is stored masked only. Idempotent per (store, key), like a real provider.
+ */
+export const testOutboxMessages = pgTable(
+  "test_outbox_messages",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    tenantId: uuid("tenant_id").notNull(),
+    storeId: uuid("store_id").notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    channel: text("channel").notNull(),
+    recipientMasked: text("recipient_masked").notNull(),
+    template: text("template").notNull(),
+    purpose: text("purpose").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.tenantId, t.storeId], foreignColumns: [stores.tenantId, stores.id] }).onDelete(
+      "cascade",
+    ),
+    unique("test_outbox_store_key").on(t.tenantId, t.storeId, t.idempotencyKey),
   ],
 );
 

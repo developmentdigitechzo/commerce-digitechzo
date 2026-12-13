@@ -42,7 +42,8 @@ The foundation is built and tested: merchants can sign up, create a draft store 
 | Group | State |
 |---|---|
 | Native commerce: products, stock, cart, checkout, payments, orders, tax, shipping, storefront | Catalogue/inventory in progress; the rest not started; payment, tax and shipping wait on your decisions (D-02, D-05) |
-| Automation (e.g. abandoned checkout recovery) | Engine in progress; templates, consent, screens and approvals not started |
+| Automation worker (runs automations on their own) | Built and tested: bounded tick, leases, per-tenant fairness, quiet hours in the store time zone, runtime metering, stale-store usage recount. **Not running anywhere yet**: someone must call `POST /api/internal/worker-tick` from a scheduler or run `npm run worker` (needs `WORKER_SECRET` / Postgres). Messages go to a local test outbox only; no live provider (founder decision). No merchant screen for runs yet |
+| Automation (e.g. abandoned checkout recovery) | Engine and worker built; templates screen, consent screens and approvals not started |
 | Messaging (WhatsApp/email) | Not started; waiting on D-04 |
 | Event processing | Events are stored but not yet turned into orders, customers or analytics |
 | Connectors | WooCommerce plugin and Shopify not started; encrypted credential storage required first (BL-INT-05) |
