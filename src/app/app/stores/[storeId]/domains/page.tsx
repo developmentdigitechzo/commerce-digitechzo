@@ -150,8 +150,8 @@ export default async function DomainsPage({ params }: { params: Promise<{ storeI
                     <KeyValue label="DNS ownership">{d.dnsStatus === "verified" ? "Verified" : d.dnsStatus === "failed" ? "Does not match" : d.dnsStatus === "pending" ? "Not found yet" : "Not checked"}</KeyValue>
                     <KeyValue label="SSL certificate">{d.sslStatus === "active" ? "Active" : d.sslStatus === "failed" ? "Failed" : "Not verified yet"}</KeyValue>
                     <KeyValue label="Last checked">{d.lastCheckedAt ? formatDateTime(d.lastCheckedAt, store.timezone) : "Never"}</KeyValue>
+                    {d.lastError && d.dnsStatus !== "verified" && <KeyValue label="Last result">{d.lastError}</KeyValue>}
                   </dl>
-                  {d.lastError && d.dnsStatus !== "verified" && <Alert tone="warning">{d.lastError}</Alert>}
                   <Disclosure summary="DNS records to add">
                     <div className="flex flex-col gap-3">
                       <p>Add these at the company where you bought the domain. Changes can take from a few minutes to a day to spread.</p>

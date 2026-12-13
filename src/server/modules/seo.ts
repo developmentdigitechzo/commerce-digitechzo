@@ -120,7 +120,7 @@ async function entityName(db: Db, store: Store, type: SeoEntityType, id: string 
 export async function upsertSeoMeta(db: Db, ctx: TenantContext, storeId: string, input: SeoInput): Promise<SeoMeta> {
   const store = await nativeStore(db, ctx, storeId);
   const data = parse(seoInput, input);
-  const entityId = data.entityType === "home" ? null : (data.entityId ?? null);
+  const entityId = data.entityId ?? null;
   await entityName(db, store, data.entityType, entityId);
   const canonical = data.canonicalUrl ? httpsUrl(data.canonicalUrl, "canonicalUrl", await allowedCanonicalHosts(db, store)) : null;
   const ogImage = data.ogImageUrl ? httpsUrl(data.ogImageUrl, "ogImageUrl") : null;

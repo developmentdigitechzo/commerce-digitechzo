@@ -22,6 +22,13 @@ Standing rule: no paid service, production deployment, live messaging, domain/DN
 | ADR-12 | The 1 GB host baseline is the design constraint until real hosting is measured | Cost directive, C-05 | Small pool, throttled hashing |
 | ADR-13 | StoreHippo is reference-only; nothing copied from it or any other project | Founder rule | |
 | ADR-14 | Work is done on session branches; Definition of Done requires fresh reviewer and bug-hunter agents and shown test evidence | CLAUDE.md | Unverified items are written as "NOT VERIFIED: reason" |
+| ADR-GRW-A1 | Publish/unpublish reuses the store status machine (`active` <-> `paused`); no separate publish table | Existing `storeTransitions` already allowed it; one source of truth | `unpublishStore` in `stores.ts`; publishing again re-runs the checklist |
+| ADR-GRW-A2 | A custom domain is "verified" only when the TXT record `_digitechzo-verify.<host>` equals its own token. SSL is never marked active by the app; "Live" needs DNS verified AND SSL active, so no domain can show "Live" today | SSL cannot be proven from the app; Growth Studio gap analysis section 5 | `ssl_status` stays `unknown`; copy: "SSL is issued by the hosting provider; not verified yet" |
+| ADR-GRW-A3 | The platform address is derived from the store slug and is not a database row; custom domains are rows. The platform address is primary unless a verified custom domain is set primary | Cannot go stale; matches `getPublicStoreBySlug` | `store_domains.kind` only holds `custom` today |
+| ADR-GRW-A4 | A verified custom domain serves its store from `/d/<host>` (rewritten by `proxy.ts`) only when `STORE_DOMAIN_TARGET` is set; unset = custom-domain serving off. Non-primary or www/non-www variants answer 308 to the store's primary verified domain | Avoids capturing unknown hosts (provider URLs, health checks) before hosting is chosen | Env var documented in `.env.example` |
+| ADR-GRW-A5 | Redirects are stored as 301/302 but Next.js sends 308/307 (same permanence). They apply only to paths that would otherwise be 404, so they never hide a live page. At most 500 per store, chains up to 3, no external hosts | Founder brief; framework behaviour | `store_redirects` table |
+| ADR-GRW-A6 | Technical safety bounds, not plan limits: 10 custom domains per store, DNS checks 5 per burst then 1 per 30 s per store, 5,000 URLs per sitemap, 200 products listed in the SEO screen | Rule 10 (bounded work). No price or entitlement value was set | Change only on founder or measured need |
+| ADR-GRW-A7 | SEO screen shows no ranking, search volume or traffic numbers; Open Graph image is a merchant-supplied https link until a media library exists (D-11) | Rule 4 (no fake metrics) | |
 
 ## B. Waiting for the founder
 
@@ -43,3 +50,4 @@ Standing rule: no paid service, production deployment, live messaging, domain/DN
 | D-14 | Invoice format and tax layout for the launch market must be reviewed by a tax professional before documents are called invoices | Ship "receipt/bill" wording first; add statutory fields after review | Before invoices go live | BL-OPS-06; see UNIFIED_OPS.md |
 | D-15 | Interface languages for first release | Tamil + English with a string layer | Before UX phase | BL-OPS-13 |
 | D-16 | POS first release without offline mode and without printer/scanner hardware | Yes | Before POS | BL-OPS-05, -14 |
+| D-GRW-A1 | Which host issues SSL certificates for merchant custom domains, and what DNS target (CNAME hostname or IP) should merchants point to? | Depends on D-01 hosting and D-12 domains. Until answered `STORE_DOMAIN_TARGET` stays empty, the domains screen says "not configured", and no domain can become live | Before pilot | BL-GRW-A01 (live custom domains) |
