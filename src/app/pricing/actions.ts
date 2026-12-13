@@ -8,6 +8,6 @@ import { CURRENCY_COOKIE, isSelectableCurrency } from "@/lib/locale/currency";
 export async function setCurrencyAction(fd: FormData) {
   const value = String(fd.get("currency") ?? "").toUpperCase();
   if (!isSelectableCurrency(value)) return;
-  (await cookies()).set(CURRENCY_COOKIE, value, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax", httpOnly: true });
+  (await cookies()).set(CURRENCY_COOKIE, value, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax", httpOnly: true, secure: process.env.NODE_ENV === "production" });
   revalidatePath("/pricing");
 }

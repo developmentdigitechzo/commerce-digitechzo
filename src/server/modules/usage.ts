@@ -8,7 +8,7 @@
  * - `getUsageOverview` is the tenant-scoped read used by merchant screens.
  * Usage never blocks anything here: enforcement is a separate, later phase.
  */
-import { and, count, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, count, eq, gte, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/server/db/factory";
 import { products, stores, usageCounters, usageRecords, variants } from "@/server/db/schema";
@@ -261,7 +261,8 @@ export async function getUsageOverview(
 ): Promise<{ storeId: string; days: number; lines: UsageLine[] }> {
   authorize(ctx, "usage.read");
   await requireStore(db, ctx, storeId);
-  const days = Math.min(Math.max(Math.trunc(opts.days ?? 30), 1), 366);
+  const requested = Number.isFinite(opts.days) ? Math.trunc(opts.days as number) : 30;
+  const days = Math.min(Math.max(requested, 1), 366);
   const now = opts.now ?? new Date();
   const from = new Date(now.getTime() - (days - 1) * 86_400_000);
   const fromPeriod = dayPeriod(from);
@@ -269,7 +270,13 @@ export async function getUsageOverview(
   const rows = await db
     .select()
     .from(usageCounters)
-    .where(and(eq(usageCounters.tenantId, ctx.tenantId), eq(usageCounters.storeId, storeId)))
+    .where(
+      and(
+        eq(usageCounters.tenantId, ctx.tenantId),
+        eq(usageCounters.storeId, storeId),
+        or(eq(usageCounters.period, GAUGE_PERIOD), and(gte(usageCounters.period, fromPeriod), lte(usageCounters.period, dayPeriod(now)))),
+      ),
+    )
     .limit(5000);
 
   const lines: UsageLine[] = [];
@@ -296,10 +303,15 @@ export async function getUsageOverview(
         : inWindow.some((r) => r.accuracy === "reconciled")
           ? "reconciled"
           : "exact";
+      // Counters bumped by the platform itself ("intake") are exact: no rows simply means none happened.
+      // Recorded/reconciled metrics with no rows were never measured: say so instead of showing a confident zero.
+      const measured = def.ingestVia === "intake" || inWindow.length > 0;
       lines.push({
         metric, label: def.label, unit: def.unit, kind: def.kind,
-        quantity: inWindow.reduce((s, r) => s + r.quantity, 0),
-        accuracy, measured: true, source: def.source,
+        quantity: measured ? inWindow.reduce((s, r) => s + r.quantity, 0) : null,
+        accuracy: measured ? accuracy : null,
+        measured,
+        source: measured ? def.source : "not measured yet",
         windowStart: `${fromPeriod}T00:00:00.000Z`, windowEnd: now.toISOString(), asOf: null,
       });
     }

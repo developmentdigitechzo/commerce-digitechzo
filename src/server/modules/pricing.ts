@@ -31,6 +31,8 @@ export interface PricingView {
   prices: PublicPrice[];
   /** Currencies that have at least one approved price, for the selector. */
   availableCurrencies: string[];
+  /** Plans that have an approved price in another currency but not in the one shown. */
+  missingPlans: string[];
 }
 
 async function approvedRows(db: Db, now: Date) {
@@ -65,7 +67,10 @@ export async function getPricingView(
       amountMinor: r.amountMinor,
       display: formatMinor(r.amountMinor, r.currency),
     }));
+  const shownKeys = new Set(prices.map((p) => p.planKey));
+  const missingPlans = Array.from(new Map(rows.filter((r) => !shownKeys.has(r.planKey)).map((r) => [r.planKey, r.planName])).values());
   return {
+    missingPlans,
     currency: shown,
     requestedCurrency,
     usedFallback: prices.length > 0 && shown !== requestedCurrency,

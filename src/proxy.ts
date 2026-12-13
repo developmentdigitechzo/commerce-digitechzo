@@ -23,6 +23,12 @@ export function proxy(request: NextRequest) {
   headers.delete("x-sf-chrome");
 
   const { pathname } = request.nextUrl;
+  // A malformed percent-escape would make Next fail while decoding a dynamic segment (HTTP 500). It is just a missing page.
+  try {
+    decodeURIComponent(pathname);
+  } catch {
+    return new NextResponse("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "x-robots-tag": "noindex" } });
+  }
   const decision = decideStorefrontRoute(
     { host: request.headers.get("host"), forwardedHost: request.headers.get("x-forwarded-host"), pathname },
     routingConfig(),

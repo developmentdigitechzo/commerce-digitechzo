@@ -131,13 +131,16 @@ export async function updateStorefrontTheme(db: Db, ctx: TenantContext, storeId:
 }
 
 export function templateTextRemains(body: string): boolean {
-  return body.includes(TEMPLATE_MARKER);
+  return body.toUpperCase().includes(TEMPLATE_MARKER.toUpperCase());
 }
 
 export async function updateStorePage(db: Db, ctx: TenantContext, storeId: string, pageId: string, input: PageInput): Promise<StorePage> {
   const store = await nativeStore(db, ctx, storeId);
   if (!z.uuid().safeParse(pageId).success) throw new DomainError("not_found", "Page not found.");
   const data = parse(pageInput, input);
+  if (data.published && !data.body.trim()) {
+    throw new DomainError("validation", "Please correct the highlighted fields.", { body: "Write some content before publishing this page." });
+  }
   if (data.published && templateTextRemains(data.body)) {
     throw new DomainError("validation", "Please correct the highlighted fields.", {
       body: `Replace the ${TEMPLATE_MARKER} placeholder text with your own wording, and review it with your own advisor, before publishing.`,

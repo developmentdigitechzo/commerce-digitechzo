@@ -33,7 +33,7 @@ function Hero({ ctx, tagline, empty }: { ctx: SfContext; tagline: string; empty:
         <h1 id="sf-hero" className="font-sf-display text-4xl leading-[1.1] text-sf-text sm:text-5xl lg:text-6xl" data-testid="hero-title">
           {tagline || ctx.storeName}
         </h1>
-        {tagline && <p className="mt-3 text-sm uppercase tracking-[0.2em] text-sf-accent-text">{ctx.storeName}</p>}
+        {tagline && <p className="mt-3 max-w-full break-words text-sm uppercase tracking-[0.2em] text-sf-accent-text">{ctx.storeName}</p>}
         {!empty && (
           <div className="mt-7 flex flex-wrap gap-3">
             <SfButtonLink href={ctx.href("/shop")}>

@@ -56,5 +56,6 @@ export function parsePageBody(body: string): PageBlock[] {
 export function firstParagraph(body: string, max = 220): string {
   const p = parsePageBody(body).find((b): b is Extract<PageBlock, { type: "p" }> => b.type === "p");
   if (!p) return "";
-  return p.text.length <= max ? p.text : `${p.text.slice(0, max - 1).trimEnd()}…`;
+  const chars = Array.from(p.text);
+  return chars.length <= max ? p.text : `${chars.slice(0, max - 1).join("").trimEnd()}…`;
 }

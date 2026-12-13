@@ -118,6 +118,11 @@ function clampSize(size: unknown, fallback = 24): number {
   return Number.isFinite(n) ? Math.min(MAX_PAGE_SIZE, Math.max(1, Math.trunc(n))) : fallback;
 }
 
+/** Public input must never reach the database with control characters (a NUL makes Postgres throw). */
+function clean(value: string): string {
+  return value.replace(/[\u0000-\u001f\u007f]/g, "").trim();
+}
+
 export interface ListPublicProductsOptions {
   category?: string;
   q?: string;
@@ -129,8 +134,8 @@ export interface ListPublicProductsOptions {
 export async function listPublicProducts(db: Db, store: PublicStoreRef, opts: ListPublicProductsOptions = {}): Promise<PublicProductPage> {
   const page = clampPage(opts.page);
   const pageSize = clampSize(opts.pageSize);
-  const q = (opts.q ?? "").trim().slice(0, MAX_QUERY_LENGTH);
-  const categorySlug = (opts.category ?? "").trim().toLowerCase().slice(0, 80);
+  const q = clean(opts.q ?? "").slice(0, MAX_QUERY_LENGTH);
+  const categorySlug = clean(opts.category ?? "").toLowerCase().slice(0, 80);
   const sort: ProductSort = PRODUCT_SORTS.includes(opts.sort as ProductSort) ? (opts.sort as ProductSort) : "newest";
 
   const filters = and(
@@ -212,7 +217,7 @@ export async function listPublicProducts(db: Db, store: PublicStoreRef, opts: Li
 }
 
 export async function getPublicProduct(db: Db, store: PublicStoreRef, productSlug: string): Promise<PublicProduct | null> {
-  const slug = productSlug.trim().toLowerCase().slice(0, 80);
+  const slug = clean(productSlug).toLowerCase().slice(0, 80);
   if (!slug) return null;
   const [p] = await db
     .select({
@@ -372,7 +377,7 @@ export async function listPublicPages(db: Db, store: PublicStoreRef): Promise<Pu
 }
 
 export async function getPublicPage(db: Db, store: PublicStoreRef, pageSlug: string): Promise<PublicPage | null> {
-  const slug = pageSlug.trim().toLowerCase().slice(0, 80);
+  const slug = clean(pageSlug).toLowerCase().slice(0, 80);
   if (!slug) return null;
   const [p] = await db
     .select({ slug: storePages.slug, title: storePages.title, body: storePages.body })

@@ -2,7 +2,7 @@ import { and, asc, eq, gt } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import type { Db } from "@/server/db/factory";
-import { products, stores, type Store } from "@/server/db/schema";
+import { products, stores, tenants, type Store } from "@/server/db/schema";
 import { isSupportedCountry, isSupportedCurrency, isSupportedTimezone } from "@/lib/locale-options";
 import { authorize, type TenantContext } from "@/server/tenancy/permissions";
 import { recordAudit } from "./audit";
@@ -194,6 +194,12 @@ export async function publishStore(db: Db, ctx: TenantContext, storeId: string):
 
 /** Public lookup for storefront routing: native stores only. The caller decides what a draft store may show publicly. */
 export async function getPublicStoreBySlug(db: Db, slug: string): Promise<Store | null> {
-  const [s] = await db.select().from(stores).where(and(eq(stores.slug, slug.toLowerCase()), eq(stores.mode, "native"))).limit(1);
-  return s ?? null;
+  // A suspended or closed merchant's store is not public: it reads exactly like a missing one.
+  const [row] = await db
+    .select({ store: stores })
+    .from(stores)
+    .innerJoin(tenants, eq(tenants.id, stores.tenantId))
+    .where(and(eq(stores.slug, slug.toLowerCase()), eq(stores.mode, "native"), eq(tenants.status, "active")))
+    .limit(1);
+  return row?.store ?? null;
 }

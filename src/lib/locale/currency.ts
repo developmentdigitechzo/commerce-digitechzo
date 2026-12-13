@@ -34,15 +34,28 @@ export function isSelectableCurrency(code: string | null | undefined): code is s
   return !!code && selectableCurrencies.includes(code);
 }
 
-/** Extracts the first region subtag from Accept-Language, e.g. "ta-IN,en;q=0.8" → "IN". */
+/**
+ * Picks the best supported region from Accept-Language: honours q-weights (highest first) and accepts
+ * "en-IN", "en_IN" and script forms such as "ms-Latn-MY". Unsupported regions are skipped.
+ */
 function regionFromAcceptLanguage(value: string | null | undefined): string | null {
   if (!value) return null;
-  for (const part of value.split(",").slice(0, 8)) {
-    const tag = part.split(";")[0]?.trim();
-    const m = tag ? /^[a-z]{2,3}-([A-Za-z]{2})$/.exec(tag) : null;
-    if (m?.[1]) return m[1].toUpperCase();
-  }
-  return null;
+  const candidates: { region: string; q: number; order: number }[] = [];
+  value
+    .split(",")
+    .slice(0, 12)
+    .forEach((part, order) => {
+      const [rawTag, ...params] = part.split(";");
+      const tag = rawTag?.trim();
+      const m = tag ? /^[a-z]{2,3}(?:[-_][A-Za-z]{4})?[-_]([A-Za-z]{2})$/.exec(tag) : null;
+      if (!m?.[1]) return;
+      const qParam = params.map((p) => /^\s*q\s*=\s*([0-9.]+)\s*$/.exec(p)?.[1]).find(Boolean);
+      const q = qParam === undefined ? 1 : Number(qParam);
+      if (!Number.isFinite(q) || q <= 0) return;
+      candidates.push({ region: m[1].toUpperCase(), q, order });
+    });
+  candidates.sort((x, y) => y.q - x.q || x.order - y.order);
+  return candidates.find((c) => currencyForCountry(c.region))?.region ?? null;
 }
 
 export function resolveVisitorCurrency(input: {

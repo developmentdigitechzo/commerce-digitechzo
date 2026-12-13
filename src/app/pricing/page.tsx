@@ -63,6 +63,12 @@ export default async function PricingPage() {
           </p>
         ) : null}
 
+        {!view.usedFallback && view.missingPlans.length > 0 ? (
+          <p role="status" className="mt-4 max-w-2xl rounded-md border border-graphite-200 bg-graphite-50 px-3 py-2 text-sm text-graphite-700">
+            {view.missingPlans.join(", ")} {view.missingPlans.length === 1 ? "is" : "are"} not priced in {view.currency} yet. Nothing is converted for you.
+          </p>
+        ) : null}
+
         <div className="mt-8">
           {view.prices.length === 0 ? (
             <EmptyState
