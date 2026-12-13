@@ -15,6 +15,7 @@ import { CartView } from "./commerce/cart-view";
 import { CheckoutView } from "./commerce/checkout-view";
 import { OrderView } from "./commerce/order-view";
 import { onlinePaymentProviderId } from "@/server/payments";
+import { toLocationPath } from "@/lib/redirect-rules";
 import { ClosedView, ContentPageView, HomeView, ProductView, ShopView, jsonLdString, productJsonLd } from "./views";
 
 export interface StorefrontTarget {
@@ -131,7 +132,7 @@ export async function StorefrontRoute({ target, segments, sp }: { target: Storef
     if (!target.preview) {
       // Merchant redirects apply to unknown paths only, so they can never hide a live page.
       const hit = await loadPublicRedirect(target.store, `/${segments.join("/")}`);
-      if (hit) (hit.status === 301 ? permanentRedirect : redirect)(`${target.basePath}${hit.toPath}`);
+      if (hit) (hit.status === 301 ? permanentRedirect : redirect)(`${target.basePath}${toLocationPath(hit.toPath)}`);
     }
     notFound();
   }

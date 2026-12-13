@@ -27,25 +27,76 @@ function basicPath(raw: string, label: string): PathCheck {
   return { ok: true, path: v };
 }
 
+/** Characters that are invisible, reorder text or act as whitespace once decoded: never accepted in a path. */
+const UNSAFE_DECODED = /[\u0000-\u001f\u007f-\u009f\s\u00ad\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u2069\u3164\ufeff]/;
+const decoder = new TextDecoder("utf-8", { fatal: true });
+
 /**
- * ONE normaliser for both sides of a redirect, so the loop check compares like with like:
- * collapse repeated slashes, strip the trailing slash (before any query), lowercase the PATH only (the query is
- * kept as typed), decode percent-escapes of unreserved characters and fold the hex case of the rest. Dot segments
- * ("/./", "/../") are refused: they would hide a loop behind a browser-side rewrite.
+ * Canonical path text. ONE form for every spelling of a path: valid UTF-8 percent-escapes of non-ASCII characters are
+ * decoded to Unicode (NFC), raw Unicode stays Unicode, unreserved ASCII escapes are decoded and every other escape is
+ * kept with upper-case hex. A malformed escape ("/%", "/%zz") or invalid UTF-8 ("/%FF") is refused.
+ */
+function canonicalPathText(p: string, label: string): PathCheck {
+  const bad = (what: string): PathCheck => ({ ok: false, error: `The ${label} path ${what}` });
+  if (!p.isWellFormed()) return bad("contains an invalid character.");
+  if (/%(?![0-9a-fA-F]{2})/.test(p)) return bad("has a broken “%” escape. Use the page address as shown in your browser.");
+  let out = "";
+  for (let i = 0; i < p.length; ) {
+    if (p[i] !== "%") {
+      out += p[i];
+      i += 1;
+      continue;
+    }
+    const bytes: number[] = [];
+    while (p[i] === "%") {
+      bytes.push(parseInt(p.slice(i + 1, i + 3), 16));
+      i += 3;
+    }
+    for (let k = 0; k < bytes.length; ) {
+      const b = bytes[k]!;
+      if (b < 0x80) {
+        const ch = String.fromCharCode(b);
+        out += /[A-Za-z0-9\-._~]/.test(ch) ? ch : `%${b.toString(16).toUpperCase().padStart(2, "0")}`;
+        k += 1;
+        continue;
+      }
+      let end = k;
+      while (end < bytes.length && bytes[end]! >= 0x80) end += 1;
+      try {
+        out += decoder.decode(Uint8Array.from(bytes.slice(k, end)));
+      } catch {
+        return bad("has an invalid “%” escape sequence.");
+      }
+      k = end;
+    }
+  }
+  out = out.normalize("NFC");
+  if (UNSAFE_DECODED.test(out)) return bad("cannot contain hidden, direction or space characters.");
+  return { ok: true, path: out };
+}
+
+/**
+ * ONE normaliser for both sides of a redirect (and for the request path at lookup), so the loop check and the match
+ * compare like with like: canonical text (see `canonicalPathText`), repeated slashes collapsed, trailing slash stripped
+ * (before any query), the PATH lowercased (the query is kept as typed). Dot segments ("/./", "/../", also when
+ * percent-encoded) are refused: they would hide a loop behind a browser-side rewrite.
  */
 function normalizePath(path: string, label: string): PathCheck {
   const q = path.indexOf("?");
-  let p = q === -1 ? path : path.slice(0, q);
+  const rawPath = q === -1 ? path : path.slice(0, q);
   const query = q === -1 ? "" : path.slice(q + 1);
-  p = p.replace(/%([0-9a-fA-F]{2})/g, (m, hex: string) => {
-    const ch = String.fromCharCode(parseInt(hex, 16));
-    return /[A-Za-z0-9\-._~]/.test(ch) ? ch : `%${hex.toUpperCase()}`;
-  });
-  p = p.replace(/\/{2,}/g, "/");
+  const c = canonicalPathText(rawPath, label);
+  if (!c.ok) return c;
+  let p = c.path.replace(/\/{2,}/g, "/");
   if (p.length > 1) p = p.replace(/\/+$/, "");
-  p = p.toLowerCase().replace(/%[0-9a-f]{2}/g, (m) => m.toUpperCase());
+  p = p.toLowerCase().replace(/%[0-9a-f]{2}/g, (m) => m.toUpperCase()).normalize("NFC");
   if (p.split("/").some((seg) => seg === "." || seg === "..")) return { ok: false, error: `The ${label} path cannot contain “.” or “..” parts.` };
   return { ok: true, path: query ? `${p}?${query}` : p };
+}
+
+/** A stored (canonical, possibly Unicode) path made safe for a Location header: non-ASCII characters are percent-encoded. */
+export function toLocationPath(path: string): string {
+  return path.replace(/[^\x00-\x7f]+/g, (m) => encodeURIComponent(m));
 }
 
 /** Source path: path only (no query), no trailing slash except "/". */

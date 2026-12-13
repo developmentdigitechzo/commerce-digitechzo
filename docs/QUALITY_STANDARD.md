@@ -95,6 +95,19 @@ Phase A (domains, SEO) review and bug hunt (13 Dec 2026), all fixed with regress
 | PA-13 | S3 | `example.org.` (trailing dot) did not resolve | Fixed |
 | PA-14 | S4 | `updateRedirect` was an exported function with no UI or action | Removed with its tests (edit = delete and add again) |
 
+Review 2 of the domains, SEO and brand pass (13 Dec 2026), regression tests in `tests/*/review-fixes-2.test.ts` (no migration):
+
+| ID | Sev | Defect | Resolution |
+|---|---|---|---|
+| RV2-01 | S2 | A once-verified domain downgraded later was treated as an expired claim after 14 days and could never be re-verified | Fixed: expiry only when never verified |
+| RV2-02 | S3 | One manual DNS check without a record downgraded a verified domain at once | Fixed: same 3-miss rule as the background check |
+| RV2-03 | S2 | A stale verified claim blocked the real owner forever while re-verification was off by default | Fixed: owner's proof re-checks the holder and releases it; re-verification default 20 per pass |
+| RV2-04 | S2 | Redirects with non-ASCII paths never matched (raw vs percent-encoded) | Fixed: one canonical NFC form; malformed escapes rejected |
+| RV2-05 | S2 | Contact scrub bypassed by Unicode dashes and digits glued to letters | Fixed; input capped at 5000 characters inside the function |
+| RV2-06 | S3 | A lone surrogate crashed a save with a raw database error | Fixed: validation error |
+| RV2-07 | S3 | Claim checker missed Arabic/Hebrew prefixes, lookalike letters, invisible joiners, hyphen/underscore | Fixed best effort (warning only); known limit: not every script or lookalike is covered |
+| RV2-08..15 | S3-S4 | Single-letter claims, SEO hidden characters, canonical port, cap counting expired rows, robots/sitemap on alias hosts, form state, hung DNS lookup, routing note | Fixed or documented, see BACKLOG RV2-08..15 |
+
 Closing rule: a defect is closed only with a regression test or a written reason (standard section 12). 
 ## 4. Release gate (standard section 13) and what blocks launch today
 

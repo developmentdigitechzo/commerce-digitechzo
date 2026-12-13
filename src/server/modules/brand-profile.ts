@@ -49,6 +49,7 @@ function text(max: number, label: string, opts: { multiline?: boolean } = {}) {
     .string({ error: `${label} must be text.` })
     .trim()
     .max(max, `${label} can be at most ${max} characters.`)
+    .refine((v) => v.isWellFormed(), "Remove invalid or broken characters.")
     .refine((v) => !control.test(v), "Remove special control characters.")
     .refine((v) => !looksLikeHtml(v), NO_HTML);
 }
@@ -62,7 +63,8 @@ const claimList = (label: string) =>
         .pipe(
           z
             .string()
-            .refine(claimLengthOk, `Each claim needs at least ${LIMITS.claimMin} characters (one character is allowed only for a non-Latin letter such as 癌).`)
+            .refine((v) => v.isWellFormed(), "Remove invalid or broken characters.")
+            .refine(claimLengthOk, `Each claim needs at least ${LIMITS.claimMin} characters (one character is allowed only for a Chinese, Japanese or Korean character such as 癌).`)
             .max(LIMITS.claimMax, `Each claim can be at most ${LIMITS.claimMax} characters.`)
             .refine((v) => !CONTROL_ANY.test(v), "Remove special control characters.")
             .refine((v) => !looksLikeHtml(v), NO_HTML),
@@ -401,16 +403,22 @@ function asciiDigit(ch: string): string {
   return v;
 }
 
+/** Input cap inside the scrubber itself (callers cap too). Text past it is dropped, never passed through unscrubbed. */
+export const SCRUB_MAX_CHARS = 5000;
+/** Digit separators: space, brackets, dot, ASCII and Unicode dashes/minus (U+2010-2015, U+2212), middle dot, underscore, slash. */
+const PHONE_SEP = "[\\s().\\-/\\u2010-\\u2015\\u2212\\u00b7_]";
+const PHONE_RE = new RegExp(`(?<!\\d)\\+?\\d(?:${PHONE_SEP}{0,3}\\d){6,}`, "gu");
+const EMAIL_RE = /[\p{L}\p{N}\p{M}._%+-]{1,64}@[\p{L}\p{N}\p{M}.-]{1,255}\.[\p{L}\p{M}]{2,}/gu;
+
 /**
- * Contact details never belong in a prompt: strip emails and phone-like numbers from merchant text.
- * Runs on NFKC-normalized text with every Unicode digit mapped to ASCII, so fullwidth or
- * Indic digits cannot slip past and come back as a plain number after redaction.
+ * Contact details never belong in a prompt: strip emails and phone-like numbers (7+ digits) from merchant text.
+ * Runs on NFKC-normalized text with every Unicode digit mapped to ASCII, so fullwidth or Indic digits cannot slip
+ * past. Digits glued to letters ("whatsapp9876543210") and Unicode dashes between digits are still numbers; runs under
+ * 7 digits ("size 12", "100% cotton", years, short model codes) are left alone. Linear: bounded quantifiers only.
  */
 export function scrubContactDetails(s: string): string {
-  const t = s.normalize("NFKC").replace(/\p{Nd}/gu, asciiDigit);
-  return t
-    .replace(/[\p{L}\p{N}\p{M}._%+-]+@[\p{L}\p{N}\p{M}.-]+\.[\p{L}\p{M}]{2,}/gu, "[contact removed]")
-    .replace(/(?<![\p{L}\p{N}])\+?\d(?:[\s().\-/]{0,3}\d){6,}(?![\p{L}\p{N}])/gu, "[contact removed]");
+  const t = s.slice(0, SCRUB_MAX_CHARS).normalize("NFKC").replace(/\p{Nd}/gu, asciiDigit);
+  return t.replace(EMAIL_RE, "[contact removed]").replace(PHONE_RE, "[contact removed]");
 }
 
 const CURRENCY_WORDS = "rs|inr|usd|eur|gbp|aed|sgd|lkr|myr|idr|cad|aud|rupees?|dollars?";

@@ -121,12 +121,13 @@ describe("B10 looksLikeHtml event handlers", () => {
 
 describe("B11 single-character claims", () => {
   const ok = (c: string) => brandProfileInput.safeParse({ ...valid(), prohibitedClaims: [c] }).success;
-  it("allows one CJK or non-Latin grapheme", () => {
+  it("allows one Han, kana or Hangul grapheme (single letters of other scripts are no longer accepted: review-fixes-2)", () => {
     expect(ok("癌")).toBe(true);
-    expect(ok("दवा".slice(0, 1))).toBe(true);
-    expect(ok("க")).toBe(true);
-    expect(ok("கு")).toBe(true); // one grapheme, two code points
     expect(ok("𠀀")).toBe(true); // astral CJK ideograph, UTF-16 length 2
+    expect(ok("आ")).toBe(false);
+    expect(ok("க")).toBe(false);
+    expect(ok("கு")).toBe(false);
+    expect(ok("கு".repeat(1) + "க")).toBe(true); // two graphemes are fine
   });
   it("keeps Latin letters, digits and symbols invalid and empty invalid", () => {
     for (const bad of ["a", "Z", "5", "#", "é", " ", ""]) expect(ok(bad), JSON.stringify(bad)).toBe(false);

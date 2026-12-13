@@ -11,6 +11,12 @@ export function AddDomainForm({ storeId }: { storeId: string }) {
   const fe = state.fieldErrors ?? {};
   // The confirmation box appears only for international names: typed with non-ASCII letters, or after the server asked.
   const [typed, setTyped] = useState("");
+  // After a successful add the input is emptied, so the confirmation box must go too (adjust state while rendering, not in an effect).
+  const [seen, setSeen] = useState(state);
+  if (state !== seen) {
+    setSeen(state);
+    if (state.ok) setTyped("");
+  }
   const needsAck = /[^\x00-\x7f]/.test(typed) || /(^|\.)xn--/i.test(typed) || Boolean(fe.acknowledgeIdn);
   return (
     <form action={action} className="flex flex-col gap-3" noValidate data-testid="add-domain-form">

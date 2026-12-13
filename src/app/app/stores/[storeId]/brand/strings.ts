@@ -2,6 +2,8 @@
  * Every visible string of the Brand page lives here so a later Tamil translation pass
  * (docs D-15) only has to replace this one file. No i18n library exists yet.
  */
+import { CLAIM_CHECK_BEST_EFFORT_NOTE } from "@/lib/brand-profile";
+
 export const S = {
   title: "Brand profile",
   intro: "Tell DigiTechzo how your brand sounds and what you can and cannot promise. This is the only place this information is kept.",
@@ -47,7 +49,7 @@ export const S = {
   approvedClaims: "Claims you are happy to make",
   approvedHint: "Short statements that are true for your business, for example “Free returns within 7 days”.",
   prohibitedClaims: "Phrases never to use",
-  prohibitedHint: "Anything you must not promise, for example “cures”, “guaranteed results”.",
+  prohibitedHint: `Anything you must not promise, for example “cures”, “guaranteed results”. ${CLAIM_CHECK_BEST_EFFORT_NOTE}`,
   claimPlaceholder: "Type a phrase and press Add",
   add: "Add",
   removeClaim: (c: string) => `Remove ${c}`,

@@ -82,8 +82,10 @@ describe("#1 domain squatting: only a VERIFIED row holds a hostname", () => {
     const okB = await verifyDomain(db, b.ctx, claimB.id, proof(claimB));
     expect(okB.outcome).toBe("verified");
     expect(await resolvePublicHost(db, "victim.example.org")).toMatchObject({ kind: "serve", store: { id: b.store.id } });
-    // A's row stays unverified. A cannot verify, even if a record with A's token appeared, while B holds the name.
-    const err = await verifyDomain(db, a.ctx, claimA.id, proof(claimA)).catch((e) => e);
+    // A's row stays unverified. A cannot verify, even if a record with A's token appeared, while B STILL proves the name
+    // (both tokens are present in DNS here; if B's record were gone, B's stale claim would lapse instead: review-fixes-2).
+    const both = fakeResolver({ [txtRecordName(claimA.hostname)]: [[txtRecordValue(claimA.verificationToken)], [txtRecordValue(claimB.verificationToken)]] });
+    const err = await verifyDomain(db, a.ctx, claimA.id, both).catch((e) => e);
     expect(err).toMatchObject({ code: "conflict" });
     const blob = JSON.stringify([err.message, err.fieldErrors]);
     for (const secret of [b.ctx.tenantId, b.store.id, b.store.slug!, "Aurora"]) expect(blob).not.toContain(secret);
