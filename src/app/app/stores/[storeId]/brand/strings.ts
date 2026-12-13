@@ -5,7 +5,7 @@
 export const S = {
   title: "Brand profile",
   intro: "Tell DigiTechzo how your brand sounds and what you can and cannot promise. This is the only place this information is kept.",
-  privacyNote: "Used by AI only after you approve. AI never sees other merchants’ data.",
+  privacyNote: "Used by AI only after you approve. AI never sees other merchants’ data. No stored prices are sent; price-looking text in product names is removed.",
   notBuiltNote: "AI writing tools are not available yet. Nothing here is sent to any AI service today.",
   completeness: (pct: number) => `${pct}% complete`,
   missingTitle: "Still to fill in",
@@ -88,7 +88,7 @@ export const S = {
   restoredFrom: (v: number) => `Restored from version ${v}`,
   restore: "Restore this version",
   restoring: "Restoring…",
-  restoreHint: "Restoring creates a new version. Older versions are never deleted.",
+  restoreHint: "Restoring creates a new version. The app never edits or deletes older versions.",
   current: "Current",
   fieldNames: {
     brandName: "brand name",

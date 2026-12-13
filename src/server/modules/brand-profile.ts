@@ -1,7 +1,7 @@
 /**
  * Brand knowledge profile (Growth Studio Phase G).
  * One profile per store, loaded strictly by ctx.tenantId + storeId (another tenant's store is `not_found`).
- * Every save appends an immutable version row so changes are auditable and revertable.
+ * Every save appends a version row; the app never edits or deletes history rows (only the store cascade removes them), so changes are auditable and revertable.
  * Nothing here calls an AI provider. `buildAiBrandContext` only prepares the minimum, redacted,
  * size-capped context that a later, approved AI flow may send through the AI gateway.
  */
@@ -20,6 +20,10 @@ import {
   LIMITS,
   brandProfileCompleteness,
   checkTextAgainstClaims,
+  claimLengthOk,
+  countPhraseOccurrences,
+  foldForMatch,
+  foldVariants,
   emptyBrandContent,
   looksLikeHtml,
   normalizeClaim,
@@ -58,7 +62,7 @@ const claimList = (label: string) =>
         .pipe(
           z
             .string()
-            .min(LIMITS.claimMin, `Each claim needs at least ${LIMITS.claimMin} characters.`)
+            .refine(claimLengthOk, `Each claim needs at least ${LIMITS.claimMin} characters (one character is allowed only for a non-Latin letter such as 癌).`)
             .max(LIMITS.claimMax, `Each claim can be at most ${LIMITS.claimMax} characters.`)
             .refine((v) => !CONTROL_ANY.test(v), "Remove special control characters.")
             .refine((v) => !looksLikeHtml(v), NO_HTML),
@@ -69,7 +73,7 @@ const claimList = (label: string) =>
     .transform((a) => {
       const seen = new Set<string>();
       return a.filter((c) => {
-        const k = c.toLowerCase();
+        const k = foldForMatch(c);
         if (seen.has(k)) return false;
         seen.add(k);
         return true;
@@ -122,13 +126,22 @@ export const brandProfileInput = z
     /** Optimistic concurrency: the version the editor started from (0 = nothing saved yet). */
     expectedVersion: z.number().int().min(0).optional(),
   })
-  .refine(
-    (v) => {
-      const banned = new Set(v.prohibitedClaims.map((c) => c.toLowerCase()));
-      return !v.approvedClaims.some((c) => banned.has(c.toLowerCase()));
-    },
-    { path: ["approvedClaims"], message: "A claim cannot be both approved and prohibited." },
-  );
+  .superRefine((v, ctx) => {
+    // Same folding as the claim checker: case, width forms and zero-width tricks cannot hide a conflict.
+    const banned = v.prohibitedClaims.map((raw) => ({ raw, folded: foldVariants(raw) })).filter((b) => b.folded[0]);
+    for (const approved of v.approvedClaims) {
+      const folded = foldVariants(approved);
+      const clash = banned.find((b) => countPhraseOccurrences(folded[0], b.folded[0]) > 0 || countPhraseOccurrences(folded[1], b.folded[1]) > 0);
+      if (clash) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["approvedClaims"],
+          message: `A claim cannot be both approved and prohibited: approved "${approved}" contains the prohibited phrase "${clash.raw}".`,
+        });
+        return;
+      }
+    }
+  });
 export type BrandProfileInput = z.input<typeof brandProfileInput>;
 
 function parseInput(input: unknown) {
@@ -365,20 +378,56 @@ export interface AiBrandContext {
     prohibitedClaims: string[];
     regulatedCategory: boolean;
   };
-  /** Name, category and a short description only. Never prices, stock, customers or orders. */
+  /** Name, category and a short description only. No stored prices, stock, customers or orders; price-looking text in names is removed. */
   products: { name: string; category: string | null; shortDescription: string }[];
   /** Prompt-ready text built from the redacted fields above. */
   text: string;
   /** Number of secrets/card numbers removed from the fields by the redaction step. */
   redactions: number;
+  /** True when anything was left out: products beyond the limit, products or sections dropped, or text trimmed. */
   truncated: boolean;
 }
 
-/** Contact details never belong in a prompt: strip emails and phone-like numbers from merchant text. */
+const digitValueCache = new Map<string, string>();
+/** Maps any Unicode decimal digit (Devanagari, Tamil, Arabic-Indic, fullwidth...) to ASCII 0-9. */
+function asciiDigit(ch: string): string {
+  const hit = digitValueCache.get(ch);
+  if (hit) return hit;
+  const cp = ch.codePointAt(0)!;
+  let start = cp;
+  while (start > 0 && cp - start < 50 && /^\p{Nd}$/u.test(String.fromCodePoint(start - 1))) start--;
+  const v = String((cp - start) % 10);
+  digitValueCache.set(ch, v);
+  return v;
+}
+
+/**
+ * Contact details never belong in a prompt: strip emails and phone-like numbers from merchant text.
+ * Runs on NFKC-normalized text with every Unicode digit mapped to ASCII, so fullwidth or
+ * Indic digits cannot slip past and come back as a plain number after redaction.
+ */
 export function scrubContactDetails(s: string): string {
-  return s
-    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[contact removed]")
-    .replace(/(?<![\p{L}\p{N}])\+?\d[\d\s().-]{7,}\d(?![\p{L}\p{N}])/gu, "[contact removed]");
+  const t = s.normalize("NFKC").replace(/\p{Nd}/gu, asciiDigit);
+  return t
+    .replace(/[\p{L}\p{N}\p{M}._%+-]+@[\p{L}\p{N}\p{M}.-]+\.[\p{L}\p{M}]{2,}/gu, "[contact removed]")
+    .replace(/(?<![\p{L}\p{N}])\+?\d(?:[\s().\-/]{0,3}\d){6,}(?![\p{L}\p{N}])/gu, "[contact removed]");
+}
+
+const CURRENCY_WORDS = "rs|inr|usd|eur|gbp|aed|sgd|lkr|myr|idr|cad|aud|rupees?|dollars?";
+const CURRENCY_SYMBOLS = "₹$€£¥";
+const AMOUNT = "\\d(?:[\\d,.]*\\d)?";
+const PRICE_PATTERNS: RegExp[] = [
+  new RegExp(`[${CURRENCY_SYMBOLS}]\\s*${AMOUNT}(?:\\s?/-)?`, "gu"),
+  new RegExp(`(?<![\\p{L}\\p{N}])(?:${CURRENCY_WORDS})\\.?\\s*${AMOUNT}(?:\\s?/-)?`, "giu"),
+  new RegExp(`${AMOUNT}\\s*(?:[${CURRENCY_SYMBOLS}]|(?:${CURRENCY_WORDS})(?![\\p{L}\\p{N}]))`, "giu"),
+  new RegExp(`${AMOUNT}\\s*%\\s*(?:off|discount)(?![\\p{L}\\p{N}])`, "giu"),
+];
+
+/** Merchant free text can contain prices ("₹499", "Rs. 499", "50% off"); the AI context sends none. */
+export function stripPriceText(s: string): string {
+  let t = s.normalize("NFKC").replace(/\p{Nd}/gu, asciiDigit);
+  for (const re of PRICE_PATTERNS) t = t.replace(re, " ");
+  return t.replace(/[ \t]{2,}/g, " ").trim();
 }
 
 export async function buildAiBrandContext(
@@ -397,6 +446,8 @@ export async function buildAiBrandContext(
     redactions += r.redactions;
     return max ? r.text.slice(0, max) : r.text;
   };
+  /** Product text is merchant free text: drop price-looking amounts, then the usual contact/secret scrub. */
+  const cleanProductText = (s: string, max: number) => clean(stripPriceText(s.slice(0, 2000)), max);
 
   const maxProducts = Math.min(Math.max(Math.trunc(opts.maxProducts ?? AI_CONTEXT_MAX_PRODUCTS), 0), AI_CONTEXT_MAX_PRODUCTS);
   let productRows: { name: string; category: string | null; description: string }[] = [];
@@ -410,8 +461,10 @@ export async function buildAiBrandContext(
       )
       .where(and(eq(products.tenantId, ctx.tenantId), eq(products.storeId, store.id), eq(products.status, "active")))
       .orderBy(asc(products.name), asc(products.id))
-      .limit(maxProducts);
+      .limit(maxProducts + 1); // one extra row only to learn whether the limit cut anything
   }
+  const productsCut = productRows.length > maxProducts;
+  productRows = productRows.slice(0, maxProducts);
 
   const brand: AiBrandContext["brand"] = {
     name: clean(c.brandName, LIMITS.brandName),
@@ -430,50 +483,71 @@ export async function buildAiBrandContext(
     regulatedCategory: c.regulatedCategory,
   };
   const prods = productRows.map((p) => ({
-    name: clean(p.name, 120),
-    category: p.category ? clean(p.category, 80) : null,
-    shortDescription: clean(p.description.replace(/\s+/g, " ").trim(), PRODUCT_DESC_MAX),
+    name: cleanProductText(p.name, 120),
+    category: p.category ? cleanProductText(p.category, 80) : null,
+    shortDescription: cleanProductText(p.description.replace(/\s+/g, " ").trim(), PRODUCT_DESC_MAX),
   }));
 
-  const render = (list: typeof prods) => {
-    const lines = [
-      `Brand: ${brand.name || "(not set)"}`,
-      brand.industry ? `Industry: ${brand.industry}` : "",
-      brand.description ? `About: ${brand.description}` : "",
-      brand.voice ? `Voice: ${brand.voice}${brand.toneNote ? ` (${brand.toneNote})` : ""}` : "",
-      brand.targetAudience ? `Audience: ${brand.targetAudience}` : "",
-      `Write in language code: ${brand.language}`,
-      brand.marketingObjectives ? `Goals: ${brand.marketingObjectives}` : "",
-      brand.visualStyle ? `Visual style: ${brand.visualStyle}` : "",
-      brand.promotionalPreferences ? `Promotion preferences: ${brand.promotionalPreferences}` : "",
-      brand.approvedClaims.length ? `Claims the merchant approved: ${brand.approvedClaims.join("; ")}` : "",
-      brand.prohibitedClaims.length ? `Never say: ${brand.prohibitedClaims.join("; ")}` : "",
-      brand.regulatedCategory ? "Regulated category: do not make health, safety or legal claims; a person reviews all text." : "",
-      list.length ? `Products:\n${list.map((p) => `- ${p.name}${p.category ? ` [${p.category}]` : ""}${p.shortDescription ? `: ${p.shortDescription}` : ""}`).join("\n")}` : "",
-    ];
-    return lines.filter(Boolean).join("\n");
-  };
-  let kept = prods;
-  let textOut = render(kept);
-  let truncated = false;
-  while (textOut.length > AI_CONTEXT_MAX_CHARS && kept.length > 0) {
-    kept = kept.slice(0, -1);
-    truncated = true;
-    textOut = render(kept);
+  // Safety lines come first and are never trimmed: a regulated-category warning or a "Never say"
+  // phrase must reach the prompt even for a maximum-size profile.
+  const safetyLines = [
+    brand.regulatedCategory ? "Regulated category: do not make health, safety or legal claims; a person reviews all text." : "",
+    brand.prohibitedClaims.length ? `Never say: ${brand.prohibitedClaims.join("; ")}` : "",
+  ].filter(Boolean);
+  const sectionLines = [
+    `Brand: ${brand.name || "(not set)"}`,
+    `Write in language code: ${brand.language}`,
+    brand.voice ? `Voice: ${brand.voice}${brand.toneNote ? ` (${brand.toneNote})` : ""}` : "",
+    brand.industry ? `Industry: ${brand.industry}` : "",
+    brand.description ? `About: ${brand.description}` : "",
+    brand.targetAudience ? `Audience: ${brand.targetAudience}` : "",
+    brand.marketingObjectives ? `Goals: ${brand.marketingObjectives}` : "",
+    brand.visualStyle ? `Visual style: ${brand.visualStyle}` : "",
+    brand.promotionalPreferences ? `Promotion preferences: ${brand.promotionalPreferences}` : "",
+    brand.approvedClaims.length ? `Claims the merchant approved: ${brand.approvedClaims.join("; ")}` : "",
+  ].filter(Boolean);
+
+  let truncated = productsCut;
+  const used: string[] = [...safetyLines];
+  let length = safetyLines.reduce((n, l) => n + l.length + 1, 0);
+  const TRIMMED = " [trimmed]";
+  const MIN_USEFUL = 40;
+  for (const line of sectionLines) {
+    const room = AI_CONTEXT_MAX_CHARS - length - 1;
+    if (line.length <= room) {
+      used.push(line);
+      length += line.length + 1;
+    } else {
+      truncated = true;
+      if (room > MIN_USEFUL + TRIMMED.length) {
+        const cut = `${line.slice(0, room - TRIMMED.length)}${TRIMMED}`;
+        used.push(cut);
+        length += cut.length + 1;
+      }
+    }
   }
-  if (textOut.length > AI_CONTEXT_MAX_CHARS) {
-    textOut = textOut.slice(0, AI_CONTEXT_MAX_CHARS);
-    truncated = true;
+  const productLines: string[] = [];
+  let kept = 0;
+  const header = "Products:";
+  for (const p of prods) {
+    const line = `- ${p.name}${p.category ? ` [${p.category}]` : ""}${p.shortDescription ? `: ${p.shortDescription}` : ""}`;
+    const extra = (productLines.length === 0 ? header.length + 1 : 0) + line.length + 1;
+    if (length + extra > AI_CONTEXT_MAX_CHARS) break;
+    productLines.push(line);
+    length += extra;
+    kept++;
   }
+  if (kept < prods.length) truncated = true;
+  const textOut = [...used, ...(productLines.length ? [header, ...productLines] : [])].join("\n");
   const finalText = redact(textOut);
   return {
     profileSaved: profile.saved,
     profileVersion: profile.version,
     brand,
-    products: kept,
+    products: prods.slice(0, kept),
     text: finalText.text,
     redactions: redactions + finalText.redactions,
-    truncated: truncated || kept.length < prods.length,
+    truncated,
   };
 }
 

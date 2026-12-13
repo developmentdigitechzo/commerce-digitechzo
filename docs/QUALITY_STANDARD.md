@@ -46,6 +46,16 @@ Honest limit (from the standard, section 23): zero bugs cannot be promised. The 
 | D-08 | S2 | Unpaid online orders hold stock with no expiry | Open: needs worker job before a real provider |
 | D-09 | S3 | Usage is bucketed by UTC day | Open, logged |
 | D-10 | S2 | Automations have no scheduler wired to a host | Open: worker built, needs hosting cron |
+| BR-01 | S2 | Brand AI context cut the regulated warning and "Never say" lines for a maximum-size profile (B6) | Fixed: safety lines first, never trimmed; test added |
+| BR-02 | S3 | Brand AI context `truncated` ignored the 20-product limit (B18) | Fixed: query limit+1; test added |
+| BR-03 | S2 | Contact scrub missed fullwidth/Indic digits, non-ASCII emails, "98765/43210" (B7) | Fixed: NFKC + digit mapping first; tests added |
+| BR-04 | S2 | Claim checker missed Tamil/Indic inflections, zero-width splits and punctuation-edge claims; false hit before a combining mark (B8) | Fixed; 200,000-char input cap; tests added |
+| BR-05 | S3 | Approved/prohibited conflict ignored containment and width/case forms (B9) | Fixed; test added |
+| BR-06 | S3 | Plain text such as "Pay online = save 5%" rejected as HTML (B10) | Fixed: known handler names only; tests added |
+| BR-07 | S3 | One-character claims such as 癌 rejected (B11) | Fixed: grapheme count; non-Latin single letter allowed |
+| BR-08 | S3 | Price-looking text in product names reached the AI context although "no prices" was claimed | Fixed: stripped; wording now "no stored prices are sent" |
+| BR-09 | S3 | Brand chip remove button 36 px; no loading state on Brand page | Fixed: 44 px; `loading.tsx` added. NOT VERIFIED: mobile browser check |
+| BR-10 | S4 | `brand_profile_versions` is only app-enforced append-only (no DB trigger, so store cascade delete still works) | Accepted: wording is "never edited by the app"; source-scan test added |
 
 Independent audit of the merged tree (13 Dec 2026): no S0/S1; authorization, tenant scoping and money math held up. Findings:
 
