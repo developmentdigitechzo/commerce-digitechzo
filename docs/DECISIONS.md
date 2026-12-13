@@ -22,6 +22,7 @@ Standing rule: no paid service, production deployment, live messaging, domain/DN
 | ADR-12 | The 1 GB host baseline is the design constraint until real hosting is measured | Cost directive, C-05 | Small pool, throttled hashing |
 | ADR-13 | StoreHippo is reference-only; nothing copied from it or any other project | Founder rule | |
 | ADR-14 | Work is done on session branches; Definition of Done requires fresh reviewer and bug-hunter agents and shown test evidence | CLAUDE.md | Unverified items are written as "NOT VERIFIED: reason" |
+| ADR-15 | Brand profile is one live row per store plus append-only versions; saves with no change create no version; a revert is a new version; audit logs hold field names only | Phase G; keeps history auditable and free text out of the audit log | Voice may be unset (not defaulted) so completeness is truthful; language list is a small curated set in `lib/brand-profile.ts` (no shared locale list existed); no file upload until D-11 |
 
 ## B. Waiting for the founder
 
