@@ -1,0 +1,391 @@
+# Backlog
+
+Epics > modules > tasks, traced to requirement IDs in [PRD_CONSOLIDATED.md](PRD_CONSOLIDATED.md). Status reflects the code on 2026-12-13 (verified by reading the repository; `npm run typecheck`, `npm run lint`, `npm test` (53 tests) and `npm run build` passed on this commit; the Playwright suite was **not** re-run for this pass).
+
+## Legend
+
+| Item | Meaning |
+|---|---|
+| Priority | **P0** release-blocking foundation or safety · **P1** core product · **P2** advanced / after validation (see conflict C-10) |
+| Status | `done` implemented and covered by a test · `in progress` being built right now by another agent (catalogue/inventory, automation engine backend, UI quality pass) · `not started` |
+| Blocked | `D-xx` = waiting for a founder decision in [DECISIONS.md](DECISIONS.md) |
+| Test refs | **U** `tests/unit/core.test.ts` · **F** `tests/integration/foundation.test.ts` · **H** `tests/integration/hardening.test.ts` · **A** `tests/integration/ai.test.ts` · **E** `tests/e2e/merchant-journeys.spec.ts` |
+
+Every new task must also include: tenant-isolation test for new tables, permission test for new actions, truthful-status check, and an e2e step for user-facing journeys (see Definition of Done in [CLAUDE.md](../CLAUDE.md)).
+
+## Epic overview
+
+| Epic | Scope | State today |
+|---|---|---|
+| EP-FND | Accounts, tenancy, audit, platform operations | Core done; operations, backups, hosting, CI not started |
+| EP-ONB | Onboarding and store lifecycle | Both entry paths done; native setup beyond profile not started |
+| EP-INT | Integrations, event intake, developer tools | Custom API path done; connectors and event processing not started |
+| EP-CAT | Catalogue and inventory | In progress (other agent) |
+| EP-CHK | Storefront, cart, checkout, payments, orders, tax, shipping | Not started (blocked on D-02, D-05) |
+| EP-CUS | Customers, consent, promotions, content | Not started |
+| EP-FUL | Fulfilment and returns | Not started |
+| EP-AUT | Automation engine and messaging | Engine in progress (other agent); messaging not started |
+| EP-ANA | Analytics and buyer intelligence | Not started |
+| EP-AI | AI gateway and governance | Gateway done with a fake provider only; no real provider |
+| EP-AIF | AI features | Not started (deferred) |
+| EP-SUP | Support workspace | Not started (deferred) |
+| EP-UX | App shell, status UX, design system | Shell and status done; quality pass in progress |
+| EP-WEB | Brand, website, documentation | Homepage and auth pages done |
+| EP-BIL | Metering, plans, billing | Not started (AI metering done under EP-AI) |
+| EP-QA | Quality, security review, release gates | Test suites done; threat model and pilot checklist not started |
+| EP-GOV | Legal, privacy, validation (founder-gated) | Not started |
+| EP-ADV | Deferred models and scope | Parked |
+
+---
+
+## EP-FND — Foundation and platform
+
+### ACC — Accounts and sessions
+
+| ID | Task | PRD | Pri | Deps | Status | Acceptance criteria · tests |
+|---|---|---|---|---|---|---|
+| BL-ACC-01 | Sign-up creates user, tenant and Owner membership atomically with a session | R-TEN-03 | P0 | — | done | Duplicate email (any case, including concurrent) rejected; field-level errors; password min 10 chars, scrypt-hashed. F, E |
+| BL-ACC-02 | Sign-in with generic failure message and no account-existence timing oracle; throttled per IP and per IP+email before hashing | R-TEN-04 | P0 | — | done | Wrong password and unknown email give the same message; one IP cannot lock out another. F, H |
+| BL-ACC-03 | Session: random token (only sha256 stored), httpOnly + sameSite=lax cookie (secure in production), 30-day TTL, membership and tenant status re-checked every request, sign-out deletes the row | R-TEN-04 | P0 | — | done | Revoked membership removes tenant context immediately; garbage tokens resolve to null. F |
+| BL-ACC-04 | Email verification at sign-up | R-TEN-03 | P1 | D-04 (email provider) | not started | Unverified users cannot create stores or invite; resend link; link expiry. Integration + e2e |
+| BL-ACC-05 | Password reset and change; revoke other sessions on change | R-TEN-04 | P1 | BL-ACC-04 | not started | Reset link single-use and expiring; old sessions invalid. Integration |
+| BL-ACC-06 | Optional MFA (TOTP) for owner/admin | R-TEN-04 | P2 | BL-ACC-04 | not started | Enrolment, recovery codes, enforcement option per tenant. Integration + e2e |
+| BL-ACC-07 | Session list and revoke-all; absolute/idle timeout review | R-TEN-04 | P2 | — | not started | User can see and end sessions. Integration |
+
+### TEN — Tenancy, roles, team
+
+| ID | Task | PRD | Pri | Deps | Status | Acceptance criteria · tests |
+|---|---|---|---|---|---|---|
+| BL-TEN-01 | Tenant and store model with composite foreign keys; tenant-scoped service layer; foreign ids behave as not found | R-TEN-01, R-TEN-02 | P0 | — | done | Tenant B cannot list, read, mutate or see events of tenant A; malformed ids = not found; an API key writes only into its own store. F, E |
+| BL-TEN-02 | RBAC matrix: roles owner, admin, manager, staff, analyst × 13 actions, enforced in services | R-TEN-05 | P0 | — | done | Staff cannot create stores or manage integrations; matrix covered by unit test. U, F |
+| BL-TEN-03 | Team invitations and member management (invite, accept, expire, revoke, change role); `invited` status exists in schema, no flow | R-TEN-06 | P1 | BL-ACC-04, D-04 | not started | Membership is not implied until accepted; revoked access takes effect on next request; audited. Integration + e2e |
+| BL-TEN-04 | Store-scoped membership (e.g. Manager limited to assigned stores); schema has no store scope today | R-TEN-05, R-TEN-06 | P1 | BL-TEN-03 | not started | Manager cannot read or change unassigned stores through UI or API. Isolation test |
+| BL-TEN-05 | Optional Postgres row-level security as defence in depth (if host supports it) | R-TEN-01 | P2 | D-01 | not started | Direct SQL as a tenant role cannot read another tenant. Integration against real Postgres |
+| BL-TEN-06 | Automated schema check: every tenant-owned table has `tenant_id` and store-owned tables use the composite FK | R-TEN-01 | P1 | — | not started | Test fails when a new table lacks the pattern. U |
+| BL-TEN-07 | Workspace switcher for users who belong to several tenants (session stores one active tenant) | R-TEN-08 | P2 | — | not started | Switch verifies active membership; context shown in top bar. E |
+| BL-TEN-08 | Honour suspended/closed tenants at session resolution and event intake | R-TEN-11 | P0 | — | done | Events refused for suspended tenant; session has no tenant context. H |
+| BL-TEN-09 | Tenant lifecycle tooling (suspend, close, reactivate) | R-TEN-10 | P2 | BL-PLT-18 | not started | Audited operator action; merchant sees plain-language state. Integration |
+| BL-TEN-10 | Account closure, data export and deletion workflow with disclosed legal-retention exceptions | R-TEN-11 | P1 | D-08 | not started | Export delivered; deletion verified; audit retained per policy. Integration |
+
+### AUD — Audit
+
+| ID | Task | PRD | Pri | Deps | Status | Acceptance criteria · tests |
+|---|---|---|---|---|---|---|
+| BL-AUD-01 | Audit rows written for tenant created, store created/published, integration created/connected/disconnected/reconnect started, API key rotated, AI limits changed (sensitive flag, trace id, safe summary only) | R-TEN-07 | P0 | — | done | Entries never contain secrets. F (store.created asserted; others written but only partly asserted) |
+| BL-AUD-02 | Audit log viewer API and UI (`audit.read` permission exists, no reader) | R-TEN-07 | P1 | — | not started | Tenant-scoped, paginated, filterable; owner/admin only. Isolation + permission tests |
+| BL-AUD-03 | Extend coverage: member/role changes, sign-in events, exports, deletions, support access | R-TEN-07 | P1 | BL-TEN-03 | not started | Each listed action produces an audit row. Integration |
+| BL-AUD-04 | Retention and tamper-evidence policy for audit data | R-TEN-11 | P2 | D-08 | not started | Documented retention; purge job respects policy |
+
+### PLT — Platform operations and cost control
+
+| ID | Task | PRD | Pri | Deps | Status | Acceptance criteria · tests |
+|---|---|---|---|---|---|---|
+| BL-PLT-01 | `operations` table (persisted jobs) and legal state machine (queued, in progress, waiting external, completed, partial, failed, needs attention, paused, cancelled) | R-AUT-10, R-UX-03 | P0 | — | done | Terminal states have no exits; impossible transitions rejected. U |
+| BL-PLT-02 | Database-backed job runner: claim with `run_after`/`locked_until`, bounded concurrency, exponential backoff, max attempts, stuck-job recovery, dead-letter visibility, per-tenant fairness | R-AUT-10, R-EVT-04, R-PLT-02 | P0 | BL-PLT-01 | in progress | Two runners never process one job twice; crash recovers; retries bounded. Integration (concurrency + crash) |
+| BL-PLT-03 | Operations read API and background task centre (persisted job id, real progress only, survives refresh) | R-UX-05 | P1 | BL-PLT-02 | not started | Tenant-scoped; no invented percentages. Isolation + e2e |
+| BL-PLT-04 | Structured logging with trace ids, secret/PII redaction, log rotation; replace ad-hoc `console.error` | R-PLT-02, R-PLT-04 | P1 | D-01 | not started | No secrets in logs (test with seeded secret); rotation configured |
+| BL-PLT-05 | Resource and capacity metrics (CPU, RAM, disk, DB size, queue depth/oldest job, failure rate) and monthly cost report | R-PLT-04 | P1 | BL-PLT-02, D-01 | not started | Operator view; thresholds documented |
+| BL-PLT-06 | Health endpoint `/api/health` (liveness + DB reachability, no internals) | R-PLT-04 | P0 | — | done | 200 ok / 503 degraded. Used as the e2e readiness check |
+| BL-PLT-07 | DB-backed (shared) rate limiting replacing the in-process token buckets, needed before running more than one process (noted in `rate-limit.ts`) | R-PLT-03 | P1 | D-01 | not started | Limits hold across two processes; bounded storage. Integration |
+| BL-PLT-08 | Per-tenant quotas and concurrency caps (events/day, jobs, storage, API calls) with warnings before limits | R-PLT-03, R-BIL-01 | P1 | BL-BIL-01 | not started | One tenant's flood cannot starve another. Load test |
+| BL-PLT-09 | Verify real hosting environment and measure baseline (RAM, CPU, disk, DB size, p95 latency); load test at MVP volumes | R-PLT-09 | P0 | D-01 | not started | Measured numbers recorded in ARCHITECTURE.md; sizing justified |
+| BL-PLT-10 | Backups to a separate location, restore test, documented schedule, RPO and RTO | R-PLT-05 | P0 | D-01 | not started | A restore into a clean database is demonstrated and recorded |
+| BL-PLT-11 | Deployment runbook, environment guide, rollback plan, staging approach | R-PLT-05, R-PLT-06 | P0 | D-01 | not started | Repeatable deploy by someone other than the author |
+| BL-PLT-12 | CI pipeline running typecheck, lint, test, build and e2e (no CI config exists in the repo) | R-PLT-08 | P1 | — | not started | Failing check blocks merge |
+| BL-PLT-13 | Baseline secure headers (nosniff, referrer policy, frame deny, permissions policy) | R-PLT-08 | P0 | — | done | Set in `next.config.ts` |
+| BL-PLT-14 | Content-Security-Policy, HSTS (when HTTPS host known), dependency vulnerability scan, secret scan | R-PLT-08 | P1 | D-01 | not started | CSP without unsafe-inline where feasible; scan in CI |
+| BL-PLT-15 | Data retention jobs (events, failed payloads, logs, temp files, uploads) with documented limits | R-PLT-02, R-TEN-11 | P1 | BL-PLT-02, D-08 | not started | Table growth bounded; policy documented |
+| BL-PLT-16 | Run the whole test suite against a real Postgres (`DATABASE_URL`, postgres-js path); today tests use PGlite only | R-PLT-01 | P1 | D-01 | not started | Same 53 tests green on real Postgres incl. row-lock and concurrency cases |
+| BL-PLT-17 | Migration review checklist and rollback procedure (forward-only SQL today) | R-PLT-05 | P1 | — | not started | Each migration has a documented rollback or restore point |
+| BL-PLT-18 | Platform Super Admin interface (separate layout and auth boundary): tenant directory, plans, integration/queue health, audited support access | R-TEN-10 | P2 | BL-PLT-02, BL-AUD-02 | not started | Not reachable from merchant navigation; every action audited |
+| BL-PLT-19 | Feature flags and plan entitlements mechanism | R-AUT-09, R-BIL-02 | P2 | BL-BIL-02 | not started | Disabled features are hidden and server-refused |
+| BL-PLT-20 | Mapping of every feature to infrastructure and provider cost (cost register) | R-PLT-04, R-PLT-07 | P1 | D-01 | not started | Fixed vs variable vs per-tenant costs listed and reviewed monthly |
+
+---
+
+## EP-ONB — Onboarding and store lifecycle
+
+| ID | Task | PRD | Pri | Deps | Status | Acceptance criteria · tests |
+|---|---|---|---|---|---|---|
+| BL-ONB-01 | Onboarding choice screen with two equally weighted paths | R-ONB-01 | P0 | — | done | Both visible and working. E |
+| BL-ONB-02 | Create native store as Draft: name, country, currency, time zone validated against platform data; audited | R-ONB-02 | P0 | — | done | Invalid country/currency/time zone give field errors; staff role refused. F, E |
+| BL-ONB-03 | Publish guard and setup checklist; steps for unbuilt modules show "unavailable", never complete; publish disabled while blockers remain | R-ONB-03 | P0 | — | done | Cannot publish with mandatory setup incomplete. F, E |
+| BL-ONB-04 | Connect-store form with honest platform availability (Custom website available; WooCommerce and Shopify "not available yet") | R-ONB-04 | P0 | — | done | https required (http only for localhost in dev). F, E |
+| BL-ONB-05 | Stepper with save-and-resume, required/optional labels and progress summary | R-ONB-06 | P1 | BL-CAT-01 | not started | Leave and return resumes at the right step. E |
+| BL-ONB-06 | Brand, logo, theme, navigation and starter pages for native store | R-ONB-02 | P1 | BL-CMS-01 | not started | Preview equals live data. E |
+| BL-ONB-07 | Store settings page (edit profile, language, contact, domain) with unsaved-change warning | R-ONB-02 | P1 | — | not started | Saves show timestamp; failures keep input. E |
+| BL-ONB-08 | Pause, resume, archive store actions with confirmation (transitions exist in `storeTransitions`, no actions) | R-ONB-07 | P1 | BL-AUD-01 | not started | Role-checked, audited; events refused for paused/archived (already enforced at intake). Integration |
+| BL-ONB-09 | Native publish verification (preview, draft versions, live check before showing "live") | R-ONB-02, R-ONB-03 | P1 | BL-STF-01, BL-CMS-01 | not started | "Live" shown only after verified publication. E |
+| BL-ONB-10 | Plan-based limit on number of stores | R-ONB-01 | P2 | BL-BIL-02 | not started | Limit enforced server-side with clear message |
+| BL-ONB-11 | Guided activation after publish/connect (test checkout, first workflow) without fake data | R-ONB-02 | P2 | BL-AUT-07 | not started | Steps reflect real state |
+
+---
+
+## EP-INT — Integrations, events, developer tools
+
+### INT — Integration hub
+
+| ID | Task | PRD | Pri | Deps | Status | Acceptance criteria · tests |
+|---|---|---|---|---|---|---|
+| BL-INT-01 | Custom website integration: store (connected/custom), public site id, server API key (only sha256 stored, shown once), first valid event moves integration to Connected and store to Active | R-INT-04, R-INT-06 | P0 | — | done | Credentials issued once; waiting state shown until first event. F, E |
+| BL-INT-02 | Key rotation (exactly one active key, row-locked), disconnect (revokes keys, refuses events), reconnect (new key, waits for next event) | R-INT-06, R-INT-08 | P0 | BL-INT-01 | done | Old key stops working; a pre-disconnect key cannot finish a new handshake; concurrent rotations leave one key. F, H |
+| BL-INT-03 | Integration state machine (9 states) with legal transitions enforced server-side and status metadata for UI | R-UX-03, R-INT-07 | P0 | — | done | Impossible transitions rejected. U. Note: only authorization_pending, connected, disconnected have producers today; the others await connectors |
+| BL-INT-04 | Health model: separate connection / sync / capability health, degraded and action-required detection, capability matrix per platform, last sync and last event | R-INT-07 | P1 | BL-INT-06 | not started | Never green Connected when auth expired or webhook missing. Integration + e2e |
+| BL-INT-05 | Encrypted storage for external platform credentials (envelope encryption, rotation); required before any external connector | R-INT-06 | P0 | D-01 | not started | No plaintext tokens in DB, logs or client; rotation tested |
+| BL-INT-06 | WooCommerce plugin: secure connect/revoke, scoped REST access, signed webhooks, plugin-side cart/checkout capture | R-INT-02 | P1 | BL-INT-05, BL-EVT-05 | not started | Test store connects and sends validated events; abandoned-cart events captured. Integration + manual plugin test |
+| BL-INT-07 | WooCommerce initial sync, webhook-driven incremental sync, reconciliation job, external-ID mapping | R-INT-02, R-INT-09, R-INT-10 | P1 | BL-INT-06, BL-PLT-02, BL-CAT-01 | not started | No duplicate orders/events on webhook retries; reconcile detects missed events |
+| BL-INT-08 | Shopify app/OAuth connector after validating current scopes, review and distribution rules | R-INT-03 | P2 | BL-INT-07, D-09 | not started | Minimum scopes; rate limits respected |
+| BL-INT-09 | Data retention choices on disconnect (retain, export, delete) and what happens to stored events; today data is simply retained (comment in `integrations.ts`) | R-INT-08, R-TEN-11 | P1 | D-08 | not started | Merchant sees consequences before confirming; choice enforced and audited. Integration + e2e |
+| BL-INT-10 | "Revocation pending/unknown" state and external revocation handling | R-INT-08 | P1 | BL-INT-06 | not started | Never claims disconnected until revocation verified |
+| BL-INT-11 | Integration logs and sync history (start/end, records processed, failures, retry) | R-INT-07, R-INT-11 | P1 | BL-INT-07 | not started | Only real counts; tenant-scoped |
+| BL-INT-12 | Connector contract versioning, deprecation policy, adapter contract tests | R-INT-12 | P2 | BL-INT-07 | not started | Breaking API change is caught in CI |
+
+### EVT — Event intake and processing
+
+| ID | Task | PRD | Pri | Deps | Status | Acceptance criteria · tests |
+|---|---|---|---|---|---|---|
+| BL-EVT-01 | `POST /api/v1/events`: bearer key, JSON content type, 32 KB limit (streamed read), strict envelope, 12 allow-listed names, schema_version 1, timestamp window (5 min future, 30 days past), NUL/Unicode guard, per-store dedupe, per-IP, per-key and auth-failure rate limits, trace id; tenant/store only from key | R-EVT-01, R-EVT-02, R-EVT-03 | P0 | BL-INT-01 | done | 202 accepted, 200 duplicate, 400/401/403/413/415/429 as documented; concurrent duplicates store one row; body-supplied store ids rejected; old replay still idempotent. F, H, E |
+| BL-EVT-02 | Event log in the store page (last 25, no payloads, status, trace id; hidden for roles without `events.read`) | R-EVT-06 | P0 | BL-EVT-01 | done | Tenant-scoped. F, E |
+| BL-EVT-03 | Processing pipeline: move events from `received` to `processed`/`failed`, hand off to automation, retries with backoff, dead-letter state. Today every event stays `received` | R-EVT-04, R-EVT-07 | P0 | BL-PLT-02, BL-AUT-02 | not started | Replays and out-of-order events do not duplicate side effects; failures visible. Integration |
+| BL-EVT-04 | Typed payload schemas per event (order totals, currency, line items, consent flags) and extended journey events; versioning and deprecation policy | R-EVT-02 | P1 | — | not started | Invalid payloads rejected with field issues; docs generated. Unit + integration |
+| BL-EVT-05 | Inbound webhook verification framework (HMAC, timestamp tolerance, replay cache) for platform, payment and carrier webhooks | R-EVT-05 | P0 | — | not started | Bad signature, stale timestamp and replay rejected. Unit + integration |
+| BL-EVT-06 | Permissioned, audited replay and reconciliation tools | R-INT-09 | P2 | BL-EVT-03 | not started | Replay is idempotent and logged |
+| BL-EVT-07 | Event retention/archival and index review to bound table growth | R-PLT-02 | P1 | BL-PLT-15 | not started | Documented limits; query plans checked |
+| BL-EVT-08 | Payload scrubbing: reject or mask card-like numbers and obvious secrets in `data`/`subject` | R-PLT-08 | P1 | — | not started | Test events with card numbers are rejected or masked |
+
+### DEV — Developer Center
+
+| ID | Task | PRD | Pri | Deps | Status | Acceptance criteria · tests |
+|---|---|---|---|---|---|---|
+| BL-DEV-01 | Developer Center page: sample request, response codes, rules (reads event names and limit from code) | R-INT-11 | P0 | BL-EVT-01 | done | Matches API behaviour. E (navigation) |
+| BL-DEV-02 | Test-event console (send `test_event`, show result and trace) | R-INT-11 | P1 | BL-EVT-01 | not started | Permission-gated; secrets never displayed |
+| BL-DEV-03 | Browser JS SDK (public site id, consent-aware, never authoritative for orders/payments) | R-INT-05 | P2 | BL-EVT-04, BL-CUS-02 | not started | Respects consent; no secret in bundle |
+| BL-DEV-04 | Outbound signed webhooks with retry and delivery log | R-INT-05 | P2 | BL-PLT-02 | not started | HMAC + timestamp; replay protected |
+| BL-DEV-05 | API reference and event schema docs, error catalogue | R-WEB-06 | P1 | BL-EVT-04 | not started | Examples run against a test store |
+| BL-DEV-06 | Multiple labelled/scoped API keys per integration (one active key today; `last_used_at` is recorded) | R-INT-06 | P2 | BL-INT-02 | not started | Scoped keys, per-key revocation |
+
+---
+
+## EP-CAT — Catalogue and inventory (in progress by another agent)
+
+| ID | Task | PRD | Pri | Deps | Status | Acceptance criteria · tests |
+|---|---|---|---|---|---|---|
+| BL-CAT-01 | Product and variant model in `schema-catalogue.ts`, tenant/store scoped, SKU/barcode uniqueness, services with permissions | R-CAT-01, R-CAT-02 | P0 | — | in progress | Composite FKs; cross-tenant test; AI fields stay draft. Integration |
+| BL-CAT-02 | Product lifecycle (draft, pending review, active, archived), product history | R-CAT-02 | P0 | BL-CAT-01 | in progress | Illegal transitions rejected; history recorded |
+| BL-CAT-03 | Categories, collections, brands, attributes | R-CAT-01 | P1 | BL-CAT-01 | in progress | Tenant-scoped; no orphan references |
+| BL-CAT-04 | Product and catalogue UI (list with search/filter/pagination, create/edit, empty/loading/error states) | R-CAT-01, R-UX-12 | P0 | BL-CAT-01 | in progress | Real data only; mobile layout. E |
+| BL-CAT-05 | Wire the "Add products" setup checklist item to real catalogue state (currently "unavailable") | R-ONB-03 | P0 | BL-CAT-01 | not started | Checklist turns complete only with a valid product |
+| BL-CAT-06 | Product media upload with type/size limits, resizing and cleanup; storage choice | R-CAT-01 | P1 | D-01 | not started | No duplicate copies; abandoned temp files removed |
+| BL-CAT-07 | CSV import/export with mappings, validation report and persisted job status | R-CAT-03 | P1 | BL-PLT-02, BL-CAT-01 | not started | Partial success shows failed rows; large files streamed. Integration |
+| BL-CAT-08 | SEO fields and machine-readable product/policy feed | R-CAT-04 | P2 | BL-CAT-01 | not started | Feed matches catalogue; freshness shown |
+| BL-INV-01 | Stock model per store/location (on-hand, reserved, committed, available, damaged) | R-INV-01 | P0 | BL-CAT-01 | in progress | Available never negative unless policy allows |
+| BL-INV-02 | Adjustments, movement log, low-stock threshold | R-INV-01 | P1 | BL-INV-01 | in progress | Every change has actor and reason; audited |
+| BL-INV-03 | Reserve/release for checkout and oversell policy | R-INV-01 | P0 | BL-INV-01, BL-CRT-02 | not started | Concurrent checkouts cannot oversell. Concurrency test |
+| BL-INV-04 | Reconcile stock from connected stores | R-INV-01, R-INT-10 | P1 | BL-INT-07 | not started | Differences listed, not silently overwritten |
+
+## EP-CHK — Storefront, checkout, payments, orders
+
+| ID | Task | PRD | Pri | Deps | Status | Acceptance criteria · tests |
+|---|---|---|---|---|---|---|
+| BL-STF-01 | Public native storefront (product list/detail, mobile-first), resolved by store slug/domain | R-ONB-02, R-CRT-01 | P0 | BL-CAT-04 | not started | Respects visibility; preview equals live. E (mobile) |
+| BL-STF-02 | Domain/subdomain mapping and DNS verification | R-ONB-02 | P1 | D-01 | not started | Founder approval before any DNS change |
+| BL-CRT-01 | Cart model with price snapshots, guest and signed-in carts | R-CRT-01 | P0 | BL-CAT-01 | not started | Server validates visibility, price, stock, limits |
+| BL-CRT-02 | Checkout: address, shipping, tax, order review, server-side totals, idempotent submit, full payable amount | R-CRT-01, R-CRT-02 | P0 | BL-CRT-01, BL-TAX-01, BL-SHP-01 | not started | Client cannot tamper totals; duplicate submit yields one order |
+| BL-PAY-01 | Payment provider adapter interface and attempt model with idempotency key | R-PAY-01 | P0 | D-02 | not started | No raw card data stored; fake provider for tests |
+| BL-PAY-02 | Verified payment callbacks and reconciliation; order paid only on trusted confirmation | R-PAY-01 | P0 | BL-PAY-01, BL-EVT-05 | not started | Forged callback rejected; replay idempotent |
+| BL-PAY-03 | Refunds with approval gate and provider-confirmed state | R-PAY-01, R-AIG-10 | P1 | BL-PAY-02 | not started | States requested/approved/processing/confirmed; permission-checked; audited |
+| BL-PAY-04 | Merchant-configurable payment methods (e.g. COD, UPI where available) | R-CRT-02 | P1 | D-02, D-05 | not started | Methods per store; COD risk rules configurable |
+| BL-ORD-01 | Order model with pricing snapshot, payment and fulfilment states, audited transitions | R-ORD-01 | P0 | BL-CRT-02 | not started | Created only from validated checkout or trusted event |
+| BL-ORD-02 | Order list/detail UI with timeline; connected-store orders as read-only external references | R-ORD-01, R-ONB-05 | P1 | BL-ORD-01 | not started | External orders never edited without write scope |
+| BL-ORD-03 | Build orders read model from `order_created`/`order_completed`/`order_cancelled` events for connected stores | R-ORD-01, R-EVT-07 | P1 | BL-EVT-03 | not started | Out-of-order events resolve to correct state |
+| BL-ORD-04 | Order cancellation and notes | R-ORD-01 | P1 | BL-ORD-01 | not started | Stock released; audited |
+| BL-TAX-01 | Tax configuration per store (rules by country/region; HSN where relevant) | R-TAX-01 | P1 | D-05 | not started | Tax computed server-side; unverified codes never asserted |
+| BL-SHP-01 | Shipping zones and rates; delivery estimate only from verified data | R-CRT-01 | P1 | D-05 | not started | No invented delivery promise |
+
+## EP-CUS — Customers, consent, promotions, content
+
+| ID | Task | PRD | Pri | Deps | Status | Acceptance criteria · tests |
+|---|---|---|---|---|---|---|
+| BL-CUS-01 | Customer model with identifiers and provenance; safe identity resolution from `customer_identified` | R-CUS-01 | P0 | BL-EVT-03 | not started | Uncertain identities never merged; tenant-isolated |
+| BL-CUS-02 | Consent records (channel, purpose, source, timestamp), opt-out and suppression, marketing vs transactional | R-CUS-02 | P0 | BL-CUS-01 | not started | Phone number alone is not marketing consent. Integration |
+| BL-CUS-03 | Customer and order timeline view | R-CUS-03 | P1 | BL-CUS-01, BL-ORD-03 | not started | Merges store, messages and support in time order |
+| BL-CUS-04 | Customer data export and deletion | R-CUS-01, R-TEN-11 | P1 | BL-CUS-01, D-08 | not started | Verified completion; audit kept |
+| BL-CUS-05 | Segments, Customer 360, suppression lists | R-CUS-04 | P2 | BL-CUS-01 | not started | Segment membership explainable |
+| BL-CUS-06 | Verified reviews and product Q&A | R-CUS-05 | P2 | BL-ORD-01 | not started | Only verified buyers; no fabricated reviews |
+| BL-PRM-01 | Coupons and discounts (expiry, scope, caps, eligibility, stacking), validated server-side | R-PRM-01 | P1 | BL-CRT-01 | not started | Cap and expiry enforced under concurrency |
+| BL-PRM-02 | Bundles, gift cards, advanced promotions | R-PRM-02 | P2 | BL-PRM-01 | not started | — |
+| BL-CMS-01 | Pages and policies (returns, privacy, terms) with draft/publish/version/preview | R-CMS-01 | P1 | — | not started | Publish verified; wired to publish checklist |
+| BL-CMS-02 | Navigation, banners, FAQs, blog | R-CMS-01 | P2 | BL-CMS-01 | not started | — |
+
+## EP-FUL — Fulfilment and returns
+
+| ID | Task | PRD | Pri | Deps | Status | Acceptance criteria · tests |
+|---|---|---|---|---|---|---|
+| BL-FUL-01 | Manual shipment and tracking entry; fulfilment states | R-FUL-01 | P1 | BL-ORD-01 | not started | No "delivered" without trusted source |
+| BL-FUL-02 | Carrier adapter, normalised milestones, SLA exceptions | R-FUL-01 | P2 | D-10 | not started | Signature-verified carrier events; delay creates exception |
+| BL-RET-01 | Return requests with eligibility, reason, evidence and approval | R-RET-01 | P2 | BL-ORD-01 | not started | Policy validated server-side |
+| BL-RET-02 | Refund flow integration with payments | R-RET-01 | P2 | BL-PAY-03 | not started | Provider-confirmed state before "refunded" |
+
+---
+
+## EP-AUT — Automation and messaging
+
+### AUT — Automation engine (backend in progress by another agent)
+
+| ID | Task | PRD | Pri | Deps | Status | Acceptance criteria · tests |
+|---|---|---|---|---|---|---|
+| BL-AUT-01 | Workflow definition, version and execution data model in `schema-automation.ts` | R-AUT-01 | P0 | — | in progress | Tenant/store-scoped composite FKs; versioned; run history |
+| BL-AUT-02 | Engine: trigger matching from events, conditions, delay scheduling, actions, stop conditions, retry policy | R-AUT-01, R-EVT-03 | P0 | BL-PLT-02, BL-AUT-01 | in progress | Deterministic; conditions re-check authoritative state before send |
+| BL-AUT-03 | Idempotent executions: unique workflow key per store/cart/customer, frequency caps, no duplicate side effects | R-AUT-02 | P0 | BL-AUT-02 | in progress | Duplicate event never creates a second execution. Integration |
+| BL-AUT-04 | Test mode: no live messages, no live order mutation | R-AUT-01 | P0 | BL-AUT-02 | in progress | Test run sends nothing; clearly labelled |
+| BL-AUT-05 | Abandoned-checkout template with consent, eligibility, expiry and stop-on-purchase | R-AUT-03, R-AUT-04 | P0 | BL-AUT-02, BL-CUS-02, BL-MSG-01 | not started | Purchase, opt-out, expiry, no consent, anonymous each prevent sending. Integration |
+| BL-AUT-06 | Order-confirmation and payment-confirmation templates | R-AUT-04 | P1 | BL-AUT-02, BL-MSG-01 | not started | Duplicate order event sends once |
+| BL-AUT-07 | Workflow list and visual builder UI with activation review (audience, consent, frequency, stop rules) | R-AUT-08, R-UX-10 | P1 | BL-AUT-02 | not started | Draft/Active/Paused/Needs attention; pause explains queued runs. E |
+| BL-AUT-08 | Run history UI: trigger, decision, suppression reason, action result, retry, trace (redacted) | R-AUT-06 | P1 | BL-AUT-02 | not started | Shows why a customer was skipped |
+| BL-AUT-09 | Human approval step as a waiting state | R-AUT-07 | P1 | BL-AUT-02 | not started | Approval is not shown as failure; approver permission-checked |
+| BL-AUT-10 | Additional templates (pending payment, feedback, repeat, restock, payment failure, win-back, replenishment) | R-AUT-05 | P2 | BL-AUT-06 | not started | Each has stop conditions and tests |
+| BL-AUT-11 | Experiments and holdout groups | R-AUT-09 | P2 | BL-ANA-03 | not started | Incrementality reported with method |
+
+### MSG — Messaging
+
+| ID | Task | PRD | Pri | Deps | Status | Acceptance criteria · tests |
+|---|---|---|---|---|---|---|
+| BL-MSG-01 | Provider-neutral channel adapter interface and message table with full lifecycle states | R-MSG-01, R-MSG-03 | P0 | BL-AUT-01 | not started | Accepted never shown as delivered. Unit + integration with fake adapter |
+| BL-MSG-02 | First concrete channel adapter (email or WhatsApp) | R-MSG-02 | P1 | D-04 | not started | Provider approval and cost reviewed first |
+| BL-MSG-03 | Provider status webhooks mapped to message lifecycle | R-MSG-03 | P1 | BL-MSG-02, BL-EVT-05 | not started | Out-of-order status handled |
+| BL-MSG-04 | Opt-out handling (links, inbound stop), quiet hours, frequency caps, template rules | R-MSG-04 | P1 | BL-CUS-02 | not started | Opt-out stops all marketing within one cycle |
+| BL-MSG-05 | Messages UI (status, templates, delivery records) | R-MSG-03 | P1 | BL-MSG-01 | not started | Real states only |
+| BL-MSG-06 | WhatsApp Business Platform adapter, template management, service window | R-AIF-12 | P2 | D-04 | not started | No marketing without consent and approved template |
+
+---
+
+## EP-ANA — Analytics
+
+| ID | Task | PRD | Pri | Deps | Status | Acceptance criteria · tests |
+|---|---|---|---|---|---|---|
+| BL-ANA-01 | Merchant dashboard: event counts, workflow outcomes, "data as of" timestamp, date range, store, timezone, stale warning. Overview page today lists stores and next steps only | R-ANA-01, R-UX-08 | P1 | BL-EVT-03 | not started | Empty state when no data; no fabricated values |
+| BL-ANA-02 | Funnel and order metrics with published definitions | R-ANA-02 | P1 | BL-ORD-03 | not started | Reconciles against source orders |
+| BL-ANA-03 | Recovery attribution rules with window and method disclosed | R-ANA-03 | P1 | BL-AUT-05 | not started | Never labelled incremental |
+| BL-ANA-04 | Conversion diagnostics, retention cohorts, LTV, contribution margin | R-ANA-04 | P2 | BL-ANA-02 | not started | — |
+| BL-ANA-05 | Platform product metrics (time to first event, healthy-store share, workflow success rate) | R-ANA-05 | P2 | BL-PLT-18 | not started | Consistent definitions |
+
+---
+
+## EP-AI — AI gateway and governance
+
+| ID | Task | PRD | Pri | Deps | Status | Acceptance criteria · tests |
+|---|---|---|---|---|---|---|
+| BL-AIG-01 | Gateway core: request validation, tenant authorization (`ai.use`), tenant-scoped store check, secret/card redaction, size limits, per-tenant concurrency ceiling | R-AIG-01, R-AIG-08 | P0 | — | done | Foreign store rejected; secrets and card numbers redacted before provider; permissions enforced. A |
+| BL-AIG-02 | Router: versioned preferences per task, capability, data-sensitivity approval, quality tier, input fit, cost ceiling, bounded fallback; circuit breaker and kill switch | R-AIG-03, R-AIG-05 | P0 | BL-AIG-01 | done | No fallback on permanent/policy errors; hung provider times out; no eligible provider is a recoverable error. A |
+| BL-AIG-03 | Usage ledger: idempotent request id, atomic per-tenant cap reservation, estimated cost with pricing version, failed rows kept, prompts/outputs never stored | R-AIG-04 | P0 | BL-AIG-01 | done | Replay never meters twice; concurrent requests cannot exceed cap. A |
+| BL-AIG-04 | Per-tenant monthly cap; overage policy defaults to block and is not settable by merchants; audited limit changes (`ai.manage`) | R-AIG-04, R-AIG-11 | P0 | BL-AIG-03 | done | Cap never silently becomes paid overage. A |
+| BL-AIG-05 | Usage summary (by feature/model, estimated vs reconciled cost, pending reconciliation, threshold flag); no UI yet | R-AIG-06 | P1 | BL-AIG-03 | done | Tenant-isolated. A |
+| BL-AIG-06 | Real provider adapters (OpenAI, Anthropic, Gemini) with contract tests; verify current official docs and terms and record the date | R-AIG-02 | P1 | D-03 | not started | Auth, success, malformed, timeout, rate-limit, provider-error tests; keys only in server env |
+| BL-AIG-07 | Pricing configuration tooling and verified initial prices (the `ai_pricing` table is empty; `addPricing` is internal-only) | R-AIG-04 | P1 | D-03 | not started | Each row has effective date and verification note; no assumed prices |
+| BL-AIG-08 | Merchant AI Usage page with cap setting and threshold alerts | R-AIG-06 | P1 | BL-AIG-05, BL-UX-06 | not started | Shows included/consumed only when configured; estimates labelled |
+| BL-AIG-09 | Persist circuit-breaker/kill-switch state and concurrency counters (in memory today, per process) | R-AIG-05 | P1 | BL-PLT-02 | not started | State survives restart and holds across processes |
+| BL-AIG-10 | Platform-admin AI controls: provider health, enable/disable, pricing management with audit, reconciliation tools | R-AIG-07 | P2 | BL-PLT-18 | not started | No unrestricted prompt access |
+| BL-AIG-11 | Untrusted-content handling: structured-output validation, prompt-injection defences, output sanitising | R-AIG-08 | P1 | BL-AIG-06 | not started | Injection test corpus does not trigger tool calls |
+| BL-AIG-12 | Live commerce context tools (price, stock, order, policy) with freshness metadata and re-check before consequential actions | R-AIG-09 | P1 | BL-CAT-01, BL-ORD-01 | not started | Unverifiable state fails safely |
+| BL-AIG-13 | AI governance settings: per-feature/channel toggles, retention of prompts/outputs, AI-vs-human labelling | R-AIG-11, R-AIG-12 | P1 | D-03, D-08 | not started | Toggle off blocks server-side |
+| BL-AIG-14 | AI action-policy enforcement (read-only / reversible / consequential / destructive) for tool calls | R-AIG-10 | P1 | BL-AIF-08 | not started | Consequential tool call without approval is refused |
+
+## EP-AIF — AI features (deferred; all depend on BL-AIG-06)
+
+| ID | Task | PRD | Pri | Deps | Status |
+|---|---|---|---|---|---|
+| BL-AIF-01 | Product description assistance (merchant reviews; no silent overwrite) | R-AIF-04 | P1 | BL-AIG-06, BL-CAT-01 | not started |
+| BL-AIF-02 | Image-based cataloguing (draft listings; human confirmation for tax/HSN and claims) | R-AIF-03 | P2 | BL-AIF-01 | not started |
+| BL-AIF-03 | AI storefront builder | R-AIF-01 | P2 | BL-CMS-01 | not started |
+| BL-AIF-04 | AI image editor | R-AIF-02 | P2 | BL-CAT-06 | not started |
+| BL-AIF-05 | Semantic search with keyword fallback and zero-result insights | R-AIF-05 | P2 | BL-AIG-12 | not started |
+| BL-AIF-06 | Recommendations | R-AIF-07 | P2 | BL-ORD-01 | not started |
+| BL-AIF-07 | Merchant copilot (grounded insights, setup help) | R-AIF-14 | P2 | BL-AIG-12 | not started |
+| BL-AIF-08 | Custom agents with tool allow-list, budget, approval thresholds, audit; multi-agent orchestration | R-AIF-08, R-AIF-09 | P2 | BL-AIG-14 | not started |
+| BL-AIF-09 | Business knowledge base per tenant/store | R-AIF-10 | P2 | BL-AIG-06 | not started |
+| BL-AIF-10 | Conversational shopping | R-AIF-15 | P2 | BL-AIF-08, BL-CRT-02 | not started |
+| BL-AIF-11 | Multilingual voice search | R-AIF-06 | P2 | BL-AIF-05, D-05 | not started |
+| BL-AIF-12 | Logistics exception intelligence | R-AIF-13 | P2 | BL-FUL-02 | not started |
+| BL-AIF-13 | Industry agent templates, bots and prebuilt journeys | R-AIF-16 | P2 | BL-AIF-08 | not started |
+| BL-AIF-14 | Agent-ready commerce interfaces (feeds, scoped APIs, agent identity, spending limits) | R-AIF-17 | P2 | BL-CAT-08, BL-AIG-14 | not started |
+
+## EP-SUP — Support workspace (deferred)
+
+| ID | Task | PRD | Pri | Deps | Status | Acceptance criteria |
+|---|---|---|---|---|---|---|
+| BL-SUP-01 | Conversation and message model; inbox with assignment, tags, SLA, notes | R-SUP-01 | P2 | BL-MSG-02 | not started | Tenant-scoped; send failures visible |
+| BL-SUP-02 | Human takeover pauses AI and preserves context | R-SUP-02 | P2 | BL-SUP-01 | not started | AI never auto-sends without bounded policy |
+| BL-SUP-03 | AI-drafted replies grounded in knowledge | R-AIF-11 | P2 | BL-SUP-01, BL-AIF-09 | not started | Staff edit/send; drafts labelled AI |
+
+---
+
+## EP-UX — App shell, status, design system
+
+| ID | Task | PRD | Pri | Deps | Status | Acceptance criteria · tests |
+|---|---|---|---|---|---|---|
+| BL-UX-01 | Authenticated app shell: sidebar, mobile drawer (focus management, Escape closes, full height), top bar with workspace and store switcher, sign-out; nav lists only built modules (Overview, Stores, Developer Center) | R-UX-01, R-UX-02 | P0 | — | done | Drawer regression covered. E |
+| BL-UX-02 | Status vocabulary and `StatusBadge` (label + icon + tone) for store, integration, operation, event | R-UX-03 | P0 | — | done | Every DB status has metadata. U |
+| BL-UX-03 | Authoritative status read (`/api/app/stores/:id/status`, tenant-scoped, 404 for foreign stores) with visibility-aware polling and backoff | R-UX-05 | P0 | — | done | Page updates without manual refresh. E |
+| BL-UX-04 | Form feedback pattern: field errors, preserved input, duplicate-submit guard, reference id for internal errors (no stack traces), typed confirmation for disconnect, one-time secret panel | R-UX-04, R-UX-06 | P0 | — | done | Sign-up validation keeps input. E |
+| BL-UX-05 | Breadcrumbs and consistent page templates across all pages (store page only today) | R-UX-01, R-UX-12 | P1 | — | in progress | UI quality pass |
+| BL-UX-06 | Design tokens, one icon system, shared component library, concise microcopy; remove template-like patterns | R-UX-10, R-WEB-04 | P1 | — | in progress | UI quality pass; checked on rendered screens |
+| BL-UX-07 | Responsive and accessibility audit (keyboard, focus, contrast, reduced motion, live regions) | R-UX-09 | P1 | — | in progress | UI quality pass; record desktop + mobile evidence |
+| BL-UX-08 | Loading skeletons, empty and error states across pages | R-UX-12 | P1 | — | in progress | UI quality pass |
+| BL-UX-09 | Write `docs/DESIGN.md` (tokens, components, copy rules); `globals.css` already references it but the file does not exist | R-UX-10 | P1 | BL-UX-06 | not started | Document matches the code |
+| BL-UX-10 | Notification centre, persistent banners for unresolved issues, preferences | R-UX-07 | P2 | BL-PLT-03 | not started | Tenant-scoped; critical notices cannot be muted |
+| BL-UX-11 | Unsaved-changes warning and reusable confirmation dialog | R-UX-12 | P1 | — | not started | Switching store with edits warns |
+| BL-UX-12 | Automated accessibility checks in e2e | R-UX-09 | P1 | BL-PLT-12 | not started | No critical violations on main pages |
+| BL-UX-13 | "Data as of" and stale-data component for dashboards | R-UX-08 | P1 | BL-ANA-01 | not started | Warning past threshold |
+| BL-UX-14 | Global search (only if real functionality and maintainable) | R-UX-02 | P2 | BL-CAT-01 | not started | Searches only authorized data |
+| BL-UX-15 | Role-aware controls on existing screens (publish, integration actions, event log hidden by permission) | R-UX-11 | P0 | — | done | UI mirrors server rules; server still enforces. F, U |
+
+## EP-WEB — Brand and website
+
+| ID | Task | PRD | Pri | Deps | Status | Acceptance criteria · tests |
+|---|---|---|---|---|---|---|
+| BL-WEB-01 | Homepage: "Commerce, Connected.", category statement, two equal CTAs, four pillars | R-WEB-01, R-WEB-02 | P0 | — | done | No invented claims. E |
+| BL-WEB-02 | Sign-up and sign-in pages (CTA query `?path=create|connect`) | R-WEB-02 | P0 | — | done | E |
+| BL-WEB-03 | Marketing pages: platform, integrations (honest availability), use cases, security/trust, company/contact | R-WEB-05 | P2 | — | not started | Only factual content; no fabricated logos or numbers |
+| BL-WEB-04 | Pricing page | R-WEB-05 | P2 | D-07 | not started | No invented prices |
+| BL-WEB-05 | Public documentation site (setup guides, API reference, troubleshooting) | R-WEB-06 | P2 | BL-DEV-05 | not started | Guides verified against a test store |
+
+## EP-BIL — Metering, plans, billing
+
+| ID | Task | PRD | Pri | Deps | Status | Acceptance criteria · tests |
+|---|---|---|---|---|---|---|
+| BL-BIL-01 | Usage metering for events, jobs, messages, storage, API calls per tenant/store (AI units already metered under BL-AIG-03) | R-BIL-01 | P1 | BL-PLT-02 | not started | Idempotent; tenant-isolated |
+| BL-BIL-02 | Plans and entitlements as configuration (no prices in code) | R-BIL-02 | P2 | D-07 | not started | Limits enforced server-side |
+| BL-BIL-03 | Subscription billing provider integration, invoices | R-BIL-02 | P2 | D-02, D-07 | not started | Provider webhooks verified; founder approves cost |
+| BL-BIL-04 | Merchant cost centre and budget alerts | R-BIL-02, R-AIG-06 | P2 | BL-BIL-01 | not started | Alerts before limits |
+
+## EP-QA — Quality and release gates
+
+| ID | Task | PRD | Pri | Deps | Status | Acceptance criteria · tests |
+|---|---|---|---|---|---|---|
+| BL-QA-01 | Unit and integration suites: 53 tests (crypto, state machines, permissions, rate limiter, accounts, native store, event intake, tenant isolation, AI gateway, hardening regressions) on in-memory PGlite | R-TEN-01, R-EVT-03 | P0 | — | done | `npm test` green |
+| BL-QA-02 | Playwright suite on desktop and mobile Chrome: homepage, validation, both journeys end to end, API rejection, auth redirect, cross-tenant 404 | R-ONB-01 | P0 | — | done | 5 specs × 2 projects; requires a prior build. Not re-run in this documentation pass |
+| BL-QA-03 | Threat model and security review checklist (phase 0 exit criterion; none exists in docs) | R-PLT-08 | P0 | — | not started | Reviewed by a fresh security agent; findings tracked |
+| BL-QA-04 | Test plan and pilot acceptance checklist | R-GTM-01 | P1 | — | not started | Covers Blueprint §14.3 pilot criteria |
+| BL-QA-05 | Slow-network, timeout, unknown-outcome and partial-failure scenario tests from the status spec | R-UX-04, R-UX-06 | P1 | BL-PLT-02 | not started | Each scenario in VSS §15 has a test or a documented N/A |
+| BL-QA-06 | Synthetic seed data for demos, clearly labelled, never in production | R-UX-10 | P2 | — | not started | Seed is opt-in and flagged |
+
+## EP-GOV — Legal, privacy, validation (founder-gated)
+
+| ID | Task | PRD | Pri | Deps | Status | Acceptance criteria |
+|---|---|---|---|---|---|---|
+| BL-GOV-01 | Privacy policy, terms, consent wording, retention periods for launch market(s) | R-PLT-10 | P0 | D-05, D-08 | not started | Founder-approved; legal review recorded |
+| BL-GOV-02 | Provider data-processing review (AI, messaging, payment) before each go-live | R-AIG-08, R-PLT-10 | P0 | D-03, D-02, D-04 | not started | Written note per provider with data classes allowed |
+| BL-GOV-03 | Merchant and shopper validation (interviews, pilot merchants) | R-GTM-01 | P1 | — | not started | Evidence kept separate from external research |
+
+## EP-ADV — Deferred (parked, not silently dropped)
+
+| ID | Task | PRD | Pri | Status |
+|---|---|---|---|---|
+| BL-ADV-01 | B2B price lists and quotations | R-ADV-01 | P2 | not started (phase 6) |
+| BL-ADV-02 | Marketplace/multi-vendor, commission, settlement | R-ADV-02 | P2 | not started (phase 6) |
+| BL-ADV-03 | Multi-store network, hyperlocal and quick-commerce | R-ADV-03 | P2 | not started (phase 6) |
+| BL-ADV-04 | Native mobile apps, loyalty, ERP, suppliers/purchase orders, POS | R-ADV-04 | P2 | not started |
+| BL-ADV-05 | Multi-touch attribution and predictive revenue | R-ADV-05 | P2 | not started |
+| BL-ADV-06 | Enquiry/lead automation for non-commerce sites | R-ADV-06 | P2 | not started |
+| BL-ADV-07 | Subscription / replenishment purchasing | R-ADV-07 | P2 | not started |
+| BL-ADV-08 | Cross-store shared customer identity policy | R-TEN-09 | P2 | not started |
