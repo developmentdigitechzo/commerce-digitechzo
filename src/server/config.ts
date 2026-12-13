@@ -24,6 +24,7 @@ const rawSchema = z.object({
   HSTS_ENABLED: flag,
   WORKER_ROUTE_ENABLED: flag,
   PLATFORM_ADMIN_ENABLED: flag,
+  PLATFORM_ADMIN_ALLOW_NO_2FA: flag,
   WORKER_SECRET: z.string().optional(),
   RATE_LIMIT_STORE: z.string().optional(),
   LOG_LEVEL: z.string().optional(),
@@ -115,6 +116,12 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
   if (store !== "memory" && store !== "database") problems.push("RATE_LIMIT_STORE must be 'memory' or 'database'.");
   if (store === "database" && !databaseUrl && !raw.ALLOW_EMBEDDED_DB && prod) {
     problems.push("RATE_LIMIT_STORE=database needs a shared DATABASE_URL.");
+  }
+
+  if (prod && raw.PLATFORM_ADMIN_ENABLED && !raw.PLATFORM_ADMIN_ALLOW_NO_2FA) {
+    problems.push(
+      "PLATFORM_ADMIN_ENABLED=true in production needs two-step sign-in (BL-PLT-23), which is not built yet. Set PLATFORM_ADMIN_ALLOW_NO_2FA=true only to accept a password-only staff portal knowingly.",
+    );
   }
 
   const level = (raw.LOG_LEVEL ?? (prod ? "info" : "debug")).trim().toLowerCase();

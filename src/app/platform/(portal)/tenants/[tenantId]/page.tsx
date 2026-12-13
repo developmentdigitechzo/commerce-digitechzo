@@ -32,7 +32,7 @@ export default async function TenantDetailPage({ params }: { params: Promise<{ t
       <PageHeader
         breadcrumb={[{ label: "Organizations", href: "/platform/tenants" }, { label: d.tenant.name }]}
         title={d.tenant.name}
-        actions={<StatusBadge meta={tenantStatusMeta[d.tenant.status as keyof typeof tenantStatusMeta]} />}
+        actions={<StatusBadge meta={(tenantStatusMeta[d.tenant.status as keyof typeof tenantStatusMeta] ?? { label: d.tenant.status, tone: "neutral" })} />}
       />
 
       <Card className="mb-5">

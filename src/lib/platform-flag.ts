@@ -9,7 +9,19 @@ export function isPlatformEnabled(env: Record<string, string | undefined> = proc
 
 /** Portal pages (/platform...) and any portal API (/api/platform...). `/platformer` is not a portal path. */
 export function isPlatformPath(pathname: string): boolean {
-  return /^\/(?:api\/)?platform(?:\/|$)/.test(pathname);
+  // Match on the decoded, slash-collapsed path so `//platform` and `/%70latform` cannot slip past the gate.
+  let p = pathname;
+  for (let i = 0; i < 3; i++) {
+    try {
+      const d = decodeURIComponent(p);
+      if (d === p) break;
+      p = d;
+    } catch {
+      break;
+    }
+  }
+  p = p.replace(/\/{2,}/g, "/");
+  return /^\/(?:api\/)?platform(?:\/|$)/i.test(p);
 }
 
 /** Separate from the merchant cookie (`dtz_session`). `__Host-` pins it to this exact host, Secure, path `/`. */

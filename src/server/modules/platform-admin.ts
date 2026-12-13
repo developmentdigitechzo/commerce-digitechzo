@@ -60,6 +60,18 @@ export async function getPlatformOverview(db: Db, admin: PlatformContext, now = 
   } catch {
     database = "unreachable";
   }
+  if (database === "unreachable") {
+    // Say so plainly instead of crashing: nothing else can be read, and nothing is invented.
+    return {
+      tenants: 0,
+      storesByStatus: [],
+      orders: { last7Days: 0, last30Days: 0 },
+      queue: { available: false, depth: 0, oldestQueuedAgeSeconds: null },
+      database,
+      resources: { cpu: "not_measured", memory: "not_measured", disk: "not_measured", bandwidth: "not_measured" },
+      generatedAt: now,
+    };
+  }
   const [t] = await db.select({ n: count() }).from(tenants);
   const byStatus = await db.select({ status: stores.status, n: count() }).from(stores).groupBy(stores.status);
   const [o] = await db
@@ -143,7 +155,7 @@ export async function listPlatformTenants(db: Db, admin: PlatformContext, input:
   const sort: TenantSort = (TENANT_SORTS as readonly string[]).includes(input.sort ?? "") ? (input.sort as TenantSort) : "created";
   const pageSize = clampInt(input.pageSize, 1, PLATFORM_MAX_PAGE_SIZE, DEFAULT_PAGE_SIZE);
   const page = clampInt(input.page, 1, MAX_PAGE, 1);
-  const q = (input.q ?? "").trim().slice(0, MAX_QUERY);
+  const q = (input.q ?? "").replace(/\u0000/g, "").toWellFormed().trim().slice(0, MAX_QUERY);
   const since = new Date(now.getTime() - 30 * DAY);
   // `%` and `_` typed by staff are literals, not wildcards (ILIKE's default escape is the backslash).
   const filter = q ? sql`t.name ilike ${`%${q.replace(/[\\%_]/g, "\\$&")}%`}` : sql`true`;

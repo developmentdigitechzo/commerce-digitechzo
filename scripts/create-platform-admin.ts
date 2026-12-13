@@ -28,6 +28,10 @@ export async function createFirstPlatformAdmin(
     await createPlatformAdmin(db, { email, name: (env.PLATFORM_ADMIN_NAME ?? "").trim() || "Platform owner", password, role: "platform_owner" });
   } catch (e) {
     if ((e as { code?: string }).code === "conflict") throw new Error(`A platform admin with the email ${email} already exists. Nothing was changed.`);
+    const fields = (e as { fieldErrors?: Record<string, string> }).fieldErrors;
+    if (fields && Object.keys(fields).length > 0) {
+      throw new Error(`Invalid input: ${Object.entries(fields).map(([k, v]) => `${k}: ${v}`).join("; ")}`);
+    }
     throw e;
   }
   print("Platform admin created.");

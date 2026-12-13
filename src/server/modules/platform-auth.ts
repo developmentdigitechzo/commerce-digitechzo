@@ -97,9 +97,13 @@ export async function platformSignIn(
   const password = typeof input.password === "string" ? input.password : "";
 
   // Throttle BEFORE any scrypt work so guessing and CPU/memory exhaustion are both bounded.
+  // Only a real staff email gets its own bucket; every other (junk) email shares one. That keeps the table tiny, so
+  // flooding it with made-up emails can never push a real admin's lockout bucket out of memory.
+  const [known] = await db.select({ id: platformAdmins.id }).from(platformAdmins).where(eq(platformAdmins.email, email)).limit(1);
   const ipOk = await limiters.perIp.takeAsync(`ip:${ip}`);
-  const emailOk = ipOk ? await limiters.perEmail.takeAsync(`email:${subject}`) : true;
-  if (!ipOk || !emailOk) {
+  const globalOk = ipOk && limiters.global ? await limiters.global.takeAsync("all") : true;
+  const emailOk = ipOk && globalOk ? await limiters.perEmail.takeAsync(known ? `email:${subject}` : "email:unknown") : true;
+  if (!ipOk || !globalOk || !emailOk) {
     if (shouldAuditBlock(ip)) await recordPlatformAudit(db, { adminId: null, action: "platform.login.rate_limited", subject, ip });
     throw new DomainError("rate_limited", RATE_LIMITED);
   }

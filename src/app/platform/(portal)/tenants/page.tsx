@@ -88,7 +88,7 @@ export default async function TenantsPage({ searchParams }: { searchParams: Prom
                 <Link href={`/platform/tenants/${t.id}`} className="block px-4 py-3 hover:bg-graphite-50">
                   <span className="flex items-start justify-between gap-3">
                     <span className="min-w-0 break-words text-sm font-medium text-navy-900">{t.name}</span>
-                    <StatusBadge meta={tenantStatusMeta[t.status as keyof typeof tenantStatusMeta]} />
+                    <StatusBadge meta={(tenantStatusMeta[t.status as keyof typeof tenantStatusMeta] ?? { label: t.status, tone: "neutral" })} />
                   </span>
                   <dl className="mt-2 grid grid-cols-3 gap-x-3 gap-y-1.5 text-xs">
                     <Mini label="Members" value={t.members} />
@@ -137,7 +137,7 @@ export default async function TenantsPage({ searchParams }: { searchParams: Prom
                       <AiCell t={t} />
                     </td>
                     <td className={tdClass}>
-                      <StatusBadge meta={tenantStatusMeta[t.status as keyof typeof tenantStatusMeta]} />
+                      <StatusBadge meta={(tenantStatusMeta[t.status as keyof typeof tenantStatusMeta] ?? { label: t.status, tone: "neutral" })} />
                     </td>
                   </tr>
                 ))}
