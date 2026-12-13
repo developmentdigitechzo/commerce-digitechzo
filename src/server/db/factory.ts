@@ -10,6 +10,11 @@ const migrationsFolder = path.join(process.cwd(), "drizzle");
 export interface CreateDbOptions {
   /** postgres:// connection string. When absent, an embedded PGlite database is used. */
   databaseUrl?: string;
+  /**
+   * Optional direct (non-pooled) URL used ONLY to run migrations. Needed behind a transaction-mode pooler
+   * (e.g. Neon/pgbouncer), where a session-level advisory lock is not reliable. Falls back to databaseUrl.
+   */
+  migrationUrl?: string;
   /** Directory for embedded PGlite data. `memory://` (or undefined) keeps it in memory. */
   pgliteDir?: string;
 }
@@ -23,15 +28,20 @@ export async function createDb(opts: CreateDbOptions = {}): Promise<Db> {
     // Conservative pool: the target host is small (see cost directive).
     const client = postgres(opts.databaseUrl, { max: 5, idle_timeout: 30, prepare: false });
     const db = drizzle(client, { schema });
+    // Migrations use a direct connection when one is given (a pooler can drop session state between statements).
+    const separate = Boolean(opts.migrationUrl && opts.migrationUrl !== opts.databaseUrl);
+    const mClient = separate ? postgres(opts.migrationUrl!, { max: 2, idle_timeout: 5, prepare: false }) : client;
+    const mDb = separate ? drizzle(mClient, { schema }) : db;
     // Two processes (app + worker) can start together on a database with pending migrations. A session-level
     // advisory lock on one reserved connection makes the second wait, then find nothing left to do.
-    const lock = await client.reserve();
+    const lock = await mClient.reserve();
     try {
       await lock`select pg_advisory_lock(727274001)`;
-      await migrate(db, { migrationsFolder });
+      await migrate(mDb, { migrationsFolder });
     } finally {
       await lock`select pg_advisory_unlock(727274001)`.catch(() => undefined);
       lock.release();
+      if (separate) await mClient.end({ timeout: 5 }).catch(() => undefined);
     }
     return db as unknown as Db;
   }

@@ -18,6 +18,7 @@ export function getDb(): Promise<Db> {
   if (!globalForDb.__dtzDb) {
     globalForDb.__dtzDb = createDb({
       databaseUrl: process.env.DATABASE_URL || undefined,
+      migrationUrl: process.env.DATABASE_URL_UNPOOLED || undefined,
       pgliteDir: process.env.PGLITE_DIR || path.join(process.cwd(), ".data", "pglite"),
     }).catch((err) => {
       globalForDb.__dtzDb = undefined;
