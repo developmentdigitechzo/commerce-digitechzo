@@ -1,0 +1,28 @@
+/** Formats a timestamp with an explicit time zone so users never guess what "10:00" means. */
+export function formatDateTime(value: Date | string | null | undefined, timeZone?: string | null): string {
+  if (!value) return "—";
+  const d = typeof value === "string" ? new Date(value) : value;
+  try {
+    return new Intl.DateTimeFormat("en-GB", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: timeZone || "UTC",
+      timeZoneName: "short",
+    }).format(d);
+  } catch {
+    return d.toISOString();
+  }
+}
+
+/** "3 minutes ago" style, for freshness indicators. */
+export function formatRelative(value: Date | string | null | undefined, now = new Date()): string {
+  if (!value) return "never";
+  const d = typeof value === "string" ? new Date(value) : value;
+  const diff = Math.round((d.getTime() - now.getTime()) / 1000);
+  const abs = Math.abs(diff);
+  const rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+  if (abs < 60) return rtf.format(diff, "second");
+  if (abs < 3600) return rtf.format(Math.round(diff / 60), "minute");
+  if (abs < 86400) return rtf.format(Math.round(diff / 3600), "hour");
+  return rtf.format(Math.round(diff / 86400), "day");
+}

@@ -1,0 +1,32 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getSession } from "@/server/auth/session";
+import { Alert, Card } from "@/components/ui";
+import { LoginForm } from "./login-form";
+
+export const metadata = { title: "Sign in" };
+
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ reason?: string }> }) {
+  const session = await getSession();
+  if (session?.context) redirect("/app");
+  const { reason } = await searchParams;
+  return (
+    <Card className="p-6 sm:p-8">
+      <h1 className="text-xl font-semibold text-navy-900">Sign in</h1>
+      {reason === "no-workspace" && session && (
+        <div className="mt-4">
+          <Alert tone="warning">Your access to this workspace has ended. Contact the workspace owner.</Alert>
+        </div>
+      )}
+      <div className="mt-6">
+        <LoginForm />
+      </div>
+      <p className="mt-6 text-sm text-graphite-700">
+        New to DigiTechzo Commerce?{" "}
+        <Link href="/signup" className="font-medium text-accent-700 hover:underline">
+          Create an account
+        </Link>
+      </p>
+    </Card>
+  );
+}

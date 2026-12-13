@@ -1,0 +1,297 @@
+/**
+ * DigiTechzo Commerce — database schema (PostgreSQL).
+ *
+ * Tenant isolation rules (see docs/ARCHITECTURE.md §4):
+ *  - Every tenant-owned table carries `tenant_id`.
+ *  - Store-owned tables reference stores through the composite key
+ *    (tenant_id, store_id) so a row can never point at another tenant's store.
+ *  - Application code only reaches these tables through tenant-scoped
+ *    repositories that receive a server-resolved TenantContext.
+ */
+import { sql } from "drizzle-orm";
+import {
+  pgTable,
+  pgEnum,
+  uuid,
+  text,
+  timestamp,
+  jsonb,
+  integer,
+  boolean,
+  primaryKey,
+  unique,
+  index,
+  foreignKey,
+} from "drizzle-orm/pg-core";
+
+const id = () => uuid("id").primaryKey().default(sql`gen_random_uuid()`);
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
+
+/* ----------------------------------------------------------------- enums */
+
+export const roleEnum = pgEnum("member_role", ["owner", "admin", "manager", "staff", "analyst"]);
+export const membershipStatusEnum = pgEnum("membership_status", ["active", "invited", "revoked"]);
+export const tenantStatusEnum = pgEnum("tenant_status", ["active", "suspended", "closed"]);
+export const storeModeEnum = pgEnum("store_mode", ["native", "connected"]);
+export const storePlatformEnum = pgEnum("store_platform", ["native", "custom", "woocommerce", "shopify"]);
+export const storeStatusEnum = pgEnum("store_status", [
+  "draft",
+  "pending_connection",
+  "active",
+  "paused",
+  "archived",
+]);
+export const integrationStatusEnum = pgEnum("integration_status", [
+  "not_connected",
+  "authorization_pending",
+  "validating",
+  "syncing",
+  "connected",
+  "attention_required",
+  "degraded",
+  "reconnecting",
+  "disconnected",
+]);
+export const eventProcessingEnum = pgEnum("event_processing_status", [
+  "received",
+  "processed",
+  "failed",
+]);
+export const operationStatusEnum = pgEnum("operation_status", [
+  "queued",
+  "in_progress",
+  "waiting_external",
+  "completed",
+  "partially_completed",
+  "failed",
+  "needs_attention",
+  "paused",
+  "cancelled",
+]);
+
+/* ------------------------------------------------------- identity / auth */
+
+export const users = pgTable("users", {
+  id: id(),
+  email: text("email").notNull().unique(), // stored lower-cased
+  name: text("name").notNull(),
+  passwordHash: text("password_hash").notNull(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const sessions = pgTable(
+  "sessions",
+  {
+    /** sha256(token) — the raw token only ever lives in the user's cookie. */
+    id: text("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    activeTenantId: uuid("active_tenant_id"),
+    activeStoreId: uuid("active_store_id"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("sessions_user_idx").on(t.userId)],
+);
+
+/* ------------------------------------------------------- tenants / stores */
+
+export const tenants = pgTable("tenants", {
+  id: id(),
+  name: text("name").notNull(),
+  status: tenantStatusEnum("status").notNull().default("active"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const memberships = pgTable(
+  "memberships",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: roleEnum("role").notNull(),
+    status: membershipStatusEnum("status").notNull().default("active"),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.userId] }), index("memberships_user_idx").on(t.userId)],
+);
+
+export const stores = pgTable(
+  "stores",
+  {
+    id: id(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    mode: storeModeEnum("mode").notNull(),
+    platform: storePlatformEnum("platform").notNull(),
+    status: storeStatusEnum("status").notNull(),
+    country: text("country"),
+    currency: text("currency"),
+    timezone: text("timezone"),
+    websiteUrl: text("website_url"),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [unique("stores_tenant_id_id_key").on(t.tenantId, t.id), index("stores_tenant_idx").on(t.tenantId)],
+);
+
+/* ------------------------------------------------------------ integrations */
+
+export const integrations = pgTable(
+  "integrations",
+  {
+    id: id(),
+    tenantId: uuid("tenant_id").notNull(),
+    storeId: uuid("store_id").notNull(),
+    provider: storePlatformEnum("provider").notNull(),
+    status: integrationStatusEnum("status").notNull(),
+    /** Public, non-secret identifier safe to embed in browser code. */
+    publicSiteId: text("public_site_id").notNull().unique(),
+    capabilities: jsonb("capabilities").$type<string[]>().notNull().default([]),
+    lastEventAt: timestamp("last_event_at", { withTimezone: true }),
+    lastErrorSummary: text("last_error_summary"),
+    connectedAt: timestamp("connected_at", { withTimezone: true }),
+    disconnectedAt: timestamp("disconnected_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.tenantId, t.storeId], foreignColumns: [stores.tenantId, stores.id] }).onDelete(
+      "cascade",
+    ),
+    unique("integrations_tenant_id_id_key").on(t.tenantId, t.id),
+    index("integrations_store_idx").on(t.tenantId, t.storeId),
+  ],
+);
+
+export const apiKeys = pgTable(
+  "api_keys",
+  {
+    id: id(),
+    tenantId: uuid("tenant_id").notNull(),
+    storeId: uuid("store_id").notNull(),
+    integrationId: uuid("integration_id").notNull(),
+    /** First characters of the secret, shown in UI so merchants can tell keys apart. */
+    prefix: text("prefix").notNull(),
+    /** sha256 of the full secret. The raw secret is shown exactly once. */
+    secretHash: text("secret_hash").notNull().unique(),
+    label: text("label").notNull(),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.tenantId, t.storeId], foreignColumns: [stores.tenantId, stores.id] }).onDelete(
+      "cascade",
+    ),
+    foreignKey({
+      columns: [t.tenantId, t.integrationId],
+      foreignColumns: [integrations.tenantId, integrations.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+/* ------------------------------------------------------------------ events */
+
+export const events = pgTable(
+  "events",
+  {
+    id: id(),
+    tenantId: uuid("tenant_id").notNull(),
+    storeId: uuid("store_id").notNull(),
+    /** Producer-supplied idempotency id; unique per store. */
+    eventId: text("event_id").notNull(),
+    eventName: text("event_name").notNull(),
+    schemaVersion: integer("schema_version").notNull(),
+    source: text("source").notNull(),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+    payload: jsonb("payload").notNull(),
+    processingStatus: eventProcessingEnum("processing_status").notNull().default("received"),
+    traceId: text("trace_id").notNull(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.tenantId, t.storeId], foreignColumns: [stores.tenantId, stores.id] }).onDelete(
+      "cascade",
+    ),
+    unique("events_store_event_id_key").on(t.storeId, t.eventId),
+    index("events_store_received_idx").on(t.tenantId, t.storeId, t.receivedAt),
+  ],
+);
+
+/* ------------------------------------------- operations (persisted jobs) */
+
+export const operations = pgTable(
+  "operations",
+  {
+    id: id(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    storeId: uuid("store_id"),
+    kind: text("kind").notNull(),
+    status: operationStatusEnum("status").notNull().default("queued"),
+    idempotencyKey: text("idempotency_key"),
+    input: jsonb("input").notNull().default({}),
+    progress: jsonb("progress"),
+    result: jsonb("result"),
+    errorSummary: text("error_summary"),
+    attempts: integer("attempts").notNull().default(0),
+    maxAttempts: integer("max_attempts").notNull().default(5),
+    runAfter: timestamp("run_after", { withTimezone: true }).notNull().defaultNow(),
+    lockedUntil: timestamp("locked_until", { withTimezone: true }),
+    createdByUserId: uuid("created_by_user_id"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("operations_tenant_idem_key").on(t.tenantId, t.idempotencyKey),
+    index("operations_claim_idx").on(t.status, t.runAfter),
+    index("operations_tenant_idx").on(t.tenantId, t.createdAt),
+  ],
+);
+
+/* -------------------------------------------------------------- audit log */
+
+export const auditLogs = pgTable(
+  "audit_logs",
+  {
+    id: id(),
+    tenantId: uuid("tenant_id"),
+    storeId: uuid("store_id"),
+    actorType: text("actor_type").notNull(), // user | api_key | system
+    actorId: text("actor_id"),
+    action: text("action").notNull(),
+    targetType: text("target_type"),
+    targetId: text("target_id"),
+    summary: jsonb("summary"),
+    traceId: text("trace_id"),
+    isSensitive: boolean("is_sensitive").notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [index("audit_tenant_idx").on(t.tenantId, t.createdAt)],
+);
+
+export type User = typeof users.$inferSelect;
+export type Tenant = typeof tenants.$inferSelect;
+export type Store = typeof stores.$inferSelect;
+export type Integration = typeof integrations.$inferSelect;
+export type EventRow = typeof events.$inferSelect;
+export type Operation = typeof operations.$inferSelect;
+export type Role = (typeof roleEnum.enumValues)[number];
+export type StoreStatus = (typeof storeStatusEnum.enumValues)[number];
+export type IntegrationStatus = (typeof integrationStatusEnum.enumValues)[number];
+export type OperationStatus = (typeof operationStatusEnum.enumValues)[number];

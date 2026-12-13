@@ -1,0 +1,50 @@
+/**
+ * Legal state transitions. The server rejects anything not listed here
+ * (Visibility of System Status spec §13: "Reject impossible transitions server-side").
+ */
+import type { IntegrationStatus, OperationStatus, StoreStatus } from "@/server/db/schema";
+import { DomainError } from "./errors";
+
+type Machine<S extends string> = Record<S, readonly S[]>;
+
+export const storeTransitions: Machine<StoreStatus> = {
+  draft: ["active", "archived"],
+  pending_connection: ["active", "archived"],
+  active: ["paused", "pending_connection", "archived"],
+  paused: ["active", "archived"],
+  archived: [],
+};
+
+export const integrationTransitions: Machine<IntegrationStatus> = {
+  not_connected: ["authorization_pending"],
+  authorization_pending: ["validating", "connected", "disconnected"],
+  validating: ["connected", "attention_required", "disconnected"],
+  syncing: ["connected", "degraded", "attention_required", "disconnected"],
+  connected: ["syncing", "attention_required", "degraded", "disconnected"],
+  attention_required: ["connected", "reconnecting", "disconnected"],
+  degraded: ["connected", "attention_required", "disconnected"],
+  reconnecting: ["connected", "attention_required", "disconnected"],
+  disconnected: ["reconnecting", "authorization_pending"],
+};
+
+export const operationTransitions: Machine<OperationStatus> = {
+  queued: ["in_progress", "cancelled", "paused"],
+  in_progress: ["completed", "partially_completed", "failed", "waiting_external", "needs_attention", "queued"],
+  waiting_external: ["in_progress", "completed", "failed", "needs_attention"],
+  paused: ["queued", "cancelled"],
+  needs_attention: ["queued", "cancelled"],
+  failed: ["queued"],
+  partially_completed: ["queued"],
+  completed: [],
+  cancelled: [],
+};
+
+export function canTransition<S extends string>(machine: Machine<S>, from: S, to: S): boolean {
+  return machine[from]?.includes(to) ?? false;
+}
+
+export function assertTransition<S extends string>(machine: Machine<S>, from: S, to: S, entity: string): void {
+  if (!canTransition(machine, from, to)) {
+    throw new DomainError("invalid_transition", `${entity} cannot move from "${from}" to "${to}".`);
+  }
+}

@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+/*
+ * DigiTechzo Commerce design tokens (Brand directive §5):
+ * deep navy + white + graphite foundation, one restrained accent (signal teal),
+ * accessible semantic colours for status. See docs/DESIGN.md.
+ */
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --color-navy-950: #070f1f;
+  --color-navy-900: #0b1b33;
+  --color-navy-800: #12284a;
+  --color-navy-700: #1b3762;
+
+  --color-graphite-900: #1f2328;
+  --color-graphite-700: #3d444d;
+  --color-graphite-500: #656d76;
+  --color-graphite-300: #c9ced6;
+  --color-graphite-200: #dfe3e8;
+  --color-graphite-100: #eef1f4;
+  --color-graphite-50: #f7f8fa;
+
+  --color-accent-700: #0b6e66;
+  --color-accent-600: #0f8277;
+  --color-accent-500: #14a394;
+  --color-accent-100: #d6f3ef;
+  --color-accent-50: #eefaf8;
+
+  --color-success-700: #1a7f37;
+  --color-success-50: #e9f7ee;
+  --color-warning-700: #8a5a00;
+  --color-warning-50: #fff6e0;
+  --color-danger-700: #b42318;
+  --color-danger-50: #fdecea;
+  --color-info-700: #1f5fae;
+  --color-info-50: #eaf2fd;
+
+  --radius-card: 0.75rem;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-graphite-50 text-graphite-900 font-sans antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent-600);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

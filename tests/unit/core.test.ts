@@ -1,0 +1,79 @@
+import { describe, expect, it } from "vitest";
+import { hashPassword, verifyPassword, randomToken, sha256 } from "@/server/security/crypto";
+import { RateLimiter } from "@/server/security/rate-limit";
+import {
+  canTransition,
+  integrationTransitions,
+  operationTransitions,
+  storeTransitions,
+} from "@/server/modules/state-machines";
+import { actions, can } from "@/server/tenancy/permissions";
+import { integrationStatusMeta, operationStatusMeta, storeStatusMeta } from "@/lib/status";
+import { integrationStatusEnum, operationStatusEnum, storeStatusEnum } from "@/server/db/schema";
+
+describe("crypto", () => {
+  it("hashes and verifies passwords; rejects wrong and malformed hashes", async () => {
+    const h = await hashPassword("correct-horse-battery");
+    expect(h.startsWith("scrypt$")).toBe(true);
+    expect(await verifyPassword("correct-horse-battery", h)).toBe(true);
+    expect(await verifyPassword("wrong", h)).toBe(false);
+    expect(await verifyPassword("x", "not-a-hash")).toBe(false);
+  });
+  it("tokens are unique and hashes are deterministic", () => {
+    expect(randomToken()).not.toBe(randomToken());
+    expect(sha256("a")).toBe(sha256("a"));
+  });
+});
+
+describe("state machines", () => {
+  it("terminal states have no exits", () => {
+    expect(operationTransitions.completed).toEqual([]);
+    expect(operationTransitions.cancelled).toEqual([]);
+    expect(storeTransitions.archived).toEqual([]);
+  });
+  it("rejects impossible transitions", () => {
+    expect(canTransition(operationTransitions, "queued", "completed")).toBe(false);
+    expect(canTransition(integrationTransitions, "not_connected", "connected")).toBe(false);
+    expect(canTransition(storeTransitions, "archived", "active")).toBe(false);
+    expect(canTransition(integrationTransitions, "authorization_pending", "connected")).toBe(true);
+  });
+  it("every DB status has a machine entry and UI metadata (label + icon)", () => {
+    for (const s of integrationStatusEnum.enumValues) {
+      expect(integrationTransitions[s]).toBeDefined();
+      expect(integrationStatusMeta[s].label.length).toBeGreaterThan(0);
+    }
+    for (const s of operationStatusEnum.enumValues) {
+      expect(operationTransitions[s]).toBeDefined();
+      expect(operationStatusMeta[s].icon).toBeTruthy();
+    }
+    for (const s of storeStatusEnum.enumValues) {
+      expect(storeTransitions[s]).toBeDefined();
+      expect(storeStatusMeta[s].label).toBeTruthy();
+    }
+  });
+});
+
+describe("permissions", () => {
+  it("owner can do everything; staff cannot manage integrations or read events", () => {
+    for (const a of actions) expect(can("owner", a)).toBe(true);
+    expect(can("staff", "integration.manage")).toBe(false);
+    expect(can("staff", "events.read")).toBe(false);
+    expect(can("analyst", "store.create")).toBe(false);
+    expect(can("admin", "billing.manage")).toBe(false);
+  });
+});
+
+describe("rate limiter", () => {
+  it("allows bursts up to capacity then refills over time", () => {
+    const rl = new RateLimiter(3, 1);
+    const t0 = 1_000_000;
+    expect([rl.take("k", t0), rl.take("k", t0), rl.take("k", t0), rl.take("k", t0)]).toEqual([true, true, true, false]);
+    expect(rl.take("k", t0 + 1000)).toBe(true);
+    expect(rl.take("other", t0)).toBe(true);
+  });
+  it("bounds memory", () => {
+    const rl = new RateLimiter(1, 1, 10);
+    for (let i = 0; i < 100; i++) rl.take(`k${i}`, i);
+    expect((rl as unknown as { buckets: Map<string, unknown> }).buckets.size).toBeLessThanOrEqual(10);
+  });
+});

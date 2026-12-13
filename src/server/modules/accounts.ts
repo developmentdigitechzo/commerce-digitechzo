@@ -1,0 +1,169 @@
+import { and, eq, gt } from "drizzle-orm";
+import { z } from "zod";
+import type { Db } from "@/server/db/factory";
+import { memberships, sessions, tenants, users, type Role } from "@/server/db/schema";
+import { hashPassword, randomToken, sha256, verifyPassword } from "@/server/security/crypto";
+import type { TenantContext } from "@/server/tenancy/permissions";
+import { recordAudit } from "./audit";
+import { DomainError } from "./errors";
+import { zodFieldErrors } from "./validation";
+
+export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+export const signUpSchema = z.object({
+  name: z.string().trim().min(1, "Enter your name.").max(120),
+  email: z.string().trim().toLowerCase().email("Enter a valid email address.").max(254),
+  password: z
+    .string()
+    .min(10, "Use at least 10 characters.")
+    .max(200, "Use at most 200 characters."),
+  organizationName: z.string().trim().min(1, "Enter your business or organization name.").max(120),
+});
+export type SignUpInput = z.input<typeof signUpSchema>;
+
+export const signInSchema = z.object({
+  email: z.string().trim().toLowerCase().email("Enter a valid email address.").max(254),
+  password: z.string().min(1, "Enter your password.").max(200),
+});
+
+export interface CreatedSession {
+  token: string;
+  expiresAt: Date;
+  userId: string;
+}
+
+async function createSession(db: Db, userId: string, tenantId: string | null): Promise<CreatedSession> {
+  const token = randomToken(32);
+  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+  await db.insert(sessions).values({ id: sha256(token), userId, activeTenantId: tenantId, expiresAt });
+  return { token, expiresAt, userId };
+}
+
+/** Sign-up creates the user, their tenant (organization) and the Owner membership atomically. */
+export async function signUp(db: Db, input: SignUpInput): Promise<CreatedSession & { tenantId: string }> {
+  const parsed = signUpSchema.safeParse(input);
+  if (!parsed.success) {
+    throw new DomainError("validation", "Please correct the highlighted fields.", zodFieldErrors(parsed.error));
+  }
+  const data = parsed.data;
+  const passwordHash = await hashPassword(data.password);
+
+  const { userId, tenantId } = await db.transaction(async (tx) => {
+    const existing = await tx.select({ id: users.id }).from(users).where(eq(users.email, data.email)).limit(1);
+    if (existing.length > 0) {
+      throw new DomainError("conflict", "An account with this email already exists. Sign in instead.", {
+        email: "An account with this email already exists.",
+      });
+    }
+    const [user] = await tx
+      .insert(users)
+      .values({ email: data.email, name: data.name, passwordHash })
+      .returning({ id: users.id });
+    const [tenant] = await tx.insert(tenants).values({ name: data.organizationName }).returning({ id: tenants.id });
+    await tx.insert(memberships).values({ tenantId: tenant!.id, userId: user!.id, role: "owner" });
+    await recordAudit(tx as unknown as Db, {
+      tenantId: tenant!.id,
+      actorType: "user",
+      actorId: user!.id,
+      action: "tenant.created",
+      targetType: "tenant",
+      targetId: tenant!.id,
+    });
+    return { userId: user!.id, tenantId: tenant!.id };
+  });
+
+  const session = await createSession(db, userId, tenantId);
+  return { ...session, tenantId };
+}
+
+/** Generic failure message so the response does not reveal which emails exist. */
+const INVALID_LOGIN = "The email or password is incorrect.";
+
+export async function signIn(db: Db, input: { email: string; password: string }): Promise<CreatedSession> {
+  const parsed = signInSchema.safeParse(input);
+  if (!parsed.success) {
+    throw new DomainError("validation", "Please correct the highlighted fields.", zodFieldErrors(parsed.error));
+  }
+  const [user] = await db.select().from(users).where(eq(users.email, parsed.data.email)).limit(1);
+  if (!user) {
+    // Spend comparable time to avoid a timing oracle on account existence.
+    await hashPassword(parsed.data.password);
+    throw new DomainError("unauthenticated", INVALID_LOGIN);
+  }
+  const ok = await verifyPassword(parsed.data.password, user.passwordHash);
+  if (!ok) throw new DomainError("unauthenticated", INVALID_LOGIN);
+
+  const [membership] = await db
+    .select({ tenantId: memberships.tenantId })
+    .from(memberships)
+    .where(and(eq(memberships.userId, user.id), eq(memberships.status, "active")))
+    .limit(1);
+  return createSession(db, user.id, membership?.tenantId ?? null);
+}
+
+export async function signOut(db: Db, token: string): Promise<void> {
+  await db.delete(sessions).where(eq(sessions.id, sha256(token)));
+}
+
+export interface SessionInfo {
+  sessionId: string;
+  user: { id: string; name: string; email: string };
+  /** Present only when the user still holds an active membership in the session's tenant. */
+  context: (TenantContext & { tenantName: string }) | null;
+  activeStoreId: string | null;
+}
+
+/**
+ * Resolves a raw session token into the user and an authorized tenant context.
+ * Membership is re-checked on every request so revoked access takes effect immediately.
+ */
+export async function resolveSession(db: Db, token: string): Promise<SessionInfo | null> {
+  if (!token || token.length > 200) return null;
+  const id = sha256(token);
+  const [row] = await db
+    .select({
+      sessionId: sessions.id,
+      activeTenantId: sessions.activeTenantId,
+      activeStoreId: sessions.activeStoreId,
+      userId: users.id,
+      name: users.name,
+      email: users.email,
+    })
+    .from(sessions)
+    .innerJoin(users, eq(users.id, sessions.userId))
+    .where(and(eq(sessions.id, id), gt(sessions.expiresAt, new Date())))
+    .limit(1);
+  if (!row) return null;
+
+  let context: SessionInfo["context"] = null;
+  if (row.activeTenantId) {
+    const [m] = await db
+      .select({ role: memberships.role, tenantName: tenants.name })
+      .from(memberships)
+      .innerJoin(tenants, eq(tenants.id, memberships.tenantId))
+      .where(
+        and(
+          eq(memberships.tenantId, row.activeTenantId),
+          eq(memberships.userId, row.userId),
+          eq(memberships.status, "active"),
+          eq(tenants.status, "active"),
+        ),
+      )
+      .limit(1);
+    if (m) {
+      context = { userId: row.userId, tenantId: row.activeTenantId, role: m.role as Role, tenantName: m.tenantName };
+    }
+  }
+
+  return {
+    sessionId: row.sessionId,
+    user: { id: row.userId, name: row.name, email: row.email },
+    context,
+    activeStoreId: context ? row.activeStoreId : null,
+  };
+}
+
+/** Remembers the last selected store. Caller must have verified the store belongs to the tenant. */
+export async function setActiveStore(db: Db, sessionId: string, storeId: string | null): Promise<void> {
+  await db.update(sessions).set({ activeStoreId: storeId }).where(eq(sessions.id, sessionId));
+}
