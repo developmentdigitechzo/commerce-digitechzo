@@ -77,6 +77,10 @@ const phoneSchema = z
   .transform((v) => v.replace(/[\s().-]/g, ""))
   .refine((v) => /^\+?[0-9]{7,15}$/.test(v), "Enter a valid phone number (7 to 15 digits).");
 
+/** Free text from buyers/merchants must never carry control characters (a NUL makes Postgres throw). */
+const CONTROL = /[\u0000-\u001f\u007f]/;
+const plainText = (max: number) => z.string().trim().max(max).refine((v) => !CONTROL.test(v), "Remove special control characters.");
+
 const blankToUndefined = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
 
 const customerInput = z
@@ -90,9 +94,9 @@ const customerInput = z
 
 const addressInput = z.object({
   line1: visibleText(3, 200, "Enter the street address."),
-  line2: z.preprocess(blankToUndefined, z.string().trim().max(200).optional()),
+  line2: z.preprocess(blankToUndefined, plainText(200).optional()),
   city: visibleText(2, 100, "Enter the city."),
-  state: z.preprocess(blankToUndefined, z.string().trim().max(100).optional()),
+  state: z.preprocess(blankToUndefined, plainText(100).optional()),
   postalCode: z
     .string()
     .trim()
@@ -204,14 +208,8 @@ async function upsertCustomer(
     if (created) return created;
   }
   if (!customer) throw new DomainError("conflict", "Could not save your details. Please try again.");
-  if (c.marketingConsent && !customer.marketingConsent) {
-    const [updated] = await t
-      .update(storeCustomers)
-      .set({ marketingConsent: true, consentAt: now, updatedAt: now })
-      .where(and(eq(storeCustomers.tenantId, scope.tenantId), eq(storeCustomers.storeId, scope.storeId), eq(storeCustomers.id, customer.id)))
-      .returning();
-    return updated ?? customer;
-  }
+  // Consent is only recorded when the customer record is first created. A later checkout that happens to
+  // use the same email or phone cannot switch it on: the buyer is not verified, so it could be someone else.
   return customer;
 }
 
@@ -400,7 +398,7 @@ export async function placeOrder(db: Db, input: PlaceOrderInput): Promise<Placed
 
 const listFilters = z.object({
   status: z.enum(["placed", "confirmed", "packed", "shipped", "delivered", "cancelled", "all"]).default("all"),
-  q: z.string().trim().max(100).optional(),
+  q: plainText(100).optional(),
   limit: z.number().int().min(1).max(100).default(25),
   offset: z.number().int().min(0).max(100_000).default(0),
 });
@@ -519,7 +517,8 @@ export async function advanceOrderStatus(
   if (target === "cancelled") return cancelOrder(db, ctx, storeId, orderId);
   const order = await loadOrder(db, ctx.tenantId, storeId, orderId);
   assertTransition(orderTransitions, order.status, target, "Order");
-  if (order.paymentMethod === "online" && order.paymentStatus !== "paid") {
+  // A refund recorded after shipping must not strand the order: only unpaid/failed/cancelled payments block work.
+  if (order.paymentMethod === "online" && order.paymentStatus !== "paid" && order.paymentStatus !== "refunded") {
     throw new DomainError("conflict", "This order has not been paid online yet. It can be confirmed once the payment is verified.");
   }
   const stamp = STAMP[target as keyof typeof STAMP];
@@ -529,7 +528,16 @@ export async function advanceOrderStatus(
     const [row] = await t
       .update(orders)
       .set({ status: target, [stamp]: now, updatedAt: now })
-      .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.storeId, storeId), eq(orders.id, order.id), eq(orders.status, order.status)))
+      .where(
+        and(
+          eq(orders.tenantId, ctx.tenantId),
+          eq(orders.storeId, storeId),
+          eq(orders.id, order.id),
+          eq(orders.status, order.status),
+          // The payment state we checked above must still hold when the update lands.
+          eq(orders.paymentStatus, order.paymentStatus),
+        ),
+      )
       .returning();
     if (!row) throw new DomainError("conflict", "This order changed while you were updating it. Refresh and try again.");
     const scope = { tenantId: ctx.tenantId, storeId, orderId: order.id };
@@ -544,7 +552,7 @@ export async function advanceOrderStatus(
   });
 }
 
-const cancelInput = z.object({ reason: z.string().trim().max(300).optional() }).default({});
+const cancelInput = z.object({ reason: plainText(300).optional() }).default({});
 
 /**
  * Cancels an order from placed/confirmed/packed and returns every stocked line to the shelf exactly
@@ -662,7 +670,7 @@ export interface BuyerOrderView {
   shippingAddress: ShippingAddress;
   placedAt: Date;
   cancelledAt: Date | null;
-  items: { productName: string; variantTitle: string; variantSku: string; optionValues: Record<string, string>; quantity: number; unitPriceMinor: number; lineTotalMinor: number }[];
+  items: { productName: string; variantTitle: string; optionValues: Record<string, string>; quantity: number; unitPriceMinor: number; lineTotalMinor: number }[];
   timeline: { status: string | null; paymentStatus: string | null; at: Date }[];
 }
 
@@ -727,7 +735,6 @@ export async function getOrderForBuyer(db: Db, storeId: string, orderNumber: num
     items: items.map((i) => ({
       productName: i.productName,
       variantTitle: i.variantTitle,
-      variantSku: i.variantSku,
       optionValues: i.optionValues,
       quantity: i.quantity,
       unitPriceMinor: i.unitPriceMinor,

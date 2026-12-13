@@ -452,8 +452,10 @@ describe("placeOrder", () => {
   it("guest customers are de-duplicated per store; marketing consent is recorded explicitly", async () => {
     const s = await shop({ stock: 20 });
     const email = "repeat@example.test";
-    await placeOrder(db, order(s, { customer: buyer({ email }) }));
-    await placeOrder(db, order(s, { customer: buyer({ email: " Repeat@Example.test ", marketingConsent: true }) }));
+    // Consent is recorded when the customer is first created. A later order that only claims the same
+    // email cannot grant consent on that person's behalf (anyone can type any email at checkout).
+    await placeOrder(db, order(s, { customer: buyer({ email, marketingConsent: true }) }));
+    await placeOrder(db, order(s, { customer: buyer({ email: " Repeat@Example.test ", marketingConsent: false }) }));
     await placeOrder(db, order(s, { customer: buyer({ email, marketingConsent: false }) }));
     const rows = await db.select().from(storeCustomers).where(eq(storeCustomers.storeId, s.store.id));
     expect(rows).toHaveLength(1);
@@ -569,12 +571,16 @@ describe("online payment truthfulness", () => {
     expect((await db.select().from(orders).where(eq(orders.id, r.order.id)))[0]).toMatchObject({ status: "cancelled", paymentStatus: "failed" });
   });
 
-  it("payment confirmed after the merchant cancelled is refused", async () => {
+  it("payment confirmed after the merchant cancelled is recorded as received money, not lost", async () => {
     const { s, r } = await onlineOrder();
     const cancelled = await cancelOrder(db, s.ctx, s.store.id, r.order.id);
     expect(cancelled.paymentStatus).toBe("cancelled");
-    await expect(confirm(s, fakePaymentProvider.issueConfirmation(r.payment.providerReference!))).rejects.toMatchObject({ code: "invalid_transition" });
-    expect((await db.select().from(orders).where(eq(orders.id, r.order.id)))[0]!.paymentStatus).toBe("cancelled");
+    // The provider really took the money, so we record it (the order stays cancelled) and flag a refund.
+    const res = await confirm(s, fakePaymentProvider.issueConfirmation(r.payment.providerReference!));
+    expect(res.outcome).toBe("paid");
+    const row = (await db.select().from(orders).where(eq(orders.id, r.order.id)))[0]!;
+    expect(row.status).toBe("cancelled");
+    expect(row.paymentStatus).toBe("paid");
   });
 
   it("the fake provider is unavailable in production, everywhere", async () => {

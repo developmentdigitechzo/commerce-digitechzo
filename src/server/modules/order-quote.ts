@@ -186,7 +186,7 @@ export async function priceCart(
 
   const out: QuoteLine[] = lines.map((l) => {
     const r = byId.get(l.variantId);
-    if (!r || r.variant.archivedAt || r.product.status !== "active") {
+    if (!r || r.variant.archivedAt || r.product.status !== "active" || (r.variant.priceOverrideMinor ?? r.product.basePriceMinor) <= 0) {
       return {
         variantId: l.variantId,
         quantity: l.quantity,
