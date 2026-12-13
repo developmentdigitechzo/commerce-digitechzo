@@ -15,6 +15,7 @@
  * completed action; the only duplicate window is a crash between the provider accepting a message and
  * the checkpoint commit, which providers close by deduplicating on `OutboundMessage.idempotencyKey`.
  */
+import { safeErrorSummary } from "@/server/logging";
 import { randomUUID } from "node:crypto";
 import { and, eq, lt, sql } from "drizzle-orm";
 import type { Db } from "@/server/db/factory";
@@ -672,7 +673,7 @@ export async function processDueRuns(db: Db, opts: ProcessOptions = {}): Promise
         });
       } catch (error) {
         // Unexpected defect: log a safe message and leave the job to lease-expiry recovery.
-        console.error("automation job crashed", { jobId: job.id, error: error instanceof Error ? error.message : "unknown" });
+        console.error("automation job crashed", { jobId: job.id, error: safeErrorSummary(error) });
         outcome = "abandoned";
       }
       switch (outcome) {
@@ -693,7 +694,7 @@ export async function processDueRuns(db: Db, opts: ProcessOptions = {}): Promise
             outcome, startedAtMs, endedAtMs: clock(),
           });
         } catch (error) {
-          console.error("automation job hook failed", { jobId: job.id, error: error instanceof Error ? error.message : "unknown" });
+          console.error("automation job hook failed", { jobId: job.id, error: safeErrorSummary(error) });
         }
       }
     }

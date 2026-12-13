@@ -45,7 +45,34 @@ export function sanitizeLogValue(value: unknown, depth = 0, key = ""): unknown {
   return String(typeof value);
 }
 
+/** True for database driver errors: their message embeds the SQL and the bound values (emails, addresses, hashes). */
+function isQueryError(e: Error): boolean {
+  return /^Failed query:/.test(e.message) || (typeof (e as { query?: unknown }).query === "string" && "params" in e);
+}
+
+function pgDetails(e: Error): { code?: string; constraint?: string } {
+  const c = ((e as { cause?: unknown }).cause ?? e) as { code?: unknown; constraint_name?: unknown; constraint?: unknown };
+  return {
+    code: typeof c.code === "string" ? c.code : undefined,
+    constraint: typeof c.constraint_name === "string" ? c.constraint_name : typeof c.constraint === "string" ? c.constraint : undefined,
+  };
+}
+
+/** A one-line description of an error that is safe to log: no bound SQL values, no personal data. */
+export function safeErrorSummary(e: unknown): string {
+  if (!(e instanceof Error)) return "unknown";
+  if (isQueryError(e)) {
+    const d = pgDetails(e);
+    return `${e.name}: database query failed${d.code ? ` (SQLSTATE ${d.code}${d.constraint ? `, constraint ${d.constraint}` : ""})` : ""}`;
+  }
+  return `${e.name}: ${redact(e.message.slice(0, 300)).text}`;
+}
+
 function serializeError(e: Error, depth: number): Record<string, unknown> {
+  if (isQueryError(e)) {
+    // Never log the message or stack of a database error: they carry the bound parameters.
+    return { name: e.name, message: safeErrorSummary(e), ...pgDetails(e) };
+  }
   return {
     name: e.name,
     message: sanitizeLogValue(e.message, depth + 1),

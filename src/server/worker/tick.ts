@@ -8,6 +8,7 @@
  *   - every send carries an idempotency key, so a reclaimed lease cannot double-send.
  * Bounds: max runs, max wall time, per-tenant share per tick, per-run timeout, per-send timeout.
  */
+import { safeErrorSummary } from "@/server/logging";
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import type { Db } from "@/server/db/factory";
@@ -84,7 +85,7 @@ async function recordJobRuntime(db: Db, e: JobFinishedEvent): Promise<void> {
       idempotencyKey: `automation.run:${e.operationId}:${e.leaseToken}`,
     });
   } catch (error) {
-    console.error("usage record failed", { operationId: e.operationId, error: error instanceof Error ? error.message : "unknown" });
+    console.error("usage record failed", { operationId: e.operationId, error: safeErrorSummary(error) });
   }
 }
 
@@ -144,7 +145,7 @@ export async function runWorkerTick(db: Db, opts: WorkerTickOptions = {}): Promi
       });
     } catch (error) {
       reconcileFailed = true;
-      console.error("stale store reconcile failed", { error: error instanceof Error ? error.message : "unknown" });
+      console.error("stale store reconcile failed", { error: safeErrorSummary(error) });
     }
   }
 

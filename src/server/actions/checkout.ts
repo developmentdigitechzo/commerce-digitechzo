@@ -6,6 +6,7 @@
  * is rate limited per IP, validates payload size and shape before touching the database, and returns
  * safe messages only (internal errors become a reference id).
  */
+import { logger } from "@/server/logging";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { getDb } from "@/server/db/client";
@@ -57,7 +58,7 @@ const placeInput = z.object({
 const lookupInput = z.object({ slug: slugSchema, orderNumber: z.union([z.number().int(), short(12)]), proof: short(254) });
 
 async function limited(limiter: RateLimiter): Promise<boolean> {
-  return limiter.take(clientIp(await headers()));
+  return limiter.takeAsync(clientIp(await headers()));
 }
 
 const tooMany: PublicResult<never> = { ok: false, code: "rate_limited", message: "Too many requests. Please wait a moment and try again." };
@@ -67,7 +68,7 @@ function fail(e: unknown): PublicResult<never> {
   if (e instanceof CartNotOrderableError) return { ok: false, code: "cart_changed", message: e.message, quote: e.quote };
   if (isDomainError(e)) return { ok: false, code: e.code, message: e.message, fieldErrors: e.fieldErrors };
   const ref = newTraceId();
-  console.error(`[${ref}]`, e);
+  logger.error("checkout action failed", { ref, error: e });
   return { ok: false, code: "internal", message: `Something failed on our side. Please try again; if it keeps happening contact the store and mention reference ${ref}.` };
 }
 

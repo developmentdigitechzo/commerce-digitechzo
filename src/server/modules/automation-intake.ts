@@ -8,6 +8,7 @@
  *     store's active automations and (only if the event name is a stop trigger) the pending runs
  *     that declare it as a stop condition. No messaging or provider call happens at intake.
  */
+import { safeErrorSummary } from "@/server/logging";
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import type { Db } from "@/server/db/factory";
@@ -206,7 +207,7 @@ export async function applyAutomationsForEventSafely(tx: Db, ev: IntakeEvent): P
       await applyAutomationsForEvent(sp as unknown as Db, ev);
     });
   } catch (error) {
-    console.error("automation intake failed", { eventRowId: ev.eventRowId, error: error instanceof Error ? error.message : "unknown" });
+    console.error("automation intake failed", { eventRowId: ev.eventRowId, error: safeErrorSummary(error) });
     await tx
       .update(events)
       .set({ processingStatus: "failed" })

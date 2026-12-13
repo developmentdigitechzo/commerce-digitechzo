@@ -1,7 +1,7 @@
 import { and, asc, eq, gt } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/server/db/factory";
-import { memberships, sessions, tenants, users, type Role } from "@/server/db/schema";
+import { memberships, sessions, stores, tenants, users, type Role } from "@/server/db/schema";
 import { hashPassword, randomToken, sha256, verifyPassword } from "@/server/security/crypto";
 import type { TenantContext } from "@/server/tenancy/permissions";
 import { recordAudit } from "./audit";
@@ -186,5 +186,12 @@ export async function resolveSession(db: Db, token: string): Promise<SessionInfo
 
 /** Remembers the last selected store. Caller must have verified the store belongs to the tenant. */
 export async function setActiveStore(db: Db, sessionId: string, storeId: string | null): Promise<void> {
+  if (storeId) {
+    // Defence in depth: the store must belong to the session's active tenant, whatever the caller checked.
+    const [s] = await db.select({ tenantId: sessions.activeTenantId }).from(sessions).where(eq(sessions.id, sessionId)).limit(1);
+    if (!s?.tenantId) throw new DomainError("not_found", "Store not found.");
+    const [st] = await db.select({ id: stores.id }).from(stores).where(and(eq(stores.id, storeId), eq(stores.tenantId, s.tenantId))).limit(1);
+    if (!st) throw new DomainError("not_found", "Store not found.");
+  }
   await db.update(sessions).set({ activeStoreId: storeId }).where(eq(sessions.id, sessionId));
 }

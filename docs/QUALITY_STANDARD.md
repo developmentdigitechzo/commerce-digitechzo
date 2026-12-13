@@ -47,8 +47,26 @@ Honest limit (from the standard, section 23): zero bugs cannot be promised. The 
 | D-09 | S3 | Usage is bucketed by UTC day | Open, logged |
 | D-10 | S2 | Automations have no scheduler wired to a host | Open: worker built, needs hosting cron |
 
-Closing rule: a defect is closed only with a regression test or a written reason (standard section 12). Independent audit of the whole merged tree against this standard is in progress; its findings are added here with S0 to S3.
+Independent audit of the merged tree (13 Dec 2026): no S0/S1; authorization, tenant scoping and money math held up. Findings:
 
+| ID | Sev | Item | Status |
+|---|---|---|---|
+| A1 | S2 | Failed database queries were logged with bound values (emails, phones, password hash) | Fixed: DB errors log name + SQLSTATE + constraint only; test added |
+| A2 | S3 | Two processes migrating together on real Postgres could fail | Fixed with an advisory lock. NOT VERIFIED on real Postgres (auditor's repro needs a Postgres server) |
+| A3 | S3 | Checkout and worker-tick limiters ignored `RATE_LIMIT_STORE=database` | Fixed: named limiters, shared take |
+| A4 | S3 | Buyer lookup guessable by number + known email/phone | Open (same as D-03); plan: unguessable order token |
+| A5 | S3 | Buyer can get stuck on "key already used" after a lost response | Open |
+| A6 | S3 | Provider payment session created inside the DB transaction | Open, latent until a real provider exists |
+| A7 | S3 | Some audit rows written outside the transaction of the change | Open |
+| A8 | S3 | `staff` can record refunds, no confirm step | Open: add `orders.refund` + confirm (after Phase A/G merge, shared permissions file) |
+| A9 | S3 | Home page described automation and analytics without a "planned" label | Fixed |
+| A10 | S3 | Expired sessions never purged; per-account login attempt cap missing | Open |
+| A11 | S3 | No error boundaries on storefront or root | Fixed: `s/error.tsx`, `global-error.tsx`. `loading.tsx` deliberately not added (it broke per-request CSP nonce rendering earlier) |
+| A12 | S3 | Financial tables cascade-delete with the store | Open: switch to RESTRICT before any delete feature |
+| A13 | S3 | Some secondary links under 44 px | Open (same as D-07) |
+| A14 | S3 | `setActiveStore` did not check tenant itself | Fixed; test added |
+
+Closing rule: a defect is closed only with a regression test or a written reason (standard section 12). 
 ## 4. Release gate (standard section 13) and what blocks launch today
 
 | Gate | State |

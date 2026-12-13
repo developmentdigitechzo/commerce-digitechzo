@@ -15,12 +15,12 @@ const pillars: { title: string; body: string; icon: IconName }[] = [
   },
   {
     title: "Intelligent Automation",
-    body: "Trigger, condition, delay and action rules that are consent-aware and traceable.",
+    body: "Trigger, condition, delay and action rules that are consent-aware and traceable. Early version: it runs with a test outbox only; live messaging is not connected yet.",
     icon: "automations",
   },
   {
     title: "Commerce Intelligence",
-    body: "Store activity and workflow outcomes with clear definitions.",
+    body: "Store activity and workflow outcomes with clear definitions. Planned: dashboards are not available yet.",
     icon: "analytics",
   },
 ];

@@ -23,7 +23,16 @@ export async function createDb(opts: CreateDbOptions = {}): Promise<Db> {
     // Conservative pool: the target host is small (see cost directive).
     const client = postgres(opts.databaseUrl, { max: 5, idle_timeout: 30, prepare: false });
     const db = drizzle(client, { schema });
-    await migrate(db, { migrationsFolder });
+    // Two processes (app + worker) can start together on a database with pending migrations. A session-level
+    // advisory lock on one reserved connection makes the second wait, then find nothing left to do.
+    const lock = await client.reserve();
+    try {
+      await lock`select pg_advisory_lock(727274001)`;
+      await migrate(db, { migrationsFolder });
+    } finally {
+      await lock`select pg_advisory_unlock(727274001)`.catch(() => undefined);
+      lock.release();
+    }
     return db as unknown as Db;
   }
 

@@ -154,3 +154,20 @@ describe("quality standard follow-ups", () => {
     await expect(getOrderForBuyer(db, s.store.id, num, "+919876543211")).rejects.toMatchObject({ code: "not_found" });
   });
 });
+
+describe("setActiveStore defence in depth", () => {
+  it("refuses a store from another tenant even if the caller forgot to check", async () => {
+    const { setActiveStore, signUp } = await import("@/server/modules/accounts");
+    const a = await shop();
+    const b = await shop();
+    void signUp;
+    const { sessions: sessionsTable } = await import("@/server/db/schema");
+    const sid = `sess-${++n}`;
+    const user = a.ctx.userId;
+    await db.insert(sessionsTable).values({ id: sid, userId: user, activeTenantId: a.ctx.tenantId, expiresAt: new Date(Date.now() + 3600_000) });
+    await expect(setActiveStore(db, sid, b.store.id)).rejects.toMatchObject({ code: "not_found" });
+    await setActiveStore(db, sid, a.store.id);
+    const [row] = await db.select().from(sessionsTable).where(eq(sessionsTable.id, sid));
+    expect(row!.activeStoreId).toBe(a.store.id);
+  });
+});

@@ -12,7 +12,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 // Coarse per-IP ceiling checked BEFORE the secret (limits guessing), and a global ceiling on real ticks.
-const perIp = new RateLimiter(20, 1 / 3);
+const perIp = new RateLimiter(20, 1 / 3, 10_000, "worker_tick_ip");
 const globalTicks = new RateLimiter(6, 1 / 10);
 let inFlight = false;
 
@@ -26,7 +26,7 @@ function json(status: number, body: Record<string, unknown>, extra: Record<strin
  * the caller cannot widen any limit. 200 done · 401 bad secret · 429 busy/rate limited · 503 not configured.
  */
 export async function POST(req: NextRequest) {
-  if (!perIp.take(clientIp(req.headers))) {
+  if (!(await perIp.takeAsync(clientIp(req.headers)))) {
     return json(429, { error: { code: "rate_limited" } }, { "Retry-After": "10" });
   }
   const auth = checkWorkerAuth(req.headers.get("authorization"), process.env.WORKER_SECRET);
