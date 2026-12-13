@@ -258,6 +258,34 @@ export async function publishStore(db: Db, ctx: TenantContext, storeId: string):
   return updated;
 }
 
+/**
+ * Takes a published store offline (active -> paused). Reuses the store status machine: the public storefront
+ * already shows "not open yet" (noindex, no sitemap) for every non-active store. Publishing again goes through
+ * publishStore, so the checklist rules still apply.
+ */
+export async function unpublishStore(db: Db, ctx: TenantContext, storeId: string): Promise<Store> {
+  authorize(ctx, "store.publish");
+  const store = await getStore(db, ctx, storeId);
+  if (store.mode !== "native") throw new DomainError("validation", "Only native stores can be unpublished.");
+  assertTransition(storeTransitions, store.status, "paused", "Store");
+  const [updated] = await db
+    .update(stores)
+    .set({ status: "paused", updatedAt: new Date() })
+    .where(and(eq(stores.tenantId, ctx.tenantId), eq(stores.id, storeId), eq(stores.status, store.status)))
+    .returning();
+  if (!updated) throw new DomainError("conflict", "The store changed while unpublishing. Refresh and try again.");
+  await recordAudit(db, {
+    tenantId: ctx.tenantId,
+    storeId,
+    actorType: "user",
+    actorId: ctx.userId,
+    action: "store.unpublished",
+    targetType: "store",
+    targetId: storeId,
+  });
+  return updated;
+}
+
 /** Public lookup for storefront routing: native stores only. The caller decides what a draft store may show publicly. */
 export async function getPublicStoreBySlug(db: Db, slug: string): Promise<Store | null> {
   // A suspended or closed merchant's store is not public: it reads exactly like a missing one.

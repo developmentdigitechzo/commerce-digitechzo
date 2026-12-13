@@ -425,3 +425,5 @@ export * from "./schema-storefront";
 export * from "./schema-templates";
 export * from "./schema-ops";
 export * from "./schema-brand";
+export * from "./schema-domains";
+export * from "./schema-seo";

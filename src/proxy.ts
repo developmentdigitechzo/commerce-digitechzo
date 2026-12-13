@@ -8,11 +8,24 @@ import { buildCsp, newCspNonce, staticSecurityHeaders } from "@/lib/security-hea
  *
  * Headers `x-sf-mode` and `x-sf-chrome` are internal signals; any value sent by a client is stripped here.
  */
+function appHost(): string {
+  try {
+    return new URL(process.env.APP_URL ?? "").hostname.toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
 function routingConfig(): RoutingConfig {
   return {
     rootDomain: process.env.STORE_ROOT_DOMAIN ?? "",
     allowLocalhostFallback: process.env.NODE_ENV !== "production",
     trustForwardedHost: process.env.TRUST_FORWARDED_HOST === "true",
+    customDomains: {
+      // Custom-domain serving is on only when the operator configured the DNS target merchants point to.
+      enabled: Boolean((process.env.STORE_DOMAIN_TARGET ?? "").trim()),
+      platformHosts: [appHost()],
+    },
   };
 }
 
@@ -53,6 +66,12 @@ export function proxy(request: NextRequest) {
       new NextResponse("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "x-robots-tag": "noindex" } }),
       csp,
     );
+  }
+  if (decision.action === "rewrite_custom") {
+    headers.set("x-sf-mode", "host");
+    const url = request.nextUrl.clone();
+    url.pathname = decision.pathname;
+    return withSecurity(NextResponse.rewrite(url, { request: { headers } }), csp);
   }
   if (decision.action === "rewrite") {
     headers.set("x-sf-mode", "host");

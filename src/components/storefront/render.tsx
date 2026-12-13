@@ -1,14 +1,13 @@
 import "server-only";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { Icon } from "@/components/icons";
-import { getAppUrl } from "@/lib/app-url";
 import { firstParagraph } from "@/lib/page-body";
-import { storeOrigin } from "@/lib/storefront-routing";
 import { formatMinor } from "@/lib/money";
 import type { Store } from "@/server/db/schema";
-import { loadStorefrontView, type SearchParams } from "./load";
+import { loadCanonicalBase, loadPublicRedirect, loadPublicSeo, loadStorefrontView, type SearchParams, type ViewData } from "./load";
+import type { PublicSeo, PublicSeoRef } from "@/server/modules/seo";
 import { makeHref, type SfContext } from "./parts";
 import { StorefrontShell } from "./shell";
 import { CartLink } from "./commerce/cart-link";
@@ -26,18 +25,53 @@ export interface StorefrontTarget {
   preview: boolean;
 }
 
-function canonicalBase(slug: string): string | null {
-  const origin = storeOrigin(slug, process.env.STORE_ROOT_DOMAIN ?? "");
-  if (origin) return origin;
-  const app = getAppUrl();
-  return app ? `${app}/s/${slug}` : null;
-}
-
 function sfContext(t: StorefrontTarget): SfContext {
   return { storeName: t.store.name, slug: t.store.slug ?? "", currency: t.store.currency ?? "", basePath: t.basePath, href: makeHref(t.basePath), preview: t.preview };
 }
 
 const isOpen = (t: StorefrontTarget) => t.preview || t.store.status === "active";
+
+function seoRefOf(view: ViewData): PublicSeoRef | null {
+  switch (view.kind) {
+    case "home":
+      return { kind: "home" };
+    case "product":
+      return { kind: "product", slug: view.product.slug };
+    case "page":
+      return { kind: "page", slug: view.page.slug };
+    case "shop":
+      return view.category && view.categories.some((c) => c.slug === view.category) ? { kind: "category", slug: view.category } : null;
+    default:
+      return null;
+  }
+}
+
+interface MetaDraft {
+  title: string;
+  description: string;
+  /** Canonical path on the store (with query where relevant). */
+  path: string;
+  robots?: { index: boolean; follow: boolean };
+}
+
+/** Merchant SEO fields win; otherwise the safe fallbacks built from real store data are kept. */
+function toMetadata(draft: MetaDraft, seo: PublicSeo | null, base: string | null, storeName: string): Metadata {
+  const title = seo?.metaTitle || draft.title;
+  const description = seo?.metaDescription || draft.description;
+  const canonical = seo?.canonicalUrl || (base ? `${base}${draft.path}` : null);
+  const robots = seo?.robots === "noindex" ? { index: false, follow: true } : draft.robots;
+  const ogTitle = seo?.ogTitle || title;
+  const ogDescription = seo?.ogDescription || description;
+  const images = seo?.ogImageUrl ? [{ url: seo.ogImageUrl }] : undefined;
+  return {
+    title: { absolute: title },
+    description,
+    alternates: canonical ? { canonical } : undefined,
+    robots,
+    openGraph: { type: "website", siteName: storeName, title: ogTitle, description: ogDescription, ...(canonical ? { url: canonical } : {}), ...(images ? { images } : {}) },
+    twitter: { card: images ? "summary_large_image" : "summary", title: ogTitle, description: ogDescription, ...(images ? { images: images.map((i) => i.url) } : {}) },
+  };
+}
 
 export async function storefrontMetadata(t: StorefrontTarget, segments: string[], sp: SearchParams): Promise<Metadata> {
   // Draft / paused stores and previews are never indexed, and reveal nothing about the store.
@@ -46,54 +80,61 @@ export async function storefrontMetadata(t: StorefrontTarget, segments: string[]
   if (!loaded) return { title: "Page not found", robots: { index: false, follow: false } };
   const { view, theme } = loaded;
   const name = t.store.name;
-  const base = t.preview ? null : canonicalBase(t.store.slug ?? "");
-  const canon = (path: string) => (base ? { canonical: `${base}${path}` } : undefined);
-  const robots = t.preview ? { index: false, follow: false } : undefined;
+  if (view.kind === "cart" || view.kind === "checkout" || view.kind === "order") {
+    // Personal and transactional pages: never indexed.
+    const title = view.kind === "cart" ? "Your cart" : view.kind === "checkout" ? "Checkout" : "Your order";
+    return { title: { absolute: `${title} · ${name}` }, robots: { index: false, follow: false } };
+  }
+  const base = t.preview ? null : await loadCanonicalBase(t.store);
+  const previewRobots = t.preview ? { index: false, follow: false } : undefined;
+  const ref = t.preview ? null : seoRefOf(view);
+  const seo = ref ? await loadPublicSeo(t.store, ref) : null;
   const fallbackDesc = theme.tagline || `Shop ${name}.`;
+  const build = (draft: MetaDraft) => toMetadata(draft, seo, base, name);
   switch (view.kind) {
     case "home":
-      return { title: { absolute: theme.tagline ? `${name} · ${theme.tagline}` : name }, description: fallbackDesc, alternates: canon(""), robots };
+      return build({ title: theme.tagline ? `${name} · ${theme.tagline}` : name, description: fallbackDesc, path: "", robots: previewRobots });
     case "shop": {
       const cat = view.categories.find((c) => c.slug === view.category);
       const qs = view.category ? `?category=${encodeURIComponent(view.category)}` : "";
-      return {
-        title: { absolute: `${cat ? cat.name : "Shop"} · ${name}` },
+      return build({
+        title: `${cat ? cat.name : "Shop"} · ${name}`,
         description: `Browse ${cat ? cat.name.toLowerCase() : "all products"} at ${name}.`,
-        alternates: canon(`/shop${qs}`),
+        path: `/shop${qs}`,
         // Internal search results are thin, near-infinite pages: keep them out of the index.
         robots: t.preview || view.q || view.result.page > 1 ? { index: false, follow: true } : undefined,
-      };
+      });
     }
     case "product": {
       const p = view.product;
-      return {
-        title: { absolute: `${p.name} · ${name}` },
+      return build({
+        title: `${p.name} · ${name}`,
         description: firstParagraph(p.description, 160) || `${p.name} from ${name}, ${formatMinor(p.priceMinor, p.currency)}.`,
-        alternates: canon(`/products/${p.slug}`),
-        robots,
-      };
-    }
-    case "cart":
-    case "checkout":
-    case "order": {
-      const title = view.kind === "cart" ? "Your cart" : view.kind === "checkout" ? "Checkout" : "Your order";
-      // Personal and transactional pages: never indexed.
-      return { title: { absolute: `${title} · ${name}` }, robots: { index: false, follow: false } };
+        path: `/products/${p.slug}`,
+        robots: previewRobots,
+      });
     }
     case "page":
-      return {
-        title: { absolute: `${view.page.title} · ${name}` },
+      return build({
+        title: `${view.page.title} · ${name}`,
         description: firstParagraph(view.page.body, 160) || `${view.page.title} at ${name}.`,
-        alternates: canon(`/pages/${view.page.slug}`),
-        robots,
-      };
+        path: `/pages/${view.page.slug}`,
+        robots: previewRobots,
+      });
   }
 }
 
 export async function StorefrontRoute({ target, segments, sp }: { target: StorefrontTarget; segments: string[]; sp: SearchParams }) {
   if (!isOpen(target)) return <ClosedView />;
   const loaded = await loadStorefrontView(target.store, segments, sp);
-  if (!loaded) notFound();
+  if (!loaded) {
+    if (!target.preview) {
+      // Merchant redirects apply to unknown paths only, so they can never hide a live page.
+      const hit = await loadPublicRedirect(target.store, `/${segments.join("/")}`);
+      if (hit) (hit.status === 301 ? permanentRedirect : redirect)(`${target.basePath}${hit.toPath}`);
+    }
+    notFound();
+  }
   const ctx = sfContext(target);
   const { view, theme, pages } = loaded;
   const { href: _href, ...clientCtx } = ctx;
@@ -110,10 +151,11 @@ export async function StorefrontRoute({ target, segments, sp }: { target: Storef
     </div>
   ) : undefined;
 
+  const canonicalBaseUrl = target.preview ? null : await loadCanonicalBase(target.store);
   const jsonLd =
     view.kind === "product" && !target.preview
       ? productJsonLd({
-          url: canonicalBase(ctx.slug) ? `${canonicalBase(ctx.slug)}/products/${view.product.slug}` : null,
+          url: canonicalBaseUrl ? `${canonicalBaseUrl}/products/${view.product.slug}` : null,
           view,
           description: firstParagraph(view.product.description, 300),
         })

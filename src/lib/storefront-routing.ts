@@ -41,11 +41,17 @@ export interface RoutingConfig {
   allowLocalhostFallback: boolean;
   /** Only when the operator has explicitly set TRUST_FORWARDED_HOST=true. */
   trustForwardedHost: boolean;
+  /**
+   * Custom domains: hosts that are neither the platform root, its subdomains nor `platformHosts` are sent to
+   * `/d/<host>` where the database decides (verified domain or 404). Off unless the operator set STORE_DOMAIN_TARGET.
+   */
+  customDomains?: { enabled: boolean; platformHosts: string[] };
 }
 
 export type RouteDecision =
   | { action: "pass" }
   | { action: "rewrite"; pathname: string; slug: string }
+  | { action: "rewrite_custom"; pathname: string; hostname: string }
   | { action: "notfound" };
 
 /** Paths that are never rewritten, even on a store host (assets and framework internals). */
@@ -88,9 +94,25 @@ export function classifyHost(host: ParsedHost | null, cfg: RoutingConfig): { kin
   return { kind: "store", label };
 }
 
+/** True for a dotted, non-IP hostname that is not the platform itself: a candidate custom domain. */
+export function isCustomDomainCandidate(host: ParsedHost | null, cfg: RoutingConfig): host is ParsedHost {
+  if (!host || !cfg.customDomains?.enabled) return false;
+  const h = host.hostname;
+  if (!h.includes(".") || /^[\d.]+$/.test(h) || h === "localhost" || h.endsWith(".localhost")) return false;
+  const root = rootOf(cfg);
+  if (root && (h === root.hostname || h.endsWith(`.${root.hostname}`))) return false;
+  return !cfg.customDomains.platformHosts.map((x) => x.toLowerCase()).includes(h);
+}
+
 export function decideStorefrontRoute(input: RouteInput, cfg: RoutingConfig): RouteDecision {
-  const cls = classifyHost(effectiveHost(input, cfg), cfg);
-  if (cls.kind === "platform") return { action: "pass" };
+  const host = effectiveHost(input, cfg);
+  const cls = classifyHost(host, cfg);
+  if (cls.kind === "platform") {
+    if (isCustomDomainCandidate(host, cfg) && !HOST_PASSTHROUGH.test(input.pathname)) {
+      return { action: "rewrite_custom", pathname: `/d/${host.hostname}${input.pathname === "/" ? "" : input.pathname}`, hostname: host.hostname };
+    }
+    return { action: "pass" };
+  }
   if (cls.kind === "invalid") return { action: "notfound" };
   if (HOST_PASSTHROUGH.test(input.pathname)) return { action: "pass" };
   const rest = input.pathname === "/" ? "" : input.pathname;

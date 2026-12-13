@@ -286,6 +286,16 @@ function NativeStoreView({
               <Icon name="ai" size="sm" /> Brand profile
             </Link>
             {store.mode === "native" && (
+              <Link href={`/app/stores/${store.id}/domains`} data-testid="domains-link" className={buttonClass("secondary", undefined, "sm")}>
+                <Icon name="integrations" size="sm" /> Domains and publishing
+              </Link>
+            )}
+            {store.mode === "native" && (
+              <Link href={`/app/stores/${store.id}/seo`} data-testid="seo-link" className={buttonClass("secondary", undefined, "sm")}>
+                <Icon name="search" size="sm" /> Search settings
+              </Link>
+            )}
+            {store.mode === "native" && (
               <Link href={`/app/stores/${store.id}/template`} data-testid="template-link" className={buttonClass("secondary", undefined, "sm")}>
                 Template and capabilities
               </Link>

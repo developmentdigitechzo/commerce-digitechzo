@@ -437,4 +437,18 @@ Tracked in [UNIFIED_OPS.md](UNIFIED_OPS.md): channel on orders, locations, reser
 | BL-GRW-G07 | Enforce claims checklist inside AI blog/creative publishing flows | Gap analysis §4 | P1 | not started | Needs the AI content flows (later phase) and D-03 |
 | BL-GRW-G08 | Logo and brand image upload | Module 9 | P2 | not started | Blocked by D-11 (media storage); only a text description exists |
 | BL-GRW-G09 | Tamil translation of the Brand page strings | D-15 | P2 | not started | All strings are in `brand/strings.ts` |
+## Growth Studio phase A (BL-GRW-A01..): domains, publishing, SEO
+
+Source: [ENHANCEMENT_GAP_ANALYSIS.md](ENHANCEMENT_GAP_ANALYSIS.md) modules 1 and 4. Decisions: ADR-GRW-A1..A7, D-GRW-A1.
+
+| ID | Item | Status |
+|---|---|---|
+| BL-GRW-A01 | Custom domains: add, validate, DNS TXT ownership check (injectable resolver), honest SSL status, primary domain, instructions from `STORE_DOMAIN_TARGET`; `domain.manage` (owner/admin) | built and tested; real DNS/SSL **NOT VERIFIED** (needs hosting, D-GRW-A1) |
+| BL-GRW-A02 | Publish / unpublish control on `/app/stores/[id]/domains` (reuses store status machine) | built and tested |
+| BL-GRW-A03 | Public host resolution for verified domains (`/d/<host>`), www/non-www and primary canonical 308 | built and unit/integration tested; not run behind a real domain |
+| BL-GRW-A04 | `seo_meta` (home, product, category, page; blog_post reserved), `seo.manage`, SEO preview, missing-title list at `/app/stores/[id]/seo` | built and tested |
+| BL-GRW-A05 | Storefront metadata: title, description, canonical, robots, Open Graph, Twitter from `seo_meta` with fallbacks; Product JSON-LD from real data; noindex for draft/unpublished/cart/checkout/order | built and tested |
+| BL-GRW-A06 | `sitemap.xml` and `robots.txt` per store (path and host mode, 5,000 URL cap) | built and tested |
+| BL-GRW-A07 | Redirects: CRUD, loop/chain/external validation, applied to unknown paths | built and tested |
+| BL-GRW-A08 | Platform-level `robots.txt` for the app host (`/app`, `/api`); blog_post SEO entity; image upload for Open Graph | not started |
 

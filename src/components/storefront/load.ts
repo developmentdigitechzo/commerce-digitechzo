@@ -3,6 +3,8 @@ import { cache } from "react";
 import { getDb } from "@/server/db/client";
 import type { Store } from "@/server/db/schema";
 import { getPublicStoreBySlug } from "@/server/modules/stores";
+import { canonicalOriginForStore, resolvePublicHost } from "@/server/modules/domains";
+import { findPublicRedirect, getPublicSeo, type PublicSeo, type PublicSeoRef } from "@/server/modules/seo";
 import { getPublicPaymentMethods } from "@/server/modules/storefront-checkout";
 import { isLookupSlug } from "@/lib/storefront-routing";
 import { firstParagraph } from "@/lib/page-body";
@@ -29,6 +31,17 @@ export const loadPublicStore = cache(async (slug: string): Promise<Store | null>
   if (!isLookupSlug(slug)) return null;
   return getPublicStoreBySlug(await getDb(), slug);
 });
+
+/** Public origin used for canonical URLs: verified primary custom domain, else the platform address. Memoized per request. */
+export const loadCanonicalBase = cache(async (store: Store): Promise<string | null> => canonicalOriginForStore(await getDb(), store));
+
+export async function loadPublicSeo(store: Store, ref: PublicSeoRef): Promise<PublicSeo | null> {
+  return getPublicSeo(await getDb(), store, ref);
+}
+
+export async function loadPublicRedirect(store: Store, path: string) {
+  return findPublicRedirect(await getDb(), store, path);
+}
 
 export type SearchParams = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => ((Array.isArray(v) ? v[0] : v) ?? "").toString();
@@ -101,3 +114,6 @@ function decodeSeg(s: string): string {
     return "";
   }
 }
+
+/** Host (custom domain) lookup: only a VERIFIED domain resolves. Memoized per request. */
+export const loadStoreByHost = cache(async (hostname: string) => resolvePublicHost(await getDb(), hostname));
