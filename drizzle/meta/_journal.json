@@ -64,6 +64,13 @@
       "when": 1797128438331,
       "tag": "0008_store_slug",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797128706711,
+      "tag": "0009_orders",
+      "breakpoints": true
     }
   ]
 }

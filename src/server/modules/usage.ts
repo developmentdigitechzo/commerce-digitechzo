@@ -33,6 +33,7 @@ export const USAGE_METRICS = {
   events_received: { kind: "cumulative", unit: "events", label: "Events received", source: "event intake", ingestVia: "intake" },
   catalogue_products: { kind: "gauge", unit: "products", label: "Products (not archived)", source: "catalogue recount", ingestVia: "reconcile" },
   catalogue_variants: { kind: "gauge", unit: "variants", label: "Variants (not archived, in non-archived products)", source: "catalogue recount", ingestVia: "reconcile" },
+  orders_placed: { kind: "cumulative", unit: "orders", label: "Orders placed", source: "native checkout", ingestVia: "intake" },
   job_runtime_ms: { kind: "cumulative", unit: "ms", label: "Background job runtime", source: "worker instrumentation", ingestVia: "record" },
 } as const satisfies Record<string, MetricDef>;
 export type UsageMetric = keyof typeof USAGE_METRICS;

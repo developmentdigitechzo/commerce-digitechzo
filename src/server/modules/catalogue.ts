@@ -19,6 +19,7 @@ import {
   type Product,
   type ProductStatus,
   type StockMovement,
+  type StockReason,
   type Store,
   type Variant,
 } from "@/server/db/schema";
@@ -686,52 +687,83 @@ export async function adjustStock(
     throw new DomainError("validation", "Stock tracking is off for this variant. Turn it on to adjust stock.");
   }
   return db.transaction(async (tx) => {
-    const [level] = await tx
-      .update(inventoryLevels)
-      .set({ onHand: sql`${inventoryLevels.onHand} + ${data.delta}`, updatedAt: new Date() })
-      .where(
-        and(
-          eq(inventoryLevels.tenantId, ctx.tenantId),
-          eq(inventoryLevels.storeId, storeId),
-          eq(inventoryLevels.variantId, variant.id),
-          or(eq(inventoryLevels.allowNegative, true), sql`${inventoryLevels.onHand} + ${data.delta} >= 0`),
-        ),
-      )
-      .returning();
-    if (!level) {
-      const [current] = await tx
-        .select({ onHand: inventoryLevels.onHand })
-        .from(inventoryLevels)
-        .where(and(eq(inventoryLevels.tenantId, ctx.tenantId), eq(inventoryLevels.storeId, storeId), eq(inventoryLevels.variantId, variant.id)));
-      if (!current) throw new DomainError("not_found", "Inventory record not found.");
-      throw new DomainError(
-        "conflict",
-        `Not enough stock: ${current.onHand} on hand, cannot remove ${Math.abs(data.delta)}.`,
-        { delta: `Only ${current.onHand} on hand.` },
-      );
-    }
-    const [movement] = await tx
-      .insert(stockMovements)
-      .values({
-        tenantId: ctx.tenantId,
-        storeId,
-        variantId: variant.id,
-        delta: data.delta,
-        onHandAfter: level.onHand,
-        reason: data.reason,
-        note: data.note || null,
-        actorType: "user",
-        actorId: ctx.userId,
-      })
-      .returning();
+    const { level, movement } = await applyStockDelta(tx as unknown as Db, {
+      tenantId: ctx.tenantId,
+      storeId,
+      variantId: variant.id,
+      delta: data.delta,
+      reason: data.reason,
+      note: data.note || null,
+      actorType: "user",
+      actorId: ctx.userId,
+    });
     await audit(tx, ctx, storeId, "inventory.adjusted", "variant", variant.id, {
       sku: variant.sku,
       delta: data.delta,
       reason: data.reason,
       onHandAfter: level.onHand,
     });
-    return { onHand: level.onHand, movement: movement! };
+    return { onHand: level.onHand, movement };
   });
+}
+
+/**
+ * The single atomic stock mutation shared by merchant adjustments and system flows (checkout,
+ * cancellation). The one UPDATE locks the inventory row and enforces the no-negative rule, so
+ * concurrent callers serialize and stock can never go below zero unless the variant allows it.
+ * Must run inside the caller's transaction; the ledger row is written with the change. No
+ * authorization here: callers authorize (merchant) or are trusted server flows (system).
+ */
+export async function applyStockDelta(
+  tx: Db,
+  p: {
+    tenantId: string;
+    storeId: string;
+    variantId: string;
+    delta: number;
+    reason: StockReason;
+    note?: string | null;
+    actorType: "user" | "system";
+    actorId?: string | null;
+  },
+): Promise<{ level: InventoryLevel; movement: StockMovement }> {
+  const [level] = await tx
+    .update(inventoryLevels)
+    .set({ onHand: sql`${inventoryLevels.onHand} + ${p.delta}`, updatedAt: new Date() })
+    .where(
+      and(
+        eq(inventoryLevels.tenantId, p.tenantId),
+        eq(inventoryLevels.storeId, p.storeId),
+        eq(inventoryLevels.variantId, p.variantId),
+        or(eq(inventoryLevels.allowNegative, true), sql`${inventoryLevels.onHand} + ${p.delta} >= 0`),
+      ),
+    )
+    .returning();
+  if (!level) {
+    const [current] = await tx
+      .select({ onHand: inventoryLevels.onHand })
+      .from(inventoryLevels)
+      .where(and(eq(inventoryLevels.tenantId, p.tenantId), eq(inventoryLevels.storeId, p.storeId), eq(inventoryLevels.variantId, p.variantId)));
+    if (!current) throw new DomainError("not_found", "Inventory record not found.");
+    throw new DomainError("conflict", `Not enough stock: ${current.onHand} on hand, cannot remove ${Math.abs(p.delta)}.`, {
+      delta: `Only ${current.onHand} on hand.`,
+    });
+  }
+  const [movement] = await tx
+    .insert(stockMovements)
+    .values({
+      tenantId: p.tenantId,
+      storeId: p.storeId,
+      variantId: p.variantId,
+      delta: p.delta,
+      onHandAfter: level.onHand,
+      reason: p.reason,
+      note: p.note || null,
+      actorType: p.actorType,
+      actorId: p.actorId ?? null,
+    })
+    .returning();
+  return { level, movement: movement! };
 }
 
 export async function listStockMovements(

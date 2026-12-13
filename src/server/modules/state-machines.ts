@@ -2,7 +2,7 @@
  * Legal state transitions. The server rejects anything not listed here
  * (Visibility of System Status spec §13: "Reject impossible transitions server-side").
  */
-import type { IntegrationStatus, OperationStatus, StoreStatus } from "@/server/db/schema";
+import type { IntegrationStatus, OperationStatus, OrderStatus, PaymentStatus, StoreStatus } from "@/server/db/schema";
 import { DomainError } from "./errors";
 
 type Machine<S extends string> = Record<S, readonly S[]>;
@@ -47,6 +47,26 @@ export const operationTransitions: Machine<OperationStatus> = {
   partially_completed: ["queued"],
   completed: [],
   cancelled: [],
+};
+
+/** Orders move forward one step at a time; cancellation is only possible before shipping. */
+export const orderTransitions: Machine<OrderStatus> = {
+  placed: ["confirmed", "cancelled"],
+  confirmed: ["packed", "cancelled"],
+  packed: ["shipped", "cancelled"],
+  shipped: ["delivered"],
+  delivered: [],
+  cancelled: [],
+};
+
+/** "refunded" is only a recorded status: no money is moved by this system. */
+export const paymentTransitions: Machine<PaymentStatus> = {
+  pay_on_delivery: ["paid", "failed", "cancelled"],
+  awaiting_payment: ["paid", "failed", "cancelled"],
+  paid: ["refunded"],
+  failed: [],
+  cancelled: [],
+  refunded: [],
 };
 
 export function canTransition<S extends string>(machine: Machine<S>, from: S, to: S): boolean {
