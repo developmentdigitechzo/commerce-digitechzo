@@ -5,7 +5,7 @@
 export const RESERVED_SLUGS = new Set([
   "www", "app", "api", "admin", "dashboard", "login", "signup", "auth", "static", "assets", "cdn", "mail",
   "smtp", "status", "docs", "help", "support", "billing", "pay", "payments", "checkout", "store", "stores",
-  "shop", "blog", "dev", "staging", "test", "demo", "digitechzo", "root", "system", "localhost",
+  "shop", "blog", "dev", "staging", "test", "demo", "digitechzo", "root", "system", "localhost", "platform",
 ]);
 
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){1,38}[a-z0-9]$/;

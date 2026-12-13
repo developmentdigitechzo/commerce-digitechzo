@@ -169,6 +169,8 @@ export const orders = pgTable(
     index("orders_store_placed_idx").on(t.tenantId, t.storeId, t.placedAt),
     index("orders_store_status_idx").on(t.tenantId, t.storeId, t.status),
     index("orders_store_email_idx").on(t.tenantId, t.storeId, t.contactEmail),
+    /** Platform overview and tenant list count recent orders across all tenants. */
+    index("orders_placed_at_idx").on(t.placedAt),
   ],
 );
 
