@@ -148,7 +148,7 @@ export async function listPlatformTenants(db: Db, admin: PlatformContext, input:
   // `%` and `_` typed by staff are literals, not wildcards (ILIKE's default escape is the backslash).
   const filter = q ? sql`t.name ilike ${`%${q.replace(/[\\%_]/g, "\\$&")}%`}` : sql`true`;
 
-  const [{ total }] = rowsOf<{ total: number }>(await db.execute(sql`select count(*)::int as total from tenants t where ${filter}`));
+  const total = Number(rowsOf<{ total: number }>(await db.execute(sql`select count(*)::int as total from tenants t where ${filter}`))[0]?.total ?? 0);
   const offset = (page - 1) * pageSize;
 
   // Step 1: the ids of this page, in the requested order (grouped aggregate joined only when sorting by usage).

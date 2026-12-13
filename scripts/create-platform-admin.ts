@@ -44,7 +44,13 @@ async function main() {
       ? { databaseUrl: process.env.DATABASE_URL, migrationUrl: process.env.DATABASE_URL_UNPOOLED || undefined }
       : { pgliteDir: process.env.PGLITE_DIR || path.join(process.cwd(), ".data", "pglite") },
   );
-  await createFirstPlatformAdmin(db, process.env, (l) => console.log(l));
+  try {
+    await createFirstPlatformAdmin(db, process.env, (l) => console.log(l));
+  } finally {
+    // Flush and release the database (embedded PGlite writes to disk on close; postgres-js ends its pool).
+    const client = (db as unknown as { $client?: { close?: () => Promise<void>; end?: () => Promise<void> } }).$client;
+    await (client?.close?.() ?? client?.end?.());
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

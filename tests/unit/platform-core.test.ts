@@ -101,3 +101,14 @@ describe("proxy fails closed for the portal", () => {
     });
   });
 });
+
+import { formatAge, formatMicros } from "@/lib/platform-format";
+
+describe("platform formatting", () => {
+  it("shows AI cost with its currency and never mixes currencies", () => {
+    expect(formatMicros("USD", 2_500_000)).toBe("USD 2.50");
+    expect(formatMicros("INR", 1234)).toBe("INR 0.0012");
+    expect(formatAge(45)).toBe("45 s");
+    expect(formatAge(3700)).toBe("1 h 1 min");
+  });
+});
