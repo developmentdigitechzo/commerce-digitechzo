@@ -5,6 +5,8 @@ import {
   canTransition,
   integrationTransitions,
   operationTransitions,
+  orderTransitions,
+  paymentTransitions,
   storeTransitions,
 } from "@/server/modules/state-machines";
 import { actions, can } from "@/server/tenancy/permissions";
@@ -83,6 +85,37 @@ describe("permissions", () => {
       expect(can(r, "catalogue.read")).toBe(true);
       expect(can(r, "catalogue.write")).toBe(false);
     }
+  });
+});
+
+describe("order permissions and state machines", () => {
+  it("orders: owner/admin/manager/staff read+write, analyst read only", () => {
+    for (const r of ["owner", "admin", "manager", "staff"] as const) {
+      expect(can(r, "orders.read")).toBe(true);
+      expect(can(r, "orders.write")).toBe(true);
+    }
+    expect(can("analyst", "orders.read")).toBe(true);
+    expect(can("analyst", "orders.write")).toBe(false);
+  });
+
+  it("order transitions only move forward one step; terminal states have no exits", () => {
+    expect(canTransition(orderTransitions, "placed", "confirmed")).toBe(true);
+    expect(canTransition(orderTransitions, "placed", "packed")).toBe(false);
+    expect(canTransition(orderTransitions, "packed", "cancelled")).toBe(true);
+    expect(canTransition(orderTransitions, "shipped", "cancelled")).toBe(false);
+    expect(orderTransitions.delivered).toEqual([]);
+    expect(orderTransitions.cancelled).toEqual([]);
+    expect(canTransition(orderTransitions, "delivered", "placed")).toBe(false);
+  });
+
+  it("payment transitions: unpaid -> paid|failed|cancelled, paid -> refunded only", () => {
+    for (const from of ["pay_on_delivery", "awaiting_payment"] as const) {
+      for (const to of ["paid", "failed", "cancelled"] as const) expect(canTransition(paymentTransitions, from, to)).toBe(true);
+      expect(canTransition(paymentTransitions, from, "refunded")).toBe(false);
+    }
+    expect(canTransition(paymentTransitions, "paid", "refunded")).toBe(true);
+    expect(canTransition(paymentTransitions, "paid", "failed")).toBe(false);
+    for (const t of ["failed", "cancelled", "refunded"] as const) expect(paymentTransitions[t]).toEqual([]);
   });
 });
 
