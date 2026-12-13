@@ -459,7 +459,8 @@ describe("usage, reconcile cadence and heartbeat", () => {
     // Another tenant sees none of it.
     const other = await makeShop("usage-other");
     const otherLine = (await getUsageOverview(db, other.owner, other.storeId)).lines.find((l) => l.metric === "job_runtime_ms")!;
-    expect(otherLine.quantity).toBe(0);
+    // Never recorded for that tenant: shown as not measured, not as a confident zero.
+    expect(otherLine).toMatchObject({ measured: false, quantity: null });
   });
 
   it("reconciles stale stores at a bounded cadence; concurrent ticks reconcile once", async () => {
