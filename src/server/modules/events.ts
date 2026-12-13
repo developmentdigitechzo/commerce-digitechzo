@@ -102,7 +102,7 @@ export async function ingestEvent(
     rawBody: string;
     now?: Date;
     /** Per-key rate limit, applied once the key is resolved (keyed by key id, not the raw header). */
-    allowKey?: (keyId: string) => boolean;
+    allowKey?: (keyId: string) => boolean | Promise<boolean>;
   },
 ): Promise<IngestResult> {
   const traceId = newTraceId();
@@ -144,7 +144,7 @@ export async function ingestEvent(
   if (key.tenantStatus !== "active" || key.storeStatus === "archived" || key.storeStatus === "paused") {
     return fail(403, "store_unavailable", "This store is not accepting events right now.", traceId);
   }
-  if (params.allowKey && !params.allowKey(key.id)) {
+  if (params.allowKey && !(await params.allowKey(key.id))) {
     return fail(429, "rate_limited", "Too many requests for this key. Retry with backoff.", traceId);
   }
 

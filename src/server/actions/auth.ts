@@ -16,8 +16,8 @@ import { formValues, toFormState, type FormState } from "./result";
 async function throttle(email: string | undefined) {
   const ip = clientIp(await headers());
   const emailKey = (email ?? "").trim().toLowerCase();
-  const ipOk = authLimiters.perIp.take(`ip:${ip}`);
-  const emailOk = emailKey ? authLimiters.perEmail.take(`${ip}|${emailKey}`) : true;
+  const ipOk = await authLimiters.perIp.takeAsync(`ip:${ip}`);
+  const emailOk = emailKey ? await authLimiters.perEmail.takeAsync(`${ip}|${emailKey}`) : true;
   if (!ipOk || !emailOk) {
     throw new DomainError("rate_limited", "Too many attempts. Please wait a minute and try again.");
   }

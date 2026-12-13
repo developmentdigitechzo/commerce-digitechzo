@@ -1,19 +1,17 @@
 import type { NextConfig } from "next";
+import { staticSecurityHeaders } from "./src/lib/security-headers";
 
 const nextConfig: NextConfig = {
   // Embedded Postgres (dev/POC) ships WASM + data files; keep it out of the bundle.
   serverExternalPackages: ["@electric-sql/pglite"],
   poweredByHeader: false,
+  // Fallback for paths the proxy does not run on (static assets). Pages get these plus the nonce CSP
+  // and optional HSTS from src/proxy.ts at request time (HSTS_ENABLED is read at runtime, not build time).
   async headers() {
     return [
       {
         source: "/:path*",
-        headers: [
-          { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "X-Frame-Options", value: "DENY" },
-          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
-        ],
+        headers: Object.entries(staticSecurityHeaders({ hsts: false })).map(([key, value]) => ({ key, value })),
       },
     ];
   },

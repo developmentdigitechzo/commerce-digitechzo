@@ -24,6 +24,7 @@ The foundation is built and tested: merchants can sign up, create a draft store 
 | Website | Homepage "Commerce, Connected." and sign-up/sign-in pages | BL-WEB-01, -02 |
 | Audit trail | Key actions are recorded (no screen to view them yet) | BL-AUD-01 |
 | Templates and capabilities (pending merge) | New native stores record configuration version 1 (Base). Merchants with owner/admin/manager roles can preview, apply and roll back the Apparel & Fashion template at `/app/stores/[storeId]/template`. Applying only adds what is missing unless the merchant chooses override; shipping and tax values are never changed. Apparel size/colour and fabric/care/fit are recorded as definitions only: product forms do not use them yet. Exchange-first returns, back-in-stock alerts, pre-orders and similar show as Planned | BL-TPL-01..07 |
+| Platform safety baseline | Strict browser security rules (no outside scripts, no framing), a production start-up check that refuses bad settings, a readiness check (`/api/ready`), structured logs that mask secrets, optional shared rate limits for several servers, backup and restore-test scripts, a CI definition, a threat model and a runbook. All host-neutral; nothing deployed, nothing paid | BL-PLT-04, -06, -07, -10..12, -14, BL-QA-03 |
 
 ## What is tested
 
@@ -51,7 +52,7 @@ The foundation is built and tested: merchants can sign up, create a draft store 
 | Usage screens, alerts, platform-admin view, limits, media/bandwidth measurement | Not started (cost plan Phases 3-5); storage and platform-admin decisions pending. Sandbox baseline in [BASELINE.md](BASELINE.md) is not a production measurement |
 | Real AI providers and pricing | Not started; waiting on D-03 |
 | Team invitations, email verification, password reset, audit viewer | Not started |
-| Operations: hosting, backups, CI, logging, runbook, load test | Not started; hosting waits on D-01 |
+| Operations: hosting, off-site backups and schedule, load test | Not started; hosting waits on D-01. Scripts, CI file, runbook and threat model exist (see above) |
 | Billing and plans | Not started; waits on D-07 |
 | Legal text and privacy | Not started; waits on D-06 |
 | UI quality pass (breadcrumbs, design system, accessibility, empty/loading states) | In progress by another agent |
@@ -62,12 +63,12 @@ The foundation is built and tested: merchants can sign up, create a draft store 
 | Risk | Why it matters | Mitigation |
 |---|---|---|
 | Hosting not chosen and never measured | Specs assume a 1 GB server; this build machine is about 16 GB, so it says nothing about real capacity | D-01, BL-PLT-09 |
-| Limits and AI safety switches live in one process's memory | Running two server copies would split them | BL-PLT-07, BL-AIG-09 before scaling out |
-| No automated backups or restore test | Data loss risk once real merchants exist | BL-PLT-10 |
-| No CI | A bad change could merge unchecked | BL-PLT-12 |
+| AI safety switches live in one process's memory | Running two server copies would split them. Rate limits can now be shared via `RATE_LIMIT_STORE=database` | BL-AIG-09 before scaling out |
+| Backups are scripts only: no schedule, no off-site copy | Restore was proven on a throwaway Postgres in the sandbox; data loss risk once real merchants exist | BL-PLT-10, D-01 |
+| CI defined but never run | `.github/workflows/ci.yml` uses GitHub Actions minutes once pushed; making it a required check is a manual repository setting | BL-PLT-12 |
 | Events are never processed | Nothing downstream (automation, analytics) can react yet | BL-EVT-03 |
 | Real-Postgres behaviour untested | Locking and concurrency could behave differently than in tests | BL-PLT-16 |
-| No threat model document | Phase 0 exit needs one | BL-QA-03 |
+| Threat model not independently reviewed | `docs/THREAT_MODEL.md` exists; Phase 0 exit needs a fresh security review | BL-QA-03 |
 | Launch market undecided | Tax, payments and messaging all depend on it | D-05 |
 | Three agents are changing code at the same time | Merge conflicts and status drift; this document reflects the committed code only | Re-check STATUS after merges |
 | Missing `docs/DESIGN.md` | Stylesheet refers to it | BL-UX-09 |

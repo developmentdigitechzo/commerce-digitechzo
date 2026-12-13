@@ -19,8 +19,9 @@ export default defineConfig({
   ],
   webServer: {
     // Fresh embedded database per run; requires `npm run build` first (test:e2e does it).
+    // Production start validates config (src/server/config.ts): embedded DB must be allowed explicitly.
     // STORE_ROOT_DOMAIN turns on <slug>.localhost:<port> host routing for the storefront e2e.
-    command: `rm -rf .data/e2e && PGLITE_DIR=.data/e2e STORE_ROOT_DOMAIN=localhost:${PORT} npx next start -p ${PORT}`,
+    command: `rm -rf .data/e2e && PGLITE_DIR=.data/e2e ALLOW_EMBEDDED_DB=true APP_URL=http://localhost:${PORT} STORE_ROOT_DOMAIN=localhost:${PORT} npx next start -p ${PORT}`,
     url: `http://localhost:${PORT}/api/health`,
     reuseExistingServer: false,
     timeout: 120_000,

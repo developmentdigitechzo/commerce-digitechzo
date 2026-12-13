@@ -150,7 +150,7 @@ Flow of `AiService.invoke`:
 
 ## 11. Interface layer
 
-Marketing home, auth pages, merchant app (`/app`: overview, onboarding, stores, store detail, developers). Navigation lists only built modules. Forms use a uniform result type with field errors, preserved input, reference ids for internal errors (no stack traces), duplicate-submit guard and a typed `DISCONNECT` confirmation. Tokens are in `src/app/globals.css` (it points to `docs/DESIGN.md`, which does not exist yet, BL-UX-09). Security headers set in `next.config.ts`: nosniff, referrer policy, frame deny, permissions policy. **No CSP or HSTS** (BL-PLT-14). `/api/health` runs `select 1`.
+Marketing home, auth pages, merchant app (`/app`: overview, onboarding, stores, store detail, developers). Navigation lists only built modules. Forms use a uniform result type with field errors, preserved input, reference ids for internal errors (no stack traces), duplicate-submit guard and a typed `DISCONNECT` confirmation. Tokens are in `src/app/globals.css` (it points to `docs/DESIGN.md`, which does not exist yet, BL-UX-09). Security headers are set per request in `src/proxy.ts` (builders in `src/lib/security-headers.ts`): nonce-based CSP with no third-party origins and no `unsafe-eval` in production, nosniff, referrer policy, frame deny, permissions policy, HSTS only when `HSTS_ENABLED=true`; `next.config.ts` repeats the static ones for assets. Pages render per request so the nonce can be applied. `/api/health` runs `select 1`; `/api/ready` also checks migrations. Config is validated at start (`src/server/config.ts`, `src/instrumentation.ts`). See [THREAT_MODEL.md](THREAT_MODEL.md) and [RUNBOOK.md](RUNBOOK.md).
 
 ## 12. Proposed: deployment and backup (not decided)
 
