@@ -46,6 +46,9 @@ export async function addPricing(
     verificationNote: string;
   },
 ): Promise<void> {
+  const ints = [input.inputMicrosPerMTok, input.outputMicrosPerMTok];
+  if (!ints.every((n) => Number.isSafeInteger(n) && n >= 0)) throw new Error("prices must be non-negative integers (micro-units per million tokens)");
+  if (!/^[A-Z]{3,4}$/.test(input.currency)) throw new Error("currency must be an upper-case code such as USD");
   if (!input.verificationNote.trim()) throw new Error("verificationNote is required (where/when was this price verified?)");
   await db.insert(aiPricing).values(input);
 }

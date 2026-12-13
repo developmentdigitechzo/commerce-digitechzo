@@ -23,6 +23,7 @@ import {
   index,
   uniqueIndex,
   bigint,
+  check,
   foreignKey,
 } from "drizzle-orm/pg-core";
 
@@ -330,16 +331,23 @@ export const aiPricing = pgTable(
 );
 
 /** Per-tenant AI cap. Overage is BLOCKED unless a founder-approved billing setup says otherwise. */
-export const aiTenantLimits = pgTable("ai_tenant_limits", {
-  tenantId: uuid("tenant_id")
-    .primaryKey()
-    .references(() => tenants.id, { onDelete: "cascade" }),
-  /** Calendar-month cap in tokens (input + output). Null = no merchant cap configured. */
-  monthlyUnitCap: bigint("monthly_unit_cap", { mode: "number" }),
-  overagePolicy: text("overage_policy").notNull().default("block"), // block | allow
-  alertThresholdPct: integer("alert_threshold_pct").notNull().default(80),
-  updatedAt: updatedAt(),
-});
+export const aiTenantLimits = pgTable(
+  "ai_tenant_limits",
+  {
+    tenantId: uuid("tenant_id")
+      .primaryKey()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    /** Calendar-month cap in tokens (input + output). Null = use the platform default safety cap (never unlimited). */
+    monthlyUnitCap: bigint("monthly_unit_cap", { mode: "number" }),
+    overagePolicy: text("overage_policy").notNull().default("block"), // block | allow
+    alertThresholdPct: integer("alert_threshold_pct").notNull().default(80),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check("ai_limits_overage_policy_chk", sql`${t.overagePolicy} in ('block','allow')`),
+    check("ai_limits_cap_chk", sql`${t.monthlyUnitCap} is null or ${t.monthlyUnitCap} >= 0`),
+  ],
+);
 
 export const aiUsage = pgTable(
   "ai_usage",
@@ -348,6 +356,7 @@ export const aiUsage = pgTable(
     tenantId: uuid("tenant_id")
       .notNull()
       .references(() => tenants.id, { onDelete: "cascade" }),
+    /** Plain column (no FK): usage and cost history must outlive a store. Tenant scoping is enforced in the service. */
     storeId: uuid("store_id"),
     userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
     /** Caller-supplied idempotency key: a retry/replay never meters twice. */
@@ -363,6 +372,8 @@ export const aiUsage = pgTable(
     outputUnits: integer("output_units").notNull().default(0),
     /** Units reserved against the cap while the call is in flight. */
     reservedUnits: integer("reserved_units").notNull().default(0),
+    /** Lease: a reservation past this instant no longer counts against the cap and is swept as abandoned. */
+    reservedUntil: timestamp("reserved_until", { withTimezone: true }),
     costEstimateMicros: bigint("cost_estimate_micros", { mode: "number" }),
     /** Filled only by reconciliation against authoritative provider data. */
     costActualMicros: bigint("cost_actual_micros", { mode: "number" }),
@@ -378,11 +389,9 @@ export const aiUsage = pgTable(
     metadata: jsonb("metadata").notNull().default({}),
   },
   (t) => [
-    foreignKey({ columns: [t.tenantId, t.storeId], foreignColumns: [stores.tenantId, stores.id] }).onDelete(
-      "cascade",
-    ),
     unique("ai_usage_tenant_request_key").on(t.tenantId, t.requestId),
     index("ai_usage_tenant_time_idx").on(t.tenantId, t.requestedAt),
+    index("ai_usage_reserved_idx").on(t.status, t.reservedUntil),
   ],
 );
 

@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import type { Db } from "@/server/db/factory";
 import { aiUsage } from "@/server/db/schema";
-import { AiService, getUsageSummary, setAiLimits } from "@/server/ai/service";
+import { AiService, getUsageSummary, setAiLimits, sweepStaleReservations } from "@/server/ai/service";
+import { ProviderError } from "@/server/ai/types";
 import { addPricing } from "@/server/ai/pricing";
 import { FakeProvider } from "@/server/ai/providers/fake";
 import { CircuitBreaker, type RoutingConfig } from "@/server/ai/router";
@@ -53,8 +54,8 @@ describe("AI gateway", () => {
     expect(row).toMatchObject({ status: "succeeded", provider: "a", userId: ctx.userId, featureKey: "product_description" });
     expect(row!.costActualMicros).toBeNull();
     const sum = await getUsageSummary(db, ctx);
-    expect(sum.costEstimateMicros).toBeGreaterThan(0);
-    expect(sum.costReconciledMicros).toBe(0);
+    expect(sum.costByCurrency).toEqual([{ currency: "TST", estimateMicros: expect.any(Number), reconciledMicros: 0 }]);
+    expect(sum.costByCurrency[0]!.estimateMicros).toBeGreaterThan(0);
     expect(sum.pendingReconciliationCount).toBe(1);
   });
 
@@ -202,6 +203,130 @@ describe("AI gateway", () => {
     await expect(ai.invoke({ ...ctx, role: "staff" }, req())).rejects.toMatchObject({ code: "forbidden" });
     await expect(setAiLimits(db, { ...ctx, role: "manager" }, { monthlyUnitCap: 1, alertThresholdPct: 80 })).rejects.toMatchObject({ code: "forbidden" });
     await expect(getUsageSummary(db, { ...ctx, role: "staff" })).rejects.toMatchObject({ code: "forbidden" });
+  });
+
+  it("a ledger write failure after provider success never re-calls the provider (no double billing)", async () => {
+    const a = new FakeProvider("a");
+    const { db, ctx, providers } = await setup([a]);
+    let fail = 1;
+    const flaky = new Proxy(db, {
+      get(target, prop, recv) {
+        if (prop === "update") {
+          return (...args: unknown[]) => {
+            if (fail > 0) {
+              fail--;
+              throw new Error("db blip");
+            }
+            return (target as never as { update: (...a: unknown[]) => unknown }).update(...args);
+          };
+        }
+        return Reflect.get(target, prop, recv);
+      },
+    }) as Db;
+    const svc = new AiService(flaky, { providers, routing: { ...routing, preferences: { default: ["a"] } }, sleep: noSleep });
+    const r = await svc.invoke(ctx, req());
+    expect(r.provider).toBe("a");
+    expect(a.calls).toHaveLength(1);
+    expect((await rows(db, ctx.tenantId))[0]).toMatchObject({ status: "succeeded", attempts: 1 });
+  });
+
+  it("units above int32 are malformed (not billed-then-lost) and unknown exceptions are not retried", async () => {
+    const huge = new FakeProvider("a");
+    huge.complete = async () => ({ text: "x", inputUnits: 3e9, outputUnits: 1 });
+    const { db, ctx, ai } = await setup([huge], { routing: { ...routing, preferences: { default: ["a"] } } });
+    await expect(ai.invoke(ctx, req())).rejects.toMatchObject({ code: "unavailable" });
+    expect((await rows(db, ctx.tenantId))[0]!.errorCategory).toBe("malformed");
+    const boom = new FakeProvider("a");
+    let n = 0;
+    boom.complete = async () => {
+      n++;
+      throw new TypeError("bug");
+    };
+    const t2 = await setup([boom], { routing: { ...routing, preferences: { default: ["a"] } } });
+    await expect(t2.ai.invoke(t2.ctx, req())).rejects.toMatchObject({ code: "unavailable" });
+    expect(n).toBe(1);
+  });
+
+  it("the concurrency limit holds under parallel calls", async () => {
+    let live = 0;
+    let peak = 0;
+    const slow = new FakeProvider("a");
+    slow.complete = async () => {
+      live++;
+      peak = Math.max(peak, live);
+      await new Promise((r) => setTimeout(r, 30));
+      live--;
+      return { text: "ok", inputUnits: 1, outputUnits: 1 };
+    };
+    const { ctx, ai } = await setup([slow], { tenantConcurrency: 2, routing: { ...routing, preferences: { default: ["a"] } } });
+    const res = await Promise.allSettled(Array.from({ length: 8 }, () => ai.invoke(ctx, req())));
+    expect(peak).toBeLessThanOrEqual(2);
+    expect(res.some((r) => r.status === "rejected" && (r.reason as { code?: string }).code === "rate_limited")).toBe(true);
+  });
+
+  it("policy refusals do not open the breaker for other tenants", async () => {
+    const breaker = new CircuitBreaker(2, 60_000);
+    const a = new FakeProvider("a", { script: Array(4).fill({ error: ["policy", "no"] }) });
+    const { db, ctx, ai } = await setup([a], { breaker, routing: { ...routing, preferences: { default: ["a"] } } });
+    for (let i = 0; i < 4; i++) await ai.invoke(ctx, req()).catch(() => {});
+    expect(breaker.isAvailable("a")).toBe(true);
+    const other = await makeTenant(db, "o");
+    await expect(ai.invoke(other, req())).resolves.toMatchObject({ provider: "a" });
+  });
+
+  it("a tenant with no configured cap gets the platform safety cap, never unlimited", async () => {
+    const { ctx, ai } = await setup(undefined, { platformDefaultCap: 100 });
+    await expect(ai.invoke(ctx, req({ maxOutputTokens: 500 }))).rejects.toMatchObject({ code: "limit_reached" });
+  });
+
+  it("stale reservations stop counting against the cap and are swept as abandoned", async () => {
+    const { db, ctx, ai } = await setup(undefined, { platformDefaultCap: 5000 });
+    const { sql } = await import("drizzle-orm");
+    await db.insert(aiUsage).values({
+      tenantId: ctx.tenantId, requestId: "stuck", featureKey: "f", taskType: "text_generation", status: "reserved",
+      reservedUnits: 4900, reservedUntil: new Date(Date.now() - 1000), traceId: "t",
+    });
+    await expect(ai.invoke(ctx, req({ maxOutputTokens: 200 }))).resolves.toBeTruthy(); // stale lease ignored
+    expect(await sweepStaleReservations(db)).toBe(1);
+    const stuck = (await rows(db, ctx.tenantId)).find((r) => r.requestId === "stuck")!;
+    expect(stuck).toMatchObject({ status: "failed", errorCategory: "abandoned", reservedUnits: 0 });
+    void sql;
+  });
+
+  it("a failed or rejected request id can be retried; a succeeded one cannot", async () => {
+    const a = new FakeProvider("a", { script: [{ error: ["permanent", "x"] }] });
+    const { db, ctx, ai } = await setup([a], { routing: { ...routing, preferences: { default: ["a"] } } });
+    const q = req();
+    await expect(ai.invoke(ctx, q)).rejects.toMatchObject({ code: "unavailable" });
+    await expect(ai.invoke(ctx, q)).resolves.toBeTruthy();
+    expect(await rows(db, ctx.tenantId)).toHaveLength(1);
+    await expect(ai.invoke(ctx, q)).rejects.toMatchObject({ code: "conflict" });
+  });
+
+  it("storeId must be a uuid, and a cap of 0 blocks and reports the threshold", async () => {
+    const { db, ctx, ai } = await setup();
+    await expect(ai.invoke(ctx, req({ storeId: "" }))).rejects.toMatchObject({ code: "validation" });
+    await setAiLimits(db, ctx, { monthlyUnitCap: 0, alertThresholdPct: 80 });
+    await expect(ai.invoke(ctx, req())).rejects.toMatchObject({ code: "limit_reached" });
+    expect((await getUsageSummary(db, ctx)).cap.thresholdReached).toBe(true);
+  });
+
+  it("redaction catches order-number-prefixed, separated, fullwidth and other-provider secrets", () => {
+    for (const t of [
+      "order 12345 4242 4242 4242 4242",
+      "4242\n4242\n4242\n4242",
+      "4242  4242 4242 4242",
+      "4242.4242.4242.4242",
+      "４２４２ ４２４２ ４２４２ ４２４２",
+      "card:4242424242424242x",
+    ]) {
+      expect(redact(t.replace(/\\n/g, "\n")).text).not.toMatch(/4242/);
+    }
+    expect(redact("order 12345 4242 4242 4242 4242").text).toContain("12345");
+    for (const t of ["DTZ_SK_abc123", "rzp_live_AbCdEf123456", "sk_live_abcdefgh12345", "ghp_abcdefghijklmnopqrstuvwx", "AKIAABCDEFGHIJKLMNOP", "password=hunter2"]) {
+      expect(redact(t).text).toContain("[REDACTED]");
+    }
+    expect(redact("ts 1700000000000 ref 1234567890123456").text).toContain("1700000000000");
   });
 
   it("validates requests and flags the alert threshold", async () => {

@@ -31,7 +31,8 @@ export function selectCandidates(
   const order = config.preferences[req.taskType] ?? config.preferences.default ?? [...providers.keys()];
   const needed: Capability[] = ["text", ...(req.requiredCapabilities ?? [])];
   const want = TIER_RANK[req.qualityTier ?? "standard"];
-  const sensitivity: DataSensitivity = req.dataSensitivity ?? "internal";
+  // Unlabelled data is treated as the strictest class.
+  const sensitivity: DataSensitivity = req.dataSensitivity ?? "customer_data";
 
   const out: Candidate[] = [];
   for (const id of order) {
@@ -74,7 +75,11 @@ export class CircuitBreaker {
   isAvailable(id: string, now = Date.now()): boolean {
     if (this.disabled.has(id)) return false;
     const opened = this.openedAt.get(id);
-    return opened === undefined || now - opened >= this.cooldownMs;
+    if (opened === undefined) return true;
+    if (now - opened < this.cooldownMs) return false;
+    // Half-open: let exactly one probe through per cooldown window by re-arming the timer.
+    this.openedAt.set(id, now);
+    return true;
   }
   recordSuccess(id: string) {
     this.failures.delete(id);
