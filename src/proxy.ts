@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { decideStorefrontRoute, type RoutingConfig } from "@/lib/storefront-routing";
+import { buildCsp, newCspNonce, staticSecurityHeaders } from "@/lib/security-headers";
 
 /**
  * Storefront host routing (T2). Maps `<slug>.<STORE_ROOT_DOMAIN>` onto the internal `/s/<slug>` tree.
@@ -17,8 +18,21 @@ function routingConfig(): RoutingConfig {
 
 const PREVIEW_PATH = /^\/app\/stores\/[^/]+\/preview(?:\/|$)/;
 
+/** Adds CSP (per-request nonce) and the static security headers to any response. */
+function withSecurity(res: NextResponse, csp: string): NextResponse {
+  res.headers.set("Content-Security-Policy", csp);
+  const hsts = process.env.HSTS_ENABLED === "true";
+  for (const [k, v] of Object.entries(staticSecurityHeaders({ hsts }))) res.headers.set(k, v);
+  return res;
+}
+
 export function proxy(request: NextRequest) {
+  const nonce = newCspNonce();
+  const csp = buildCsp({ nonce, dev: process.env.NODE_ENV !== "production" });
   const headers = new Headers(request.headers);
+  // Next.js reads the nonce from the request's CSP header and stamps it on its own scripts.
+  headers.set("content-security-policy", csp);
+  headers.set("x-nonce", nonce);
   headers.delete("x-sf-mode");
   headers.delete("x-sf-chrome");
 
@@ -29,17 +43,20 @@ export function proxy(request: NextRequest) {
   );
 
   if (decision.action === "notfound") {
-    return new NextResponse("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "x-robots-tag": "noindex" } });
+    return withSecurity(
+      new NextResponse("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "x-robots-tag": "noindex" } }),
+      csp,
+    );
   }
   if (decision.action === "rewrite") {
     headers.set("x-sf-mode", "host");
     const url = request.nextUrl.clone();
     url.pathname = decision.pathname;
-    return NextResponse.rewrite(url, { request: { headers } });
+    return withSecurity(NextResponse.rewrite(url, { request: { headers } }), csp);
   }
   // The authenticated storefront preview renders full-bleed (no admin chrome).
   if (PREVIEW_PATH.test(pathname)) headers.set("x-sf-chrome", "none");
-  return NextResponse.next({ request: { headers } });
+  return withSecurity(NextResponse.next({ request: { headers } }), csp);
 }
 
 export const config = {

@@ -1,6 +1,7 @@
 import "server-only";
 import { isDomainError } from "@/server/modules/errors";
 import { newTraceId } from "@/server/security/crypto";
+import { logger } from "@/server/logging";
 
 export interface FormState {
   ok: boolean;
@@ -24,7 +25,7 @@ export function toFormState(e: unknown, values?: Record<string, string>): FormSt
     if (digest.startsWith("NEXT_REDIRECT") || digest.startsWith("NEXT_HTTP_ERROR_FALLBACK")) throw e;
   }
   const referenceId = newTraceId();
-  console.error(`[${referenceId}]`, e);
+  logger.error("server action failed", { referenceId, error: e });
   return {
     ok: false,
     message: `Something failed on our side. Refresh to check the current state before trying again; if it keeps happening, contact support with reference ${referenceId}.`,

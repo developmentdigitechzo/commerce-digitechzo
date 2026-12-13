@@ -1,0 +1,34 @@
+# Continuous integration: typecheck, lint, unit/integration tests, production build.
+# Defines checks only. No secrets, no deploy, no publishing. (BL-PLT-12)
+# Browser e2e is not run here yet: it needs Playwright browsers (about 200 MB download per run); add it as a
+# separate job once the founder has seen the Actions minutes usage.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # .npmrc sets legacy-peer-deps=true, so a plain `npm ci` matches local installs.
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build

@@ -419,3 +419,4 @@ export * from "./schema-usage";
 export * from "./schema-orders";
 export * from "./schema-pricing";
 export * from "./schema-storefront";
+export * from "./schema-ops";

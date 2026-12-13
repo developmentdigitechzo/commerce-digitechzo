@@ -3,15 +3,16 @@ import { getDb } from "@/server/db/client";
 import { ingestEvent, MAX_EVENT_BYTES } from "@/server/modules/events";
 import { clientIp, RateLimiter } from "@/server/security/rate-limit";
 import { newTraceId } from "@/server/security/crypto";
+import { logger, requestIdFrom } from "@/server/logging";
 
 export const dynamic = "force-dynamic";
 
 // Checked before any DB work, on every request: a coarse per-IP ceiling.
-const perIpAll = new RateLimiter(600, 50);
+const perIpAll = new RateLimiter(600, 50, 10_000, "events_ip_all");
 // Per resolved API key (keyed by key id, so random Authorization headers can't mint buckets).
-const perKey = new RateLimiter(120, 20);
+const perKey = new RateLimiter(120, 20, 10_000, "events_key");
 // Stricter per-IP budget for failed authentication (key guessing).
-const perIpAuthFail = new RateLimiter(60, 2);
+const perIpAuthFail = new RateLimiter(60, 2, 10_000, "events_ip_authfail");
 
 function json(status: number, body: Record<string, unknown>) {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -27,7 +28,7 @@ export async function POST(req: NextRequest) {
     return await handle(req);
   } catch (e) {
     const traceId = newTraceId();
-    console.error(`[${traceId}] event intake failed`, e);
+    logger.error("event intake failed", { traceId, requestId: requestIdFrom(req.headers), route: "POST /api/v1/events", error: e });
     return json(500, { error: { code: "internal", message: "The event could not be processed. Retry later." }, trace_id: traceId });
   }
 }
@@ -36,7 +37,7 @@ async function handle(req: NextRequest) {
   const authorization = req.headers.get("authorization");
   const ip = clientIp(req.headers);
 
-  if (!perIpAll.take(ip)) {
+  if (!(await perIpAll.takeAsync(ip))) {
     return json(429, { error: { code: "rate_limited", message: "Too many requests. Retry with backoff." }, trace_id: newTraceId() });
   }
 
@@ -53,11 +54,11 @@ async function handle(req: NextRequest) {
   const result = await ingestEvent(await getDb(), {
     authorization,
     rawBody: raw,
-    allowKey: (keyId) => perKey.take(keyId),
+    allowKey: (keyId) => perKey.takeAsync(keyId),
   });
 
   if (!result.ok) {
-    if (result.httpStatus === 401 && !perIpAuthFail.take(ip)) {
+    if (result.httpStatus === 401 && !(await perIpAuthFail.takeAsync(ip))) {
       return json(429, { error: { code: "rate_limited", message: "Too many failed attempts." }, trace_id: result.traceId });
     }
     return json(result.httpStatus, {
