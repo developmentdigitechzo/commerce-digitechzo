@@ -280,6 +280,11 @@ function NativeStoreView({
             <Link href={`/app/stores/${store.id}/storefront`} data-testid="storefront-link" className={buttonClass("secondary", undefined, "sm")}>
               Storefront settings
             </Link>
+            {store.mode === "native" && (
+              <Link href={`/app/stores/${store.id}/design`} data-testid="design-link" className={buttonClass("secondary", undefined, "sm")}>
+                <Icon name="storefront" size="sm" /> Homepage design
+              </Link>
+            )}
             <Link href={`/app/stores/${store.id}/orders`} data-testid="orders-link" className={buttonClass("secondary", undefined, "sm")}>
               <Icon name="orders" size="sm" /> Orders
             </Link>

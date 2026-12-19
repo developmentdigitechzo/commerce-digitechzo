@@ -474,6 +474,20 @@ Source: [ENHANCEMENT_GAP_ANALYSIS.md](ENHANCEMENT_GAP_ANALYSIS.md) modules 1 and
 | BL-GRW-A14 | Redirect normaliser (loops via query/slashes/case/encoding), sitemap noindex in SQL, apex suffix list, IDN acknowledgment, trailing-dot hosts | built and tested |
 | BL-GRW-A15 | SEO field safety: app-host canonical only under `/s/<slug>`, hidden characters rejected, public https social image, CHECK constraints (migration 0017); `updateRedirect` removed | built and tested |
 
+## Growth Studio phases B and C (BL-GRW-B01..): industry-aware homepage design engine
+
+Source: [ENHANCEMENT_GAP_ANALYSIS.md](ENHANCEMENT_GAP_ANALYSIS.md) modules 6, 7, 8. Screen: `/app/stores/[id]/design`. Migration `0019_home_design.sql` (lead renumbers on merge).
+
+| ID | Item | Status |
+|---|---|---|
+| BL-GRW-B01 | Versioned, validated design packs as data (`src/lib/design/packs/*`): palettes (AA contrast checked), type scale, spacing, radius, product card style, section order, mobile rules, imagery guidance, default copy. Apparel (fashion) and General retail packs; a new industry is one pack file | built and tested |
+| BL-GRW-B02 | Section library, 9 types with 2 to 6 real layout variants each (hero has 6); server-rendered from real products, categories, orders and published pages; lettered panels instead of photos | built and tested |
+| BL-GRW-B03 | Automatic composition: sections picked by pack and real data, sections without data hidden, draft stored per store (`store_home_designs`) | built and tested |
+| BL-GRW-C01 | Merchant customization: show/hide, up/down order, layout choice, headline/text/button, chosen products and category, palette, footer; no CSS or HTML; links limited to real store routes or https | built and tested |
+| BL-GRW-C02 | Save draft, desktop and phone preview (framed same-origin preview), publish, version history, rollback (`store_home_versions`, append-only); `storefront.design` (owner/admin/manager), `storefront.publish` (owner/admin); audit rows | built and tested |
+| BL-GRW-C03 | Not built, shown as unavailable: hero image (no media library), editorial/blog, reviews/testimonials, newsletter signup, AI images | not started |
+| BL-GRW-C04 | Second and third industry packs (Cosmetics, Electronics) | not started, needs founder pick (see gap analysis) |
+
 ## Review 2 fixes for domains, SEO and brand (RV2-01..)
 
 Second independent review and bug hunt of the merged domains / SEO / brand pass. Regression tests: `tests/unit/review-fixes-2.test.ts`, `tests/integration/review-fixes-2.test.ts`. No migration.

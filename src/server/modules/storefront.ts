@@ -9,7 +9,7 @@
  * DTOs deliberately carry no tenant/store ids, no timestamps, no SKUs and no stock counts beyond a label
  * ("In stock" / "Only N left" when N <= 5 / "Sold out").
  */
-import { and, asc, desc, eq, ilike, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "@/server/db/factory";
 import { categories, inventoryLevels, products, storePages, storeThemes, variants, type Store } from "@/server/db/schema";
 import { DEFAULT_SECTIONS, isThemePreset, SECTION_KEYS, type SectionConfig, type ThemePresetKey } from "@/lib/storefront-themes";
@@ -131,6 +131,8 @@ export interface ListPublicProductsOptions {
   page?: number;
   pageSize?: number;
   sort?: ProductSort;
+  /** Restrict to these product slugs (used by the homepage design engine). Order is not preserved. */
+  slugs?: string[];
 }
 
 export async function listPublicProducts(db: Db, store: PublicStoreRef, opts: ListPublicProductsOptions = {}): Promise<PublicProductPage> {
@@ -146,6 +148,7 @@ export async function listPublicProducts(db: Db, store: PublicStoreRef, opts: Li
     eq(products.status, "active"),
     q ? ilike(products.name, `%${escapeLike(q)}%`) : undefined,
     categorySlug ? eq(categories.slug, categorySlug) : undefined,
+    opts.slugs ? (opts.slugs.length > 0 ? inArray(products.slug, opts.slugs.slice(0, MAX_PAGE_SIZE)) : sql`false`) : undefined,
   );
   const categoryJoin = and(
     eq(categories.tenantId, products.tenantId),
