@@ -4,6 +4,9 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/server/db/client";
 import { signIn, signOut, signUp } from "@/server/modules/accounts";
+import { issueEmailVerification } from "@/server/modules/account-recovery";
+import { kickEmailOutbox } from "@/server/modules/email-outbox";
+import { logger } from "@/server/logging";
 import { DomainError } from "@/server/modules/errors";
 import { authLimiters, clientIp } from "@/server/security/rate-limit";
 import { clearSessionCookie, readSessionToken, setSessionCookie } from "@/server/auth/session";
@@ -27,13 +30,21 @@ export async function signUpAction(_prev: FormState, fd: FormData): Promise<Form
   const values = formValues(fd, ["name", "email", "organizationName"]);
   try {
     await throttle(values.email);
-    const s = await signUp(await getDb(), {
+    const db = await getDb();
+    const s = await signUp(db, {
       name: values.name!,
       email: values.email!,
       organizationName: values.organizationName!,
       password: String(fd.get("password") ?? ""),
     });
     await setSessionCookie(s.token, s.expiresAt);
+    // Never blocks sign-up: if this fails the banner offers "Send again".
+    try {
+      await issueEmailVerification(db, s.userId);
+      await kickEmailOutbox(db);
+    } catch (e) {
+      logger.warn("could not queue the verification email at sign-up", { error: e });
+    }
   } catch (e) {
     return toFormState(e, values);
   }
