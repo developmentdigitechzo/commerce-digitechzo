@@ -28,3 +28,8 @@ export function isPlatformPath(pathname: string): boolean {
 export function platformCookieName(nodeEnv: string | undefined = process.env.NODE_ENV): string {
   return nodeEnv === "production" ? "__Host-dtz_platform" : "dtz_platform";
 }
+
+/** Short-lived "password accepted, second step pending" cookie (BL-PLT-23). Never opens the portal by itself. */
+export function platformPendingCookieName(nodeEnv: string | undefined = process.env.NODE_ENV): string {
+  return nodeEnv === "production" ? "__Host-dtz_platform_pending" : "dtz_platform_pending";
+}

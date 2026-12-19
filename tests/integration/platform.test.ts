@@ -31,6 +31,7 @@ import { sha256 } from "@/server/security/crypto";
 import type { PlatformContext } from "@/server/platform/permissions";
 import { createFirstPlatformAdmin } from "../../scripts/create-platform-admin";
 import { freshDb, makeTenant } from "../helpers";
+import { signInWith2fa } from "../platform-2fa-helpers";
 
 let db: Db;
 beforeAll(async () => {
@@ -44,7 +45,7 @@ const roomy = () => ({ perIp: new RateLimiter(1000, 1000), perEmail: new RateLim
 async function admin(role: "platform_owner" | "platform_support_readonly" = "platform_owner") {
   const email = `staff${++n}-${Date.now()}@example.test`;
   const a = await createPlatformAdmin(db, { email, name: "Staff", password: PASSWORD, role });
-  const s = await platformSignIn(db, { email, password: PASSWORD, ip: "203.0.113.5" }, roomy());
+  const s = await signInWith2fa(db, email, PASSWORD, "203.0.113.5", roomy());
   const ctx = (await resolvePlatformSession(db, s.token))!;
   return { a, email, token: s.token, ctx };
 }
