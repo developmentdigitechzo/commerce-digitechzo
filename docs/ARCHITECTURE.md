@@ -203,3 +203,7 @@ Nothing here is approved. Hosting, domain and any paid service need founder appr
 | No email/notification channel, so no verification or reset | BL-ACC-04, -05 |
 | Turbopack warns about dynamic path tracing in `factory.ts` (migrations folder join); build still succeeds | informational |
 | `playwright.config.ts` says e2e builds first, but `npm run test:e2e` does not | run `npm run build` first |
+
+## 15. Dashboard time rule (BL-ANL-01)
+
+A "day" is a calendar day in the store's time zone (UTC if missing). Today = local midnight until now; 7/30/90 days = today plus the previous N-1 whole local days (newest bucket partial). Windows are half-open instants, so DST days (23/25 h) stay one bucket. Orders are grouped by (local day, currency) in one bounded query; periods derive from those buckets. "Orders" exclude cancelled; "order value" is the order total; money is never summed across currencies. No new indexes: range queries use `orders_store_placed_idx`, best sellers join via `order_items_order_idx`, events use `events_store_received_idx`. The open-payments query scans one store's orders; add a partial index only if measured slow. Usage limits live in `tenant_limits` (platform-set, read-only to merchants, warn only).

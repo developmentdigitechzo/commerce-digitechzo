@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { requireContext } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
+import { can } from "@/server/tenancy/permissions";
 import { listStores } from "@/server/modules/stores";
 import { signOutAction } from "@/server/actions/auth";
 import { Logo } from "@/components/ui";
@@ -25,7 +26,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <Logo className="text-white [&_span_span]:text-graphite-300" />
         </Link>
       </div>
-      <NavLinks />
+      <NavLinks showUsage={can(ctx.role, "usage.read")} />
       <div className="mt-auto border-t border-white/10 p-3 text-xs text-graphite-300">
         <div className="truncate px-2 font-medium text-white">{session.user.name}</div>
         <div className="truncate px-2">{session.user.email}</div>

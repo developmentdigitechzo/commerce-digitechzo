@@ -45,6 +45,13 @@ export default async function StorePage({ params }: { params: Promise<{ storeId:
             </span>
           </span>
         }
+        actions={
+          can(ctx.role, "analytics.operational") ? (
+            <Link href={`/app/stores/${store.id}/dashboard`} data-testid="dashboard-link" className={buttonClass("secondary", undefined, "sm")}>
+              <Icon name="analytics" size="sm" /> Dashboard
+            </Link>
+          ) : undefined
+        }
       />
       {store.mode === "native" ? (
         <NativeStoreView

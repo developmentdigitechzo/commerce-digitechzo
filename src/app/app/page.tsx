@@ -6,14 +6,22 @@ import { listStores } from "@/server/modules/stores";
 import { ButtonLink, Card, PageHeader, SectionTitle } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { StoresTable } from "./stores-table";
+import { getTenantOverview } from "@/server/modules/dashboard";
+import { RangeTabs } from "@/components/dashboard/range-tabs";
+import { OverviewSales } from "@/components/dashboard/overview-sales";
+import { parseRange } from "@/lib/dashboard-range";
 
 export const metadata = { title: "Overview" };
 
-export default async function OverviewPage() {
+export const dynamic = "force-dynamic";
+
+export default async function OverviewPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const range = parseRange((await searchParams).range);
   const { ctx } = await requireContext();
   const stores = await listStores(await getDb(), ctx);
   if (stores.length === 0) redirect("/app/onboarding");
 
+  const overview = await getTenantOverview(await getDb(), ctx, { range });
   const attention = stores.filter((s) => s.status === "pending_connection" || s.status === "draft");
   const active = stores.filter((s) => s.status === "active").length;
 
@@ -22,10 +30,13 @@ export default async function OverviewPage() {
       <PageHeader
         title="Overview"
         actions={
-          <ButtonLink href="/app/onboarding">
+          <>
+            <RangeTabs basePath="/app" current={range} />
+            <ButtonLink href="/app/onboarding">
             <Icon name="add" size="sm" />
             Add store
-          </ButtonLink>
+            </ButtonLink>
+          </>
         }
       />
 
@@ -43,6 +54,8 @@ export default async function OverviewPage() {
           ))}
         </dl>
       </Card>
+
+      <OverviewSales o={overview} />
 
       {attention.length > 0 && (
         <Card className="mb-5">

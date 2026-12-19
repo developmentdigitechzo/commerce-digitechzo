@@ -29,3 +29,9 @@ export function formatRelative(value: Date | string | null | undefined, now = ne
   if (abs < 86400) return rtf.format(Math.round(diff / 3600), "hour");
   return rtf.format(Math.round(diff / 86400), "day");
 }
+
+/** "12 Dec" for a 'YYYY-MM-DD' day key (a calendar label; no time zone conversion happens). */
+export function formatDayKey(dayKey: string): string {
+  const [y, m, d] = dayKey.split("-").map(Number) as [number, number, number];
+  return new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(y, m - 1, d, 12)));
+}
