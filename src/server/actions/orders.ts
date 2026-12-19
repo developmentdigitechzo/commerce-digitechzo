@@ -71,7 +71,7 @@ export async function recordRefundAction(_prev: FormState, fd: FormData): Promis
 
 /** Shipping, tax and payment methods. Amounts are typed in major units and converted without floats. */
 export async function saveCommerceSettingsAction(_prev: FormState, fd: FormData): Promise<FormState> {
-  const values = formValues(fd, ["storeId", "shippingFlat", "freeShippingOver", "taxPercent", "taxInclusive", "codEnabled", "onlinePaymentEnabled", "reviewed"]);
+  const values = formValues(fd, ["storeId", "shippingFlat", "freeShippingOver", "taxPercent", "taxInclusive", "codEnabled", "onlinePaymentEnabled", "unpaidExpiryMinutes", "reviewed"]);
   try {
     const { ctx } = await requireContext();
     const db = await getDb();
@@ -91,6 +91,14 @@ export async function saveCommerceSettingsAction(_prev: FormState, fd: FormData)
     let taxRateBp = 0;
     if (!/^\d{1,3}(\.\d{1,2})?$/.test(pct) || Number(pct) > 100) fieldErrors.taxPercent = "Enter a percentage from 0 to 100, for example 18 or 12.5.";
     else taxRateBp = Math.round(Number(pct) * 100);
+    // Optional: blank = use the platform default window.
+    let expiryMinutes: number | null = null;
+    const expiryRaw = (values.unpaidExpiryMinutes ?? "").trim();
+    if (expiryRaw) {
+      if (!/^\d{1,5}$/.test(expiryRaw) || Number(expiryRaw) < 5 || Number(expiryRaw) > 10080) {
+        fieldErrors.unpaidExpiryMinutes = "Enter whole minutes from 5 to 10080 (7 days), or leave empty for the default.";
+      } else expiryMinutes = Number(expiryRaw);
+    }
     if (Object.keys(fieldErrors).length > 0) return { ok: false, message: "Please correct the highlighted fields.", fieldErrors, values };
 
     await updateCommerceSettings(db, ctx, storeId, {
@@ -100,6 +108,7 @@ export async function saveCommerceSettingsAction(_prev: FormState, fd: FormData)
       taxInclusive: values.taxInclusive === "on",
       codEnabled: values.codEnabled === "on",
       onlinePaymentEnabled: values.onlinePaymentEnabled === "on",
+      unpaidOrderExpiryMinutes: expiryMinutes,
     });
     let message = "Checkout settings saved.";
     if (values.reviewed === "on") {

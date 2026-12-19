@@ -134,6 +134,13 @@
       "when": 1797143702185,
       "tag": "0018_ambiguous_wallop",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797700070436,
+      "tag": "0019_narrow_rawhide_kid",
+      "breakpoints": true
     }
   ]
 }

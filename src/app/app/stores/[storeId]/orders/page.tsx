@@ -132,6 +132,7 @@ export default async function OrdersPage({
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     <StatusBadge meta={orderStatusMeta[o.status]} />
                     <StatusBadge meta={paymentStatusMeta[o.paymentStatus]} />
+                    {o.attentionReason && <span className="rounded border border-warning-700/30 bg-warning-50 px-1.5 py-0.5 text-xs font-medium text-warning-700" data-testid="order-attention-badge">Needs attention</span>}
                   </div>
                   <div className="mt-1 text-xs text-graphite-500">{formatDateTime(o.placedAt, store.timezone)}</div>
                 </Link>
@@ -164,6 +165,7 @@ export default async function OrdersPage({
                       <div className="flex flex-col gap-1">
                         <span className="text-xs text-graphite-500">{paymentMethodLabel[o.paymentMethod]}</span>
                         <StatusBadge meta={paymentStatusMeta[o.paymentStatus]} />
+                        {o.attentionReason && <span className="rounded border border-warning-700/30 bg-warning-50 px-1.5 py-0.5 text-xs font-medium text-warning-700" data-testid="order-attention-badge">Needs attention</span>}
                       </div>
                     </td>
                     <td className={tdClass}><StatusBadge meta={orderStatusMeta[o.status]} /></td>

@@ -20,6 +20,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { stores } from "./schema";
@@ -163,10 +164,13 @@ export const stockMovements = pgTable(
     note: text("note"),
     actorType: text("actor_type").notNull(), // user | system
     actorId: text("actor_id"),
+    /** Optional: a second write with the same key in the same store is refused by the database (exactly-once releases). */
+    idempotencyKey: text("idempotency_key"),
     createdAt: createdAt(),
   },
   (t) => [
     storeFk(t, "stock_movements_store_fk"),
+    uniqueIndex("stock_movements_store_idem_key").on(t.storeId, t.idempotencyKey).where(sql`${t.idempotencyKey} is not null`),
     foreignKey({
       name: "stock_movements_variant_fk",
       columns: [t.tenantId, t.storeId, t.variantId],

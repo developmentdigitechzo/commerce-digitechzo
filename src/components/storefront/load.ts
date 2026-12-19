@@ -52,7 +52,7 @@ export type ViewData =
   | { kind: "product"; product: PublicProduct; variantId: string; ordering: "open" | "no_payment" }
   | { kind: "cart" }
   | { kind: "checkout" }
-  | { kind: "order"; orderNumber: string }
+  | { kind: "order"; orderNumber: string; token: string }
   | { kind: "page"; page: PublicPage };
 
 export interface Loaded {
@@ -67,7 +67,7 @@ export async function loadStorefrontView(store: Store, segments: string[], sp: S
   const [first, second, ...rest] = segments;
   if (rest.length > 0) return null;
   const known =
-    segments.length === 0 || (first === "shop" && !second) || ((first === "cart" || first === "checkout" || first === "order") && !second) || (first === "products" && second) || (first === "pages" && second);
+    segments.length === 0 || (first === "shop" && !second) || ((first === "cart" || first === "checkout") && !second) || first === "order" || (first === "products" && second) || (first === "pages" && second);
   if (!known) return null;
 
   const [theme, pages] = await Promise.all([getPublicTheme(db, store), listPublicPages(db, store)]);
@@ -82,7 +82,12 @@ export async function loadStorefrontView(store: Store, segments: string[], sp: S
   }
   if (first === "cart") return { theme, pages, view: { kind: "cart" } };
   if (first === "checkout") return { theme, pages, view: { kind: "checkout" } };
-  if (first === "order") return { theme, pages, view: { kind: "order", orderNumber: one(sp.n).trim().replace(/[^0-9]/g, "").slice(0, 9) } };
+  if (first === "order") {
+    // /order/<token> is the buyer's private link; /order alone is the "find my order" fallback form.
+    const token = second ? decodeSeg(second) : "";
+    if (second && !/^[A-Za-z0-9_-]{32}$/.test(token)) return null;
+    return { theme, pages, view: { kind: "order", orderNumber: one(sp.n).trim().replace(/[^0-9]/g, "").slice(0, 9), token } };
+  }
   if (first === "shop") {
     const sortRaw = one(sp.sort);
     const sort = (PRODUCT_SORTS as readonly string[]).includes(sortRaw) ? (sortRaw as ProductSort) : "newest";
