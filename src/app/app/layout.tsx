@@ -5,7 +5,6 @@ import { getDb } from "@/server/db/client";
 import { can } from "@/server/tenancy/permissions";
 import { listStores } from "@/server/modules/stores";
 import { signOutAction } from "@/server/actions/auth";
-import { can } from "@/server/tenancy/permissions";
 import { emailDeliveryState } from "@/server/email/provider";
 import { Logo } from "@/components/ui";
 import { Icon } from "@/components/icons";
