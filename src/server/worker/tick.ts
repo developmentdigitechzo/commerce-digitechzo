@@ -17,6 +17,7 @@ import { processDueRuns, type JobFinishedEvent, type ProcessSummary } from "@/se
 import { reverifyDueDomains, type DnsResolver, type ReverifySummary } from "@/server/modules/domains";
 import type { MessageSender } from "@/server/modules/message-sender";
 import { dayPeriod, reconcileStaleStores, recordUsage } from "@/server/modules/usage";
+import { processWooImports, type ConnectorDeps, type StepOutcome } from "@/server/modules/woocommerce";
 
 export const WORKER_STATE_KEY = "automation";
 export const TICK_DEFAULTS = {
@@ -58,6 +59,10 @@ export interface WorkerTickOptions {
   reverifyDomainsLimit?: number;
   /** DNS resolver for the step above (tests inject a fake). */
   dnsResolver?: DnsResolver;
+  /** Store-connector import jobs advanced per tick (one bounded step each). Default 3, 0 = step disabled. */
+  connectorImportLimit?: number;
+  /** Connector network dependencies (tests inject a fake WooCommerce). */
+  connectorDeps?: ConnectorDeps;
 }
 
 /** Reads the optional env switch for callers (worker process, cron route). Not read inside the tick itself. */
@@ -80,6 +85,8 @@ export interface WorkerTickResult {
   reconcileFailed: boolean;
   /** null = the step is disabled (no limit given) or the time budget was already used up. */
   reverifiedDomains: ReverifySummary | null;
+  /** null = no time left or step disabled. */
+  connectorImports: { claimed: number; outcomes: StepOutcome[] } | null;
 }
 
 function clamp(n: number | undefined, def: number, min: number, max: number): number {
@@ -182,6 +189,16 @@ export async function runWorkerTick(db: Db, opts: WorkerTickOptions = {}): Promi
     }
   }
 
+  let connectorImports: WorkerTickResult["connectorImports"] = null;
+  const importLimit = clamp(opts.connectorImportLimit, 3, 0, 20);
+  if (importLimit > 0 && clock() < deadlineAtMs) {
+    try {
+      connectorImports = await processWooImports(db, { limit: importLimit, deadlineAtMs, clockMs: clock, deps: opts.connectorDeps });
+    } catch (error) {
+      console.error("connector import step failed", { error: safeErrorSummary(error) });
+    }
+  }
+
   const endMs = clock();
   const result: WorkerTickResult = {
     startedAt: new Date(startMs).toISOString(),
@@ -191,6 +208,7 @@ export async function runWorkerTick(db: Db, opts: WorkerTickOptions = {}): Promi
     reconciledStores,
     reconcileFailed,
     reverifiedDomains,
+    connectorImports,
   };
   await db
     .insert(workerState)

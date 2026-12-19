@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseCredentialsKey } from "@/server/security/secret-box";
 
 /**
  * Validated runtime configuration. Pure `loadConfig(env)` so it is unit-testable; `getConfig()` caches
@@ -28,6 +29,8 @@ const rawSchema = z.object({
   WORKER_SECRET: z.string().optional(),
   RATE_LIMIT_STORE: z.string().optional(),
   LOG_LEVEL: z.string().optional(),
+  INTEGRATION_CREDENTIALS_KEY: z.string().optional(),
+  CONNECTOR_INSECURE_TEST_HOST: z.string().optional(),
 });
 
 export interface AppConfig {
@@ -129,6 +132,16 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
 
   if (raw.HSTS_ENABLED && appUrl && appUrl.startsWith("http://") && !/localhost|127\.0\.0\.1/.test(appUrl)) {
     problems.push("HSTS_ENABLED=true requires APP_URL to use https://.");
+  }
+
+  // Store connectors (WooCommerce): credentials are AES-256-GCM encrypted with this key. Optional at start-up (no
+  // connector may be in use); when set it must be valid, and in production saving credentials without it fails closed.
+  if (raw.INTEGRATION_CREDENTIALS_KEY?.trim() && !parseCredentialsKey(raw.INTEGRATION_CREDENTIALS_KEY)) {
+    problems.push("INTEGRATION_CREDENTIALS_KEY must be 32 random bytes encoded as base64 (value hidden).");
+  }
+  // Plain-http exemption for ONE loopback host, used only by the local e2e fake WooCommerce server.
+  if (raw.CONNECTOR_INSECURE_TEST_HOST?.trim() && prod && !raw.ALLOW_EMBEDDED_DB) {
+    problems.push("CONNECTOR_INSECURE_TEST_HOST is for local end-to-end tests only and is refused on a production database.");
   }
 
   if (problems.length > 0) throw new ConfigError(problems);

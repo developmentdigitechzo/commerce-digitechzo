@@ -34,6 +34,8 @@ export const actions = [
   "brand.manage",
   "domain.manage",
   "seo.manage",
+  "connector.sync",
+  "connector.data.read",
 ] as const;
 export type Action = (typeof actions)[number];
 
@@ -94,6 +96,12 @@ for (const r of ["admin", "manager"] as const) {
   (matrix[r] as Set<Action>).add("brand.manage");
 }
 for (const r of ["staff", "analyst"] as const) (matrix[r] as Set<Action>).add("brand.read");
+
+/* Store connectors (WooCommerce). Credentials stay under integration.manage (owner, admin). Starting or resuming an
+ * import only reads from the merchant's own store, so managers may do it; every role that can see the store may read
+ * the imported (read-only) mirror. */
+for (const r of ["admin", "manager"] as const) (matrix[r] as Set<Action>).add("connector.sync");
+for (const r of ["admin", "manager", "staff", "analyst"] as const) (matrix[r] as Set<Action>).add("connector.data.read");
 
 export interface TenantContext {
   userId: string;
