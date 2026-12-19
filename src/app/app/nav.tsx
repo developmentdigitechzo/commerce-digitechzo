@@ -17,6 +17,7 @@ const groups: { label: string; items: { href: string; label: string; icon: IconN
     items: [
       { href: "/app", label: "Overview", icon: "overview", exact: true },
       { href: "/app/stores", label: "Stores", icon: "stores" },
+      { href: "/app/usage", label: "Usage", icon: "analytics" },
     ],
   },
   {
@@ -25,11 +26,11 @@ const groups: { label: string; items: { href: string; label: string; icon: IconN
   },
 ];
 
-export function NavLinks() {
+export function NavLinks({ showUsage = false }: { showUsage?: boolean }) {
   const pathname = usePathname();
   return (
     <nav aria-label="Main navigation" className="flex flex-col gap-4 px-2 py-1">
-      {groups.map((g) => (
+      {groups.map((g) => ({ ...g, items: g.items.filter((i) => showUsage || i.href !== "/app/usage") })).map((g) => (
         <div key={g.label}>
           <div className="px-3 pb-1 text-xs font-medium text-graphite-300/70">{g.label}</div>
           <ul className="flex flex-col gap-0.5">

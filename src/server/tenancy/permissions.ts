@@ -34,6 +34,8 @@ export const actions = [
   "brand.manage",
   "domain.manage",
   "seo.manage",
+  "analytics.read",
+  "analytics.operational",
 ] as const;
 export type Action = (typeof actions)[number];
 
@@ -94,6 +96,10 @@ for (const r of ["admin", "manager"] as const) {
   (matrix[r] as Set<Action>).add("brand.manage");
 }
 for (const r of ["staff", "analyst"] as const) (matrix[r] as Set<Action>).add("brand.read");
+
+/* Dashboard: full numbers (revenue, order value, top products) vs operational numbers (counts, stock, setup). */
+for (const r of ["admin", "manager", "analyst"] as const) (matrix[r] as Set<Action>).add("analytics.read");
+for (const r of ["admin", "manager", "analyst", "staff"] as const) (matrix[r] as Set<Action>).add("analytics.operational");
 
 export interface TenantContext {
   userId: string;
