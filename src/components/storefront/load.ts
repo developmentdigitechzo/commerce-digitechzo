@@ -6,6 +6,9 @@ import { getPublicStoreBySlug } from "@/server/modules/stores";
 import { canonicalOriginForStore, resolvePublicHost } from "@/server/modules/domains";
 import { findPublicRedirect, getPublicSeo, type PublicSeo, type PublicSeoRef } from "@/server/modules/seo";
 import { getPublicPaymentMethods } from "@/server/modules/storefront-checkout";
+import { getPreviewHome, getPublishedHome } from "@/server/modules/home-design";
+import { loadHomeData, type HomeData } from "@/server/modules/home-data";
+import type { DesignPack, HomeConfig } from "@/lib/design/types";
 import { isLookupSlug } from "@/lib/storefront-routing";
 import { firstParagraph } from "@/lib/page-body";
 import {
@@ -55,14 +58,23 @@ export type ViewData =
   | { kind: "order"; orderNumber: string }
   | { kind: "page"; page: PublicPage };
 
+/** The homepage design in effect: the published version for shoppers, the saved draft for the authenticated preview. */
+export interface DesignInEffect {
+  pack: DesignPack;
+  config: HomeConfig;
+  /** Only loaded for the home view. */
+  data?: HomeData;
+}
+
 export interface Loaded {
   theme: PublicThemeConfig;
   pages: PublicPageLink[];
   view: ViewData;
+  design: DesignInEffect | null;
 }
 
 /** Returns null for an unknown route (caller responds 404). Reads are bounded and tenant+store scoped. */
-export async function loadStorefrontView(store: Store, segments: string[], sp: SearchParams): Promise<Loaded | null> {
+export async function loadStorefrontView(store: Store, segments: string[], sp: SearchParams, opts: { preview?: boolean } = {}): Promise<Loaded | null> {
   const db = await getDb();
   const [first, second, ...rest] = segments;
   if (rest.length > 0) return null;
@@ -70,7 +82,13 @@ export async function loadStorefrontView(store: Store, segments: string[], sp: S
     segments.length === 0 || (first === "shop" && !second) || ((first === "cart" || first === "checkout" || first === "order") && !second) || (first === "products" && second) || (first === "pages" && second);
   if (!known) return null;
 
-  const [theme, pages] = await Promise.all([getPublicTheme(db, store), listPublicPages(db, store)]);
+  // `preview` is true only on the authenticated preview route (store resolved with getStore). Shoppers never get the draft.
+  const [theme, pages, found] = await Promise.all([
+    getPublicTheme(db, store),
+    listPublicPages(db, store),
+    opts.preview ? getPreviewHome(db, store) : getPublishedHome(db, store),
+  ]);
+  const design: DesignInEffect | null = found ? { pack: found.pack, config: found.config } : null;
 
   if (segments.length === 0) {
     const [categories, latest, about] = await Promise.all([
@@ -78,11 +96,12 @@ export async function loadStorefrontView(store: Store, segments: string[], sp: S
       listPublicProducts(db, store, { pageSize: 8, sort: "newest" }),
       getPublicPage(db, store, "about"),
     ]);
-    return { theme, pages, view: { kind: "home", categories, latest: latest.items, aboutTeaser: about ? firstParagraph(about.body) : "" } };
+    if (design) design.data = await loadHomeData(db, store, design.pack, design.config);
+    return { theme, pages, design, view: { kind: "home", categories, latest: latest.items, aboutTeaser: about ? firstParagraph(about.body) : "" } };
   }
-  if (first === "cart") return { theme, pages, view: { kind: "cart" } };
-  if (first === "checkout") return { theme, pages, view: { kind: "checkout" } };
-  if (first === "order") return { theme, pages, view: { kind: "order", orderNumber: one(sp.n).trim().replace(/[^0-9]/g, "").slice(0, 9) } };
+  if (first === "cart") return { theme, pages, design, view: { kind: "cart" } };
+  if (first === "checkout") return { theme, pages, design, view: { kind: "checkout" } };
+  if (first === "order") return { theme, pages, design, view: { kind: "order", orderNumber: one(sp.n).trim().replace(/[^0-9]/g, "").slice(0, 9) } };
   if (first === "shop") {
     const sortRaw = one(sp.sort);
     const sort = (PRODUCT_SORTS as readonly string[]).includes(sortRaw) ? (sortRaw as ProductSort) : "newest";
@@ -92,7 +111,7 @@ export async function loadStorefrontView(store: Store, segments: string[], sp: S
       listPublicProducts(db, store, { q, category, sort, page: Number.parseInt(one(sp.page), 10) || 1, pageSize: 24 }),
       listPublicCategories(db, store),
     ]);
-    return { theme, pages, view: { kind: "shop", result, categories, q, category, sort } };
+    return { theme, pages, design, view: { kind: "shop", result, categories, q, category, sort } };
   }
   if (first === "products") {
     const product = await getPublicProduct(db, store, decodeSeg(second!));
@@ -100,11 +119,11 @@ export async function loadStorefrontView(store: Store, segments: string[], sp: S
     const wanted = one(sp.variant);
     const variantId = product.variants.find((v) => v.id === wanted)?.id ?? product.variants[0]!.id;
     const methods = await getPublicPaymentMethods(db, store);
-    return { theme, pages, view: { kind: "product", product, variantId, ordering: methods.cod || methods.online ? "open" : "no_payment" } };
+    return { theme, pages, design, view: { kind: "product", product, variantId, ordering: methods.cod || methods.online ? "open" : "no_payment" } };
   }
   const page = await getPublicPage(db, store, decodeSeg(second!));
   if (!page) return null;
-  return { theme, pages, view: { kind: "page", page } };
+  return { theme, pages, design, view: { kind: "page", page } };
 }
 
 function decodeSeg(s: string): string {

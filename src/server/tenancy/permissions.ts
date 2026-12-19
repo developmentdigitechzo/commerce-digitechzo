@@ -34,6 +34,8 @@ export const actions = [
   "brand.manage",
   "domain.manage",
   "seo.manage",
+  "storefront.design",
+  "storefront.publish",
 ] as const;
 export type Action = (typeof actions)[number];
 
@@ -94,6 +96,11 @@ for (const r of ["admin", "manager"] as const) {
   (matrix[r] as Set<Action>).add("brand.manage");
 }
 for (const r of ["staff", "analyst"] as const) (matrix[r] as Set<Action>).add("brand.read");
+
+/* Growth Studio phases B+C (homepage design). Editing a draft: owner, admin, manager. Publishing or rolling back
+   what shoppers see: owner and admin only. Staff and analysts cannot change the storefront design. */
+for (const r of ["admin", "manager"] as const) (matrix[r] as Set<Action>).add("storefront.design");
+(matrix.admin as Set<Action>).add("storefront.publish");
 
 export interface TenantContext {
   userId: string;

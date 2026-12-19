@@ -430,3 +430,4 @@ export * from "./schema-brand";
 export * from "./schema-domains";
 export * from "./schema-seo";
 export * from "./schema-platform";
+export * from "./schema-design";
