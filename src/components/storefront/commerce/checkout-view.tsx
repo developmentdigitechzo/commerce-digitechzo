@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
-import { clearCart, getCheckoutKey, saveOrderProof, useCart, useHydrated } from "@/lib/cart-storage";
+import { clearCart, getCheckoutKey, useCart, useHydrated } from "@/lib/cart-storage";
 import { formatMinor } from "@/lib/money";
 import { countryOptions } from "@/lib/locale-options";
 import { placeOrderAction } from "@/server/actions/checkout";
@@ -74,11 +74,10 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest }: { ctx:
         expectedTotalMinor: quote.totalMinor,
       });
       if (res.ok) {
-        const proof = (s("email") || s("phone")).toLowerCase();
-        saveOrderProof(ctx.slug, res.data.orderNumber, proof);
         setDone(true);
         clearCart(ctx.slug);
-        router.push(ctx.href(`/order?n=${res.data.orderNumber}`));
+        // The private order link: it survives refresh and can be bookmarked; nothing about the buyer is in the URL.
+        router.push(ctx.href(`/order/${res.data.accessToken}`));
         return; // stay "busy" while navigating
       }
       if (res.quote) {

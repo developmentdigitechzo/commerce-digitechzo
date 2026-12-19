@@ -6,7 +6,7 @@ import { getStore } from "@/server/modules/stores";
 import { getOrder } from "@/server/modules/orders";
 import { canTransition, orderTransitions } from "@/server/modules/state-machines";
 import { isDomainError } from "@/server/modules/errors";
-import { ButtonLink, Card, EmptyState, KeyValue, PageHeader, SectionTitle, TableWrap, tableClass, tdClass, thClass, theadClass } from "@/components/ui";
+import { Alert, ButtonLink, Card, EmptyState, KeyValue, PageHeader, SectionTitle, TableWrap, tableClass, tdClass, thClass, theadClass } from "@/components/ui";
 import { StatusBadge } from "@/components/status-badge";
 import { formatDateTime } from "@/lib/format";
 import { formatMinor } from "@/lib/money";
@@ -88,6 +88,16 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ st
         }
         description={`Placed ${formatDateTime(order.placedAt, store.timezone)} · ${paymentMethodLabel[order.paymentMethod]}`}
       />
+      {order.attentionReason && (
+        <div className="mb-5" data-testid="order-attention">
+          <Alert tone="warning" title="Needs attention: a payment arrived for a cancelled order">
+            {order.attentionReason === "paid_after_expiry"
+              ? "The buyer paid after the payment window closed and the order was cancelled automatically. The order was not reopened and its stock stays released. Refund the buyer, or contact them and place a new order."
+              : "The buyer paid after this order was cancelled. Refund the buyer or contact them."}{" "}
+            Use Record refund once you have returned the money. DigiTechzo does not move money.
+          </Alert>
+        </div>
+      )}
       <div className="grid gap-5 lg:grid-cols-[1fr_20rem] lg:items-start">
         <div className="flex flex-col gap-5">
           <Card>

@@ -32,6 +32,7 @@ import {
   type StoreCustomer,
 } from "@/server/db/schema";
 import { getPaymentProvider, onlinePaymentProviderId } from "@/server/payments";
+import { randomToken, safeEqual, sha256 } from "@/server/security/crypto";
 import { authorize, type TenantContext } from "@/server/tenancy/permissions";
 import { applyStockDelta } from "./catalogue";
 import { DomainError } from "./errors";
@@ -46,9 +47,10 @@ import {
   escapeLike,
   isUniqueViolation,
   merchantNativeStore,
+  PAYMENT_EXPIRED_REASON,
   parse,
 } from "./order-core";
-import { ensureCommerceSettings } from "./order-settings";
+import { effectiveExpiryMinutes, ensureCommerceSettings, readCommerceSettings } from "./order-settings";
 import {
   CartNotOrderableError,
   cartLinesSchema,
@@ -133,9 +135,20 @@ export interface PlacedOrder {
   payment: Payment;
   /** True when this call returned an order created by an earlier call with the same idempotency key. */
   replayed: boolean;
+  /**
+   * The buyer's order link token. Shown ONCE (only its hash is stored). A replay of the same request
+   * issues a fresh token and retires the previous one, because the earlier response may have been lost.
+   */
+  accessToken: string;
 }
 
-async function loadPlaced(db: Db, order: Order, replayed: boolean): Promise<PlacedOrder> {
+/** 24 random bytes = 192 bits, 32 URL-safe characters. */
+const ACCESS_TOKEN_BYTES = 24;
+const ACCESS_TOKEN_SHAPE = /^[A-Za-z0-9_-]{32}$/;
+const newAccessToken = () => randomToken(ACCESS_TOKEN_BYTES);
+export const hashAccessToken = (token: string) => sha256(`order-access:${token}`);
+
+async function loadPlaced(db: Db, order: Order, replayed: boolean, accessToken: string): Promise<PlacedOrder> {
   const items = await db
     .select()
     .from(orderItems)
@@ -147,7 +160,7 @@ async function loadPlaced(db: Db, order: Order, replayed: boolean): Promise<Plac
     .where(and(eq(payments.tenantId, order.tenantId), eq(payments.storeId, order.storeId), eq(payments.orderId, order.id)))
     .orderBy(asc(payments.createdAt))
     .limit(1);
-  return { order, items, payment: payment!, replayed };
+  return { order, items, payment: payment!, replayed, accessToken };
 }
 
 async function findByIdempotencyKey(db: Db, storeId: string, key: string, requestHash: string): Promise<PlacedOrder | null> {
@@ -161,7 +174,14 @@ async function findByIdempotencyKey(db: Db, storeId: string, key: string, reques
   if (existing.requestHash !== requestHash) {
     throw new DomainError("conflict", "This idempotency key was already used for a different order. Start a new checkout.");
   }
-  return loadPlaced(db, existing, true);
+  // The raw token was never stored, so a replay hands out a new one (the old link stops working).
+  const accessToken = newAccessToken();
+  const [rotated] = await db
+    .update(orders)
+    .set({ accessTokenHash: hashAccessToken(accessToken) })
+    .where(and(eq(orders.tenantId, existing.tenantId), eq(orders.storeId, existing.storeId), eq(orders.id, existing.id)))
+    .returning();
+  return loadPlaced(db, rotated ?? existing, true, accessToken);
 }
 
 async function upsertCustomer(
@@ -236,6 +256,7 @@ export async function placeOrder(db: Db, input: PlaceOrderInput): Promise<Placed
   const replay = await findByIdempotencyKey(db, data.storeId, data.idempotencyKey, requestHash);
   if (replay) return replay;
   await loadOrderableStore(db, data.storeId); // fail fast with a clear reason (draft, paused, closed)
+  const accessToken = newAccessToken();
 
   try {
     return await db.transaction(async (tx) => {
@@ -324,6 +345,7 @@ export async function placeOrder(db: Db, input: PlaceOrderInput): Promise<Placed
           shippingAddress: address,
           idempotencyKey: data.idempotencyKey,
           requestHash,
+          accessTokenHash: hashAccessToken(accessToken),
           placedAt: now,
         })
         .returning();
@@ -382,7 +404,7 @@ export async function placeOrder(db: Db, input: PlaceOrderInput): Promise<Placed
       });
       await bumpCounter(t, { ...scope, metric: "orders_placed", delta: 1, now });
       await emitOrderEvent(t, order!, "order_created", now);
-      return { order: order!, items, payment: payment!, replayed: false };
+      return { order: order!, items, payment: payment!, replayed: false, accessToken };
     });
   } catch (e) {
     // A concurrent request with the same key may have won (unique violation) or finished while we waited
@@ -638,7 +660,7 @@ export async function recordRefund(db: Db, ctx: TenantContext, storeId: string, 
     const now = new Date();
     const [row] = await t
       .update(orders)
-      .set({ paymentStatus: "refunded", updatedAt: now })
+      .set({ paymentStatus: "refunded", attentionReason: null, updatedAt: now })
       .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.storeId, storeId), eq(orders.id, order.id), eq(orders.paymentStatus, "paid")))
       .returning();
     if (!row) throw new DomainError("conflict", "This order changed while you were updating it. Refresh and try again.");
@@ -670,17 +692,114 @@ export interface BuyerOrderView {
   shippingAddress: ShippingAddress;
   placedAt: Date;
   cancelledAt: Date | null;
+  /** True when the order was cancelled because online payment did not arrive in time. */
+  paymentExpired: boolean;
+  /** Online order still waiting for payment: the moment it will be cancelled if nothing arrives. Null otherwise. */
+  paymentDeadline: Date | null;
+  /** Set when money arrived for an order that had already been cancelled; the store must refund or contact the buyer. */
+  attention: "paid_after_cancel" | "paid_after_expiry" | null;
   items: { productName: string; variantTitle: string; optionValues: Record<string, string>; quantity: number; unitPriceMinor: number; lineTotalMinor: number }[];
   timeline: { status: string | null; paymentStatus: string | null; at: Date }[];
 }
 
+async function buildBuyerView(db: Db, o: Order): Promise<BuyerOrderView> {
+  const [items, evs, settings] = await Promise.all([
+    db
+      .select()
+      .from(orderItems)
+      .where(and(eq(orderItems.tenantId, o.tenantId), eq(orderItems.storeId, o.storeId), eq(orderItems.orderId, o.id)))
+      .orderBy(asc(orderItems.createdAt), asc(orderItems.id)),
+    db
+      .select()
+      .from(orderEvents)
+      .where(and(eq(orderEvents.tenantId, o.tenantId), eq(orderEvents.storeId, o.storeId), eq(orderEvents.orderId, o.id)))
+      .orderBy(asc(orderEvents.createdAt), asc(orderEvents.id))
+      .limit(100),
+    o.paymentMethod === "online" && o.status === "placed" && o.paymentStatus === "awaiting_payment" ? readCommerceSettings(db, o.tenantId, o.storeId) : Promise.resolve(null),
+  ]);
+  const attention = o.attentionReason === "paid_after_expiry" || o.attentionReason === "paid_after_cancel" ? o.attentionReason : null;
+  return {
+    orderNumber: o.orderNumber,
+    status: o.status,
+    paymentStatus: o.paymentStatus,
+    paymentMethod: o.paymentMethod,
+    currency: o.currency,
+    subtotalMinor: o.subtotalMinor,
+    shippingMinor: o.shippingMinor,
+    taxMinor: o.taxMinor,
+    taxInclusive: o.taxInclusive,
+    totalMinor: o.totalMinor,
+    contactName: o.contactName,
+    shippingAddress: o.shippingAddress,
+    placedAt: o.placedAt,
+    cancelledAt: o.cancelledAt,
+    paymentExpired: o.status === "cancelled" && o.cancelReason === PAYMENT_EXPIRED_REASON,
+    paymentDeadline: settings ? new Date(o.placedAt.getTime() + effectiveExpiryMinutes(settings.unpaidOrderExpiryMinutes) * 60_000) : null,
+    attention,
+    items: items.map((i) => ({
+      productName: i.productName,
+      variantTitle: i.variantTitle,
+      optionValues: i.optionValues,
+      quantity: i.quantity,
+      unitPriceMinor: i.unitPriceMinor,
+      lineTotalMinor: i.lineTotalMinor,
+    })),
+    // Merchant notes and actors stay private; the buyer sees what happened and when.
+    timeline: evs
+      .filter((e) => e.type !== "payment_rejected")
+      .map((e) => ({ status: e.toStatus, paymentStatus: e.paymentTo, at: e.createdAt })),
+  };
+}
+
+async function nativeStoreRow(db: Db, storeId: string) {
+  if (!z.uuid().safeParse(storeId).success) return null;
+  const [store] = await db.select({ id: stores.id, tenantId: stores.tenantId, mode: stores.mode }).from(stores).where(eq(stores.id, storeId)).limit(1);
+  return store && store.mode === "native" ? store : null;
+}
+
+const lookupNotFound = () => new DomainError("not_found", "We could not find an order with those details.");
+
 /**
- * Public order lookup for the buyer. The order number alone proves nothing: the buyer must also give
- * the email or phone used at checkout. Any mismatch (wrong number, wrong proof, other store, bad
- * input) is the same not_found. The calling route must rate-limit this lookup.
+ * Primary buyer lookup: the unguessable token from the order link. Wrong, malformed, retired, other-store
+ * and other-tenant tokens are all the same not_found (no enumeration). The token is hashed before it
+ * touches the database and the stored hash is compared in constant time. The calling route must rate-limit.
+ * Never log the token.
+ */
+export async function getOrderByAccessToken(db: Db, storeId: string, token: string): Promise<BuyerOrderView> {
+  if (typeof token !== "string" || !ACCESS_TOKEN_SHAPE.test(token)) throw lookupNotFound();
+  const store = await nativeStoreRow(db, storeId);
+  if (!store) throw lookupNotFound();
+  const hash = hashAccessToken(token);
+  const [o] = await db
+    .select()
+    .from(orders)
+    .where(and(eq(orders.tenantId, store.tenantId), eq(orders.storeId, store.id), eq(orders.accessTokenHash, hash)))
+    .limit(1);
+  if (!o || !o.accessTokenHash || !safeEqual(o.accessTokenHash, hash)) throw lookupNotFound();
+  return buildBuyerView(db, o);
+}
+
+/** Order id for a valid token (same checks as above). Used by the development-only test payment. */
+export async function orderIdForAccessToken(db: Db, storeId: string, token: string): Promise<string> {
+  const view = await getOrderByAccessToken(db, storeId, token);
+  const store = await nativeStoreRow(db, storeId);
+  const [o] = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(and(eq(orders.tenantId, store!.tenantId), eq(orders.storeId, store!.id), eq(orders.orderNumber, view.orderNumber)))
+    .limit(1);
+  return o!.id;
+}
+
+/**
+ * FALLBACK lookup for a buyer who lost the link (and for orders placed before tokens existed): the order
+ * number plus the email or phone used at checkout. The order number alone proves nothing. Any mismatch
+ * (wrong number, wrong proof, other store, bad input) is the same not_found. The calling route must
+ * rate-limit this strictly and MUST strip contactName and shippingAddress: this path is guessable, so it
+ * is limited to status and totals (see `toLimitedBuyerView`).
  */
 export async function getOrderForBuyer(db: Db, storeId: string, orderNumber: number | string, proof: string): Promise<BuyerOrderView> {
-  const notFound = () => new DomainError("not_found", "We could not find an order with those details.");
+  const notFound = lookupNotFound;
   if (!z.uuid().safeParse(storeId).success) throw notFound();
   const num = typeof orderNumber === "string" ? (/^#?\d{1,9}$/.test(orderNumber.trim()) ? Number(orderNumber.trim().replace("#", "")) : NaN) : orderNumber;
   if (!Number.isSafeInteger(num) || num < 1 || num > MAX_MINOR) throw notFound();
@@ -698,55 +817,24 @@ export async function getOrderForBuyer(db: Db, storeId: string, orderNumber: num
     const bare = phone.data.replace(/^\+/, "");
     proofCond = inArray(orders.contactPhone, [bare, `+${bare}`]);
   }
-  const [store] = await db.select({ id: stores.id, tenantId: stores.tenantId, mode: stores.mode }).from(stores).where(eq(stores.id, storeId)).limit(1);
-  if (!store || store.mode !== "native") throw notFound();
+  const store = await nativeStoreRow(db, storeId);
+  if (!store) throw notFound();
   const [o] = await db
     .select()
     .from(orders)
     .where(and(eq(orders.tenantId, store.tenantId), eq(orders.storeId, store.id), eq(orders.orderNumber, num), proofCond))
     .limit(1);
   if (!o) throw notFound();
-  const [items, evs] = await Promise.all([
-    db
-      .select()
-      .from(orderItems)
-      .where(and(eq(orderItems.tenantId, o.tenantId), eq(orderItems.storeId, o.storeId), eq(orderItems.orderId, o.id)))
-      .orderBy(asc(orderItems.createdAt), asc(orderItems.id)),
-    db
-      .select()
-      .from(orderEvents)
-      .where(and(eq(orderEvents.tenantId, o.tenantId), eq(orderEvents.storeId, o.storeId), eq(orderEvents.orderId, o.id)))
-      .orderBy(asc(orderEvents.createdAt), asc(orderEvents.id))
-      .limit(100),
-  ]);
-  return {
-    orderNumber: o.orderNumber,
-    status: o.status,
-    paymentStatus: o.paymentStatus,
-    paymentMethod: o.paymentMethod,
-    currency: o.currency,
-    subtotalMinor: o.subtotalMinor,
-    shippingMinor: o.shippingMinor,
-    taxMinor: o.taxMinor,
-    taxInclusive: o.taxInclusive,
-    totalMinor: o.totalMinor,
-    contactName: o.contactName,
-    shippingAddress: o.shippingAddress,
-    placedAt: o.placedAt,
-    cancelledAt: o.cancelledAt,
-    items: items.map((i) => ({
-      productName: i.productName,
-      variantTitle: i.variantTitle,
-      optionValues: i.optionValues,
-      quantity: i.quantity,
-      unitPriceMinor: i.unitPriceMinor,
-      lineTotalMinor: i.lineTotalMinor,
-    })),
-    // Merchant notes and actors stay private; the buyer sees what happened and when.
-    timeline: evs
-      .filter((e) => e.type !== "payment_rejected")
-      .map((e) => ({ status: e.toStatus, paymentStatus: e.paymentTo, at: e.createdAt })),
-  };
+  return buildBuyerView(db, o);
+}
+
+/** The reduced view for the guessable fallback path: no name, no address, no history of who did what. */
+export type LimitedBuyerOrderView = Omit<BuyerOrderView, "contactName" | "shippingAddress">;
+export function toLimitedBuyerView(v: BuyerOrderView): LimitedBuyerOrderView {
+  const { contactName: _n, shippingAddress: _a, ...rest } = v;
+  void _n;
+  void _a;
+  return rest;
 }
 
 export type { Quote };

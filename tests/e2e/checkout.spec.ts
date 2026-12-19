@@ -63,6 +63,7 @@ test.describe.serial("checkout: publish an active store, buy with cash on delive
   let page: Page;
   let storeUrl = "";
   let slug = "";
+  let orderPath = ""; // the buyer's private order link, captured at checkout
 
   test.beforeAll(async ({ browser }, testInfo) => {
     const u = testInfo.project.use;
@@ -214,7 +215,9 @@ test.describe.serial("checkout: publish an active store, buy with cash on delive
     // Double click must create exactly one order.
     await page.getByTestId("place-order").dblclick();
 
-    await expect(page).toHaveURL(new RegExp(`/s/${slug}/order\\?n=\\d+$`));
+    await expect(page).toHaveURL(new RegExp(`/s/${slug}/order/[A-Za-z0-9_-]{32}$`));
+    orderPath = new URL(page.url()).pathname;
+    expect(page.url()).not.toMatch(/asha|example\.test|\?n=/); // nothing about the buyer is in the link
     await expect(page.getByTestId("order-headline-title")).toHaveText("Order placed, pay on delivery");
     await expect(page.getByTestId("order-payment")).toContainText("Pay on delivery (nothing paid yet)");
     await expect(page.getByTestId("order-total")).toHaveText("₹3,596.64");
@@ -229,8 +232,14 @@ test.describe.serial("checkout: publish an active store, buy with cash on delive
     await page.reload();
     await expect(page.getByTestId("order-number")).toHaveText(`#${number}`);
 
-    // A new tab (no proof in this tab) must prove ownership; a wrong proof reveals nothing.
+    // The private link works in a brand-new tab with no stored proof (it IS the proof); a changed token reveals nothing.
     const fresh = await context.newPage();
+    await fresh.goto(`${orderPath}`);
+    await expect(fresh.getByTestId("order-number")).toHaveText(`#${number}`);
+    await fresh.goto(`${orderPath.slice(0, -1)}${orderPath.endsWith("A") ? "B" : "A"}`);
+    await expect(fresh.getByTestId("order-lookup")).toBeVisible();
+    await expect(fresh.getByTestId("lookup-error")).toContainText("We could not find an order with those details.");
+    // Lost the link: the fallback needs number + email, rejects a wrong proof, and shows status without the address.
     await fresh.goto(`/s/${slug}/order?n=${number}`);
     await expect(fresh.getByTestId("order-lookup")).toBeVisible();
     await fresh.getByLabel("Email or phone used at checkout").fill("someone.else@example.test");
@@ -239,6 +248,8 @@ test.describe.serial("checkout: publish an active store, buy with cash on delive
     await fresh.getByLabel("Email or phone used at checkout").fill("asha.buyer@example.test");
     await fresh.getByRole("button", { name: "Find order" }).click();
     await expect(fresh.getByTestId("order-number")).toHaveText(`#${number}`);
+    await expect(fresh.getByTestId("delivery-hidden")).toBeVisible();
+    await expect(fresh.getByTestId("order-page")).not.toContainText("411001");
     await fresh.close();
   });
 
@@ -282,7 +293,7 @@ test.describe.serial("checkout: publish an active store, buy with cash on delive
     await page.screenshot({ path: `screenshots/${testInfo.project.name}-orders-list.png`, fullPage: true });
 
     // The shopper's page now shows the recorded cash payment, from persisted state.
-    await page.goto(`/s/${slug}/order?n=1001`); // same tab: proof from checkout is still in this tab's session
+    await page.goto(orderPath); // the private link
     await expect(page.getByTestId("order-headline-title")).toHaveText("Cash received");
     await expect(page.getByTestId("order-status")).toHaveText("Shipped");
   });

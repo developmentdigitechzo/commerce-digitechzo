@@ -84,7 +84,8 @@ export async function storefrontMetadata(t: StorefrontTarget, segments: string[]
   if (view.kind === "cart" || view.kind === "checkout" || view.kind === "order") {
     // Personal and transactional pages: never indexed.
     const title = view.kind === "cart" ? "Your cart" : view.kind === "checkout" ? "Checkout" : "Your order";
-    return { title: { absolute: `${title} · ${name}` }, robots: { index: false, follow: false } };
+    // The order link carries a private token: it must never leak through the Referer header either.
+    return { title: { absolute: `${title} · ${name}` }, robots: { index: false, follow: false }, referrer: "no-referrer" };
   }
   const base = t.preview ? null : await loadCanonicalBase(t.store);
   const previewRobots = t.preview ? { index: false, follow: false } : undefined;
@@ -183,7 +184,7 @@ export async function StorefrontRoute({ target, segments, sp }: { target: Storef
       )}
       {!target.preview && view.kind === "cart" && <CartView ctx={clientCtx} />}
       {!target.preview && view.kind === "checkout" && <CheckoutView ctx={clientCtx} defaultCountry={target.store.country ?? "IN"} onlineIsTest={onlinePaymentProviderId() === "fake"} />}
-      {!target.preview && view.kind === "order" && <OrderView ctx={clientCtx} orderNumber={view.orderNumber} />}
+      {!target.preview && view.kind === "order" && <OrderView ctx={clientCtx} orderNumber={view.orderNumber} token={view.token} />}
     </StorefrontShell>
   );
 }

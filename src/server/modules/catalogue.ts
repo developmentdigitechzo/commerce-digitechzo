@@ -748,8 +748,24 @@ export async function applyStockDelta(
     note?: string | null;
     actorType: "user" | "system";
     actorId?: string | null;
+    /** When set, the same key in the same store never applies twice: a repeat returns the first movement and changes nothing. */
+    idempotencyKey?: string;
   },
 ): Promise<{ level: InventoryLevel; movement: StockMovement }> {
+  if (p.idempotencyKey) {
+    const [prior] = await tx
+      .select()
+      .from(stockMovements)
+      .where(and(eq(stockMovements.tenantId, p.tenantId), eq(stockMovements.storeId, p.storeId), eq(stockMovements.idempotencyKey, p.idempotencyKey)))
+      .limit(1);
+    if (prior) {
+      const [current] = await tx
+        .select()
+        .from(inventoryLevels)
+        .where(and(eq(inventoryLevels.tenantId, p.tenantId), eq(inventoryLevels.storeId, p.storeId), eq(inventoryLevels.variantId, prior.variantId)));
+      if (current) return { level: current, movement: prior };
+    }
+  }
   const [level] = await tx
     .update(inventoryLevels)
     .set({ onHand: sql`${inventoryLevels.onHand} + ${p.delta}`, updatedAt: new Date() })
@@ -788,6 +804,7 @@ export async function applyStockDelta(
       note: p.note || null,
       actorType: p.actorType,
       actorId: p.actorId ?? null,
+      idempotencyKey: p.idempotencyKey ?? null,
     })
     .returning();
   return { level, movement: movement! };
