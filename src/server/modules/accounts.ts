@@ -32,7 +32,7 @@ export interface CreatedSession {
   userId: string;
 }
 
-async function createSession(
+export async function createSession(
   db: Pick<Db, "insert">,
   userId: string,
   tenantId: string | null,
@@ -128,7 +128,7 @@ export async function signOut(db: Db, token: string): Promise<void> {
 
 export interface SessionInfo {
   sessionId: string;
-  user: { id: string; name: string; email: string };
+  user: { id: string; name: string; email: string; emailVerified: boolean };
   /** Present only when the user still holds an active membership in the session's tenant. */
   context: (TenantContext & { tenantName: string }) | null;
   activeStoreId: string | null;
@@ -149,6 +149,7 @@ export async function resolveSession(db: Db, token: string): Promise<SessionInfo
       userId: users.id,
       name: users.name,
       email: users.email,
+      emailVerifiedAt: users.emailVerifiedAt,
     })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
@@ -178,7 +179,7 @@ export async function resolveSession(db: Db, token: string): Promise<SessionInfo
 
   return {
     sessionId: row.sessionId,
-    user: { id: row.userId, name: row.name, email: row.email },
+    user: { id: row.userId, name: row.name, email: row.email, emailVerified: row.emailVerifiedAt !== null },
     context,
     activeStoreId: context ? row.activeStoreId : null,
   };

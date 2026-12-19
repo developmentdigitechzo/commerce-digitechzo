@@ -16,6 +16,7 @@ import { workerState } from "@/server/db/schema";
 import { processDueRuns, type JobFinishedEvent, type ProcessSummary } from "@/server/modules/automation-engine";
 import { reverifyDueDomains, type DnsResolver, type ReverifySummary } from "@/server/modules/domains";
 import { expireUnpaidOrders, EXPIRY_LIMITS, type ExpirySummary } from "@/server/modules/order-expiry";
+import { drainEmailOutbox, type DrainSummary } from "@/server/modules/email-outbox";
 import type { MessageSender } from "@/server/modules/message-sender";
 import { dayPeriod, reconcileStaleStores, recordUsage } from "@/server/modules/usage";
 
@@ -63,6 +64,10 @@ export interface WorkerTickOptions {
   expireOrdersLimit?: number;
   /** Platform default payment window in minutes for stores without their own (default: ORDER_PAYMENT_EXPIRY_MINUTES or 30). */
   paymentWindowMinutes?: number;
+  /** Account emails (invitations, password reset, verification) sent per tick. Default 20, 0 = step off, max 100. */
+  emailDrainLimit?: number;
+  /** Email provider override (tests). Default: resolved from EMAIL_PROVIDER. */
+  emailProvider?: import("@/server/email/types").EmailProvider;
 }
 
 /** Reads the optional env switch for callers (worker process, cron route). Not read inside the tick itself. */
@@ -87,6 +92,8 @@ export interface WorkerTickResult {
   reverifiedDomains: ReverifySummary | null;
   /** null = the step is off or the time budget was already used up. */
   expiredOrders: ExpirySummary | null;
+  /** null = step off or the time budget was already used up. */
+  emailOutbox?: DrainSummary | null;
 }
 
 function clamp(n: number | undefined, def: number, min: number, max: number): number {
@@ -204,6 +211,16 @@ export async function runWorkerTick(db: Db, opts: WorkerTickOptions = {}): Promi
     }
   }
 
+  let emailOutbox: DrainSummary | null = null;
+  const emailLimit = clamp(opts.emailDrainLimit, 20, 0, 100);
+  if (emailLimit > 0 && clock() < deadlineAtMs) {
+    try {
+      emailOutbox = await drainEmailOutbox(db, { limit: emailLimit, now, provider: opts.emailProvider, shouldStop: () => clock() >= deadlineAtMs });
+    } catch (error) {
+      console.error("email outbox drain failed", { error: safeErrorSummary(error) });
+    }
+  }
+
   const endMs = clock();
   const result: WorkerTickResult = {
     startedAt: new Date(startMs).toISOString(),
@@ -214,6 +231,7 @@ export async function runWorkerTick(db: Db, opts: WorkerTickOptions = {}): Promi
     reconcileFailed,
     reverifiedDomains,
     expiredOrders,
+    emailOutbox,
   };
   await db
     .insert(workerState)

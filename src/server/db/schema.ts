@@ -80,6 +80,8 @@ export const users = pgTable("users", {
   email: text("email").notNull().unique(), // stored lower-cased
   name: text("name").notNull(),
   passwordHash: text("password_hash").notNull(),
+  /** Set when the person proves control of the address (verification link, password reset or invitation link). */
+  emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -431,3 +433,4 @@ export * from "./schema-domains";
 export * from "./schema-seo";
 export * from "./schema-platform";
 export * from "./schema-limits";
+export * from "./schema-account";

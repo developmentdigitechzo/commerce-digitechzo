@@ -5,10 +5,13 @@ import { getDb } from "@/server/db/client";
 import { can } from "@/server/tenancy/permissions";
 import { listStores } from "@/server/modules/stores";
 import { signOutAction } from "@/server/actions/auth";
+import { can } from "@/server/tenancy/permissions";
+import { emailDeliveryState } from "@/server/email/provider";
 import { Logo } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { MobileNav, NavLinks } from "./nav";
 import { StoreSwitcher } from "./store-switcher";
+import { VerifyBanner } from "./verify-banner";
 
 const platformLabel = { native: "DigiTechzo", custom: "Custom", woocommerce: "WooCommerce", shopify: "Shopify" } as const;
 
@@ -26,7 +29,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <Logo className="text-white [&_span_span]:text-graphite-300" />
         </Link>
       </div>
-      <NavLinks showUsage={can(ctx.role, "usage.read")} />
+      <NavLinks showUsage={can(ctx.role, "usage.read")} showTeam={can(ctx.role, "team.read")} />
       <div className="mt-auto border-t border-white/10 p-3 text-xs text-graphite-300">
         <div className="truncate px-2 font-medium text-white">{session.user.name}</div>
         <div className="truncate px-2">{session.user.email}</div>
@@ -67,6 +70,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             )}
           </div>
         </header>
+        {!session.user.emailVerified && <VerifyBanner email={session.user.email} delivery={emailDeliveryState()} />}
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 sm:px-6 sm:py-6">{children}</main>
       </div>
     </div>

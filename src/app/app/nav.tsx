@@ -26,11 +26,14 @@ const groups: { label: string; items: { href: string; label: string; icon: IconN
   },
 ];
 
-export function NavLinks({ showUsage = false }: { showUsage?: boolean }) {
+export function NavLinks({ showUsage = false, showTeam = false }: { showUsage?: boolean; showTeam?: boolean }) {
   const pathname = usePathname();
+  const visible = showTeam
+    ? groups.map((g) => (g.label === "Workspace" ? { ...g, items: [...g.items, { href: "/app/team", label: "Team", icon: "team" as const }] } : g))
+    : groups;
   return (
     <nav aria-label="Main navigation" className="flex flex-col gap-4 px-2 py-1">
-      {groups.map((g) => ({ ...g, items: g.items.filter((i) => showUsage || i.href !== "/app/usage") })).map((g) => (
+      {visible.map((g) => ({ ...g, items: g.items.filter((i) => showUsage || i.href !== "/app/usage") })).map((g) => (
         <div key={g.label}>
           <div className="px-3 pb-1 text-xs font-medium text-graphite-300/70">{g.label}</div>
           <ul className="flex flex-col gap-0.5">
