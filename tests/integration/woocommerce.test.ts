@@ -228,6 +228,7 @@ describe("WooCommerce connect, credentials and connection test", () => {
     expect(res.webhookSecret).toBeNull();
     let [i] = await db.select().from(integrations).where(eq(integrations.storeId, storeId));
     expect(i!.status).toBe("validating");
+    expect((await db.select().from(operations).where(eq(operations.storeId, storeId))).every((o) => o.status === "cancelled")).toBe(true);
     await expect(startWooImport(db, owner, storeId, deps)).rejects.toMatchObject({ code: "validation" });
 
     await testWooConnection(db, owner, storeId, deps);

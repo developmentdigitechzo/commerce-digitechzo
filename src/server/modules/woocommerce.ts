@@ -300,6 +300,8 @@ export async function saveWooCredentials(
       integration.status = "authorization_pending";
     }
     await setIntegrationStatus(tx, integration, "validating", now, { disconnectedAt: null, connectedAt: null, lastErrorSummary: null });
+    // An import may only run on keys that passed a test: stop it; the merchant restarts after testing the new keys.
+    await cancelActiveImports(tx, ctx.tenantId, storeId, "Stopped: the WooCommerce keys were replaced. Test the connection, then start the import again.", now);
     await upsertCredential(tx, ids, "woocommerce_rest", JSON.stringify({ key: data.consumerKey, secret: data.consumerSecret }), lastFour(data.consumerKey), ctx.userId, now);
     const [hasWebhook] = await tx
       .select({ id: integrationCredentials.id })
@@ -1167,7 +1169,8 @@ export async function ingestWooWebhook(
 
   // WooCommerce sends an unsigned "webhook_id=<n>" ping when a webhook is saved. Answer 200 so the merchant can
   // save it, and change nothing (it proves nothing about the sender).
-  if (!params.topic && /^webhook_id=\d{1,20}$/.test(params.rawBody.toString("utf8").trim())) {
+  // Matched on the body alone: "webhook_id=<n>" is not JSON, so it can never be a real (signed) delivery.
+  if (params.rawBody.length < 64 && /^webhook_id=\d{1,20}$/.test(params.rawBody.toString("utf8").trim())) {
     return { ok: true, status: "ping", traceId };
   }
   if (target.status === "disconnected") return fail(403, "integration_disconnected", "This store is disconnected in DigiTechzo Commerce.");
