@@ -1,6 +1,12 @@
+import { randomBytes } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
 
 const PORT = Number(process.env.E2E_PORT ?? 3100);
+// Fresh random key per run that encrypts staff two-step secrets (production start requires one when the portal is on).
+const TOTP_KEY = process.env.E2E_PLATFORM_TOTP_KEY ?? randomBytes(32).toString("base64");
+process.env.E2E_PLATFORM_TOTP_KEY = TOTP_KEY; // keep the same key if this file is evaluated again in a worker
+const createAdmin = (who: string) =>
+  `PGLITE_DIR=.data/e2e PLATFORM_ADMIN_EMAIL=e2e-staff-${who}@example.test npx tsx scripts/create-platform-admin.ts > .data/e2e-platform-admin-${who}.txt`;
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -20,9 +26,10 @@ export default defineConfig({
   webServer: {
     // Fresh embedded database per run; requires `npm run build` first (test:e2e does it).
     // Production start validates config (src/server/config.ts): embedded DB must be allowed explicitly.
-    // The first platform admin is created with the real CLI (random password, written to .data/e2e-platform-admin.txt, git-ignored).
+    // One platform admin per project is created with the real CLI (random password, written to
+    // .data/e2e-platform-admin-<project>.txt, git-ignored). Each enrols two-step sign-in through the real UI in the test.
     // STORE_ROOT_DOMAIN turns on <slug>.localhost:<port> host routing for the storefront e2e.
-    command: `rm -rf .data/e2e && mkdir -p .data && PGLITE_DIR=.data/e2e PLATFORM_ADMIN_EMAIL=e2e-staff@example.test npx tsx scripts/create-platform-admin.ts > .data/e2e-platform-admin.txt && PGLITE_DIR=.data/e2e PLATFORM_ADMIN_ENABLED=true PLATFORM_ADMIN_ALLOW_NO_2FA=true ALLOW_EMBEDDED_DB=true APP_URL=http://localhost:${PORT} STORE_ROOT_DOMAIN=localhost:${PORT} npx next start -p ${PORT}`,
+    command: `rm -rf .data/e2e && mkdir -p .data && ${createAdmin("desktop")} && ${createAdmin("mobile")} && PGLITE_DIR=.data/e2e PLATFORM_ADMIN_ENABLED=true PLATFORM_TOTP_KEY='${TOTP_KEY}' ALLOW_EMBEDDED_DB=true APP_URL=http://localhost:${PORT} STORE_ROOT_DOMAIN=localhost:${PORT} npx next start -p ${PORT}`,
     url: `http://localhost:${PORT}/api/health`,
     reuseExistingServer: false,
     timeout: 120_000,

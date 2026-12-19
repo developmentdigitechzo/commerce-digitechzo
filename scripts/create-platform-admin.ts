@@ -39,6 +39,7 @@ export async function createFirstPlatformAdmin(
   print(`password: ${password}`);
   print("This password is shown ONCE and only its hash is stored. Save it in a password manager now.");
   print("Turn the portal on with PLATFORM_ADMIN_ENABLED=true, then sign in at /platform/login.");
+  print("At the first sign-in you must set up two-step sign-in with an authenticator app; do it straight away.");
   return { email, password };
 }
 

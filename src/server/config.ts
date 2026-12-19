@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseTotpKey } from "@/server/platform/secret-box";
 
 /**
  * Validated runtime configuration. Pure `loadConfig(env)` so it is unit-testable; `getConfig()` caches
@@ -24,7 +25,9 @@ const rawSchema = z.object({
   HSTS_ENABLED: flag,
   WORKER_ROUTE_ENABLED: flag,
   PLATFORM_ADMIN_ENABLED: flag,
+  /** OBSOLETE since BL-PLT-23 (two-step sign-in is always on). Still accepted so old env files do not break; ignored. */
   PLATFORM_ADMIN_ALLOW_NO_2FA: flag,
+  PLATFORM_TOTP_KEY: z.string().optional(),
   WORKER_SECRET: z.string().optional(),
   RATE_LIMIT_STORE: z.string().optional(),
   LOG_LEVEL: z.string().optional(),
@@ -118,9 +121,14 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     problems.push("RATE_LIMIT_STORE=database needs a shared DATABASE_URL.");
   }
 
-  if (prod && raw.PLATFORM_ADMIN_ENABLED && !raw.PLATFORM_ADMIN_ALLOW_NO_2FA) {
+  // Staff two-step sign-in (BL-PLT-23) is always on. Its secrets are encrypted with PLATFORM_TOTP_KEY.
+  const totpKeyRaw = raw.PLATFORM_TOTP_KEY?.trim() ?? "";
+  if (totpKeyRaw && !parseTotpKey(totpKeyRaw)) {
+    problems.push("PLATFORM_TOTP_KEY must be 32 random bytes in standard base64, e.g. from `openssl rand -base64 32` (value hidden).");
+  }
+  if (prod && raw.PLATFORM_ADMIN_ENABLED && !totpKeyRaw) {
     problems.push(
-      "PLATFORM_ADMIN_ENABLED=true in production needs two-step sign-in (BL-PLT-23), which is not built yet. Set PLATFORM_ADMIN_ALLOW_NO_2FA=true only to accept a password-only staff portal knowingly.",
+      "PLATFORM_TOTP_KEY is required when PLATFORM_ADMIN_ENABLED=true in production (it encrypts staff two-step secrets). Generate one with `openssl rand -base64 32` and keep it in your secret store. PLATFORM_ADMIN_ALLOW_NO_2FA is obsolete and no longer has any effect.",
     );
   }
 
