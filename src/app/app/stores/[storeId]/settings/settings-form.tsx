@@ -81,7 +81,7 @@ export function SettingsForm({
 
       <fieldset disabled={!canEdit} className="grid gap-4 sm:grid-cols-2">
         <legend className="mb-1 text-sm font-semibold text-navy-900">Shipping ({currency})</legend>
-        <Field label="Flat shipping fee" name="shippingFlat" error={fe.shippingFlat} hint="Charged on every order. Enter 0 for free shipping.">
+        <Field label="Flat shipping fee" name="shippingFlat" error={fe.shippingFlat} hint="Charged on every order while you have no delivery zones. Enter 0 for free shipping. Once you add zones under Delivery, zones decide instead.">
           <Input name="shippingFlat" inputMode="decimal" defaultValue={text("shippingFlat", "shippingFlat")} invalid={!!fe.shippingFlat} />
         </Field>
         <Field label="Free shipping over (optional)" name="freeShippingOver" error={fe.freeShippingOver} hint="Orders at or above this subtotal ship free. Leave empty for no threshold.">
@@ -92,7 +92,7 @@ export function SettingsForm({
       <fieldset disabled={!canEdit} className="flex flex-col gap-3">
         <legend className="mb-1 text-sm font-semibold text-navy-900">Tax</legend>
         <div className="max-w-xs">
-          <Field label="Tax rate (%)" name="taxPercent" error={fe.taxPercent} hint="Enter 0 if you do not charge tax. Check the rate with your own accountant.">
+          <Field label="Tax rate (%)" name="taxPercent" error={fe.taxPercent} hint="Default rate. Enter 0 if you do not charge tax. GST, regional rates and invoice details are under Tax, invoices, returns. You are responsible for the rate.">
             <Input name="taxPercent" inputMode="decimal" defaultValue={text("taxPercent", "taxPercent")} invalid={!!fe.taxPercent} />
           </Field>
         </div>

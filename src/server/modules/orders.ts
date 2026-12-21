@@ -12,7 +12,7 @@
  * taken atomically through the shared ledger path, so the last unit can be sold only once.
  */
 import { createHash } from "node:crypto";
-import { and, asc, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import { indiaStateName, isIndiaStateCode } from "@/lib/india-states";
 import { formatMinor } from "@/lib/money";
 import { appBaseUrl } from "@/server/email/links";
@@ -20,6 +20,8 @@ import { oneLine } from "@/server/email/templates";
 import { z } from "zod";
 import type { Db } from "@/server/db/factory";
 import {
+  products,
+  variants,
   orderEvents,
   orderItems,
   orderReturnItems,
@@ -165,6 +167,30 @@ async function loadManualStore(db: Db, ctx: TenantContext, storeId: string): Pro
   if (!store.currency) throw new DomainError("unavailable", "Set the store currency before creating orders.");
   if (store.status === "archived") throw new DomainError("unavailable", "This store is archived.");
   return { id: store.id, tenantId: store.tenantId, currency: store.currency, country: store.country, name: store.name, slug: store.slug, timezone: store.timezone };
+}
+
+export interface SellableVariant {
+  variantId: string;
+  label: string;
+  unitPriceMinor: number;
+}
+
+/** Items staff can put on a manual order: active products, non-archived variants. Bounded; prices are for display, priceCart decides. */
+export async function listSellableVariants(db: Db, ctx: TenantContext, storeId: string, limit = 300): Promise<SellableVariant[]> {
+  authorize(ctx, "orders.create");
+  await merchantNativeStore(db, ctx, storeId);
+  const rows = await db
+    .select({ variantId: variants.id, productName: products.name, title: variants.title, sku: variants.sku, base: products.basePriceMinor, override: variants.priceOverrideMinor })
+    .from(variants)
+    .innerJoin(products, and(eq(products.tenantId, variants.tenantId), eq(products.storeId, variants.storeId), eq(products.id, variants.productId)))
+    .where(and(eq(variants.tenantId, ctx.tenantId), eq(variants.storeId, storeId), isNull(variants.archivedAt), eq(products.status, "active")))
+    .orderBy(asc(products.name), asc(variants.title))
+    .limit(Math.min(Math.max(limit, 1), 300));
+  return rows.map((r) => ({
+    variantId: r.variantId,
+    label: `${r.productName}${r.title && r.title.toLowerCase() !== "default" ? ` (${r.title})` : ""} · ${r.sku}`,
+    unitPriceMinor: r.override ?? r.base,
+  }));
 }
 
 /* ----------------------------------------------------------- place order */

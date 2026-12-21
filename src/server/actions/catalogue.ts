@@ -53,7 +53,17 @@ function intOrThrow(raw: string, field: string, label: string): number {
   return Number(raw.trim());
 }
 
-const productKeys = ["name", "slug", "description", "status", "price", "categoryId"];
+const productKeys = ["name", "slug", "description", "status", "price", "categoryId", "hsnCode", "taxPercent"];
+
+/** Blank = "use the category or store rate" (null). Otherwise a percentage with up to two decimals. */
+function optionalPercentBp(raw: string | undefined, field: string): number | null {
+  const t = (raw ?? "").trim();
+  if (!t) return null;
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(t) || Number(t) > 100) {
+    throw new DomainError("validation", "Check the highlighted fields.", { [field]: "Enter a percentage from 0 to 100, for example 5 or 12.5, or leave empty." });
+  }
+  return Math.round(Number(t) * 100);
+}
 
 /** Create (no productId) or update a product. Creating redirects to the new product's page. */
 export async function saveProductAction(_prev: FormState, fd: FormData): Promise<FormState> {
@@ -70,6 +80,8 @@ export async function saveProductAction(_prev: FormState, fd: FormData): Promise
       status: values.status as "draft" | "active" | "archived",
       basePriceMinor: priceToMinor(values.price!, currency, "price"),
       categoryId: values.categoryId ? values.categoryId : null,
+      hsnCode: values.hsnCode!.trim() ? values.hsnCode!.trim() : null,
+      taxRateBp: optionalPercentBp(values.taxPercent, "taxPercent"),
     };
     if (values.productId) {
       await updateProduct(db, ctx, store.id, values.productId, { ...base, ...(values.slug ? { slug: values.slug } : {}) });
@@ -109,7 +121,7 @@ export async function restoreProductAction(_prev: FormState, fd: FormData): Prom
   }
 }
 
-const variantKeys = ["sku", "title", "options", "price", "trackStock", "allowNegative", "initialStock"];
+const variantKeys = ["sku", "title", "options", "price", "trackStock", "allowNegative", "initialStock", "weightGrams"];
 
 export async function saveVariantAction(_prev: FormState, fd: FormData): Promise<FormState> {
   const values = formValues(fd, [...variantKeys, "storeId", "productId", "variantId"]);
@@ -125,6 +137,7 @@ export async function saveVariantAction(_prev: FormState, fd: FormData): Promise
       priceOverrideMinor: values.price!.trim() ? priceToMinor(values.price!, currency, "price") : null,
       trackStock: fd.get("trackStock") === "on",
       allowNegative: fd.get("allowNegative") === "on",
+      ...(values.weightGrams!.trim() ? { weightGrams: intOrThrow(values.weightGrams!, "weightGrams", "Weight") } : {}),
     };
     if (values.variantId) {
       await updateVariant(db, ctx, store.id, values.variantId, common);
@@ -135,6 +148,20 @@ export async function saveVariantAction(_prev: FormState, fd: FormData): Promise
     revalidatePath(`/app/stores/${store.id}`, "layout");
     // Clear the form after a successful create; keep it for edits.
     return { ok: true, message: values.variantId ? "Variant saved." : "Variant added.", values: values.variantId ? values : undefined };
+  } catch (e) {
+    return toFormState(e, values);
+  }
+}
+
+/** Sets or clears the shipping weight of one variant (used by weight-based delivery rates). */
+export async function saveVariantWeightAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  const values = formValues(fd, ["storeId", "variantId", "weightGrams"]);
+  try {
+    const { ctx } = await requireContext();
+    const raw = values.weightGrams!.trim();
+    await updateVariant(await getDb(), ctx, values.storeId!, values.variantId!, { weightGrams: raw ? intOrThrow(raw, "weightGrams", "Weight") : null });
+    revalidatePath(`/app/stores/${values.storeId}`, "layout");
+    return { ok: true, message: raw ? "Weight saved." : "Weight cleared.", values };
   } catch (e) {
     return toFormState(e, values);
   }
@@ -174,10 +201,15 @@ export async function adjustStockAction(_prev: FormState, fd: FormData): Promise
 }
 
 export async function createCategoryAction(_prev: FormState, fd: FormData): Promise<FormState> {
-  const values = formValues(fd, ["storeId", "name", "slug"]);
+  const values = formValues(fd, ["storeId", "name", "slug", "hsnCode", "taxPercent"]);
   try {
     const { ctx } = await requireContext();
-    await createCategory(await getDb(), ctx, values.storeId!, { name: values.name!, ...(values.slug ? { slug: values.slug } : {}) });
+    await createCategory(await getDb(), ctx, values.storeId!, {
+      name: values.name!,
+      ...(values.slug ? { slug: values.slug } : {}),
+      hsnCode: values.hsnCode!.trim() ? values.hsnCode!.trim() : null,
+      taxRateBp: optionalPercentBp(values.taxPercent, "taxPercent"),
+    });
     revalidatePath(`/app/stores/${values.storeId}`, "layout");
     return { ok: true, message: "Category added." };
   } catch (e) {

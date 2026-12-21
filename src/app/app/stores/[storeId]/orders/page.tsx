@@ -81,9 +81,19 @@ export default async function OrdersPage({
         title="Orders"
         description="Orders placed on your DigiTechzo storefront. Payment and delivery status shown here is what you or the payment system recorded."
         actions={
-          <ButtonLink href={`/app/stores/${store.id}/settings`} variant="secondary">
-            Checkout settings
-          </ButtonLink>
+          <>
+            {can(ctx.role, "orders.create") && (
+              <ButtonLink href={`/app/stores/${store.id}/orders/new`}>
+                <span data-testid="new-order-link">New order</span>
+              </ButtonLink>
+            )}
+            <ButtonLink href={`/app/stores/${store.id}/returns`} variant="secondary">
+              Returns
+            </ButtonLink>
+            <ButtonLink href={`/app/stores/${store.id}/settings`} variant="secondary">
+              Checkout settings
+            </ButtonLink>
+          </>
         }
       />
       <div className="mb-4 flex flex-col gap-3">

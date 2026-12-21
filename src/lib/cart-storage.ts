@@ -19,6 +19,7 @@ export interface CartLine {
 const EVENT = "dtz-cart-change";
 const cartKey = (slug: string) => `dtz-cart:v1:${slug}`;
 const checkoutKeyName = (slug: string) => `dtz-checkout-key:v1:${slug}`;
+const couponKey = (slug: string) => `dtz-coupon:v1:${slug}`;
 
 const memory = new Map<string, string>();
 
@@ -104,6 +105,29 @@ export function removeFromCart(slug: string, variantId: string) {
 
 export function clearCart(slug: string) {
   save(slug, []);
+  setCouponCode(slug, null);
+}
+
+const COUPON_SHAPE = /^[A-Z0-9_-]{3,32}$/;
+
+/**
+ * The coupon code the shopper typed. Only the CODE is kept: whether it is valid and what it is worth is
+ * decided by the server on every quote and again when the order is placed.
+ */
+export function setCouponCode(slug: string, code: string | null) {
+  const clean = code ? code.trim().toUpperCase() : "";
+  writeRaw("local", couponKey(slug), COUPON_SHAPE.test(clean) ? clean : null);
+  writeRaw("session", checkoutKeyName(slug), null);
+  emit();
+}
+
+export function useCouponCode(slug: string): string | null {
+  const raw = useSyncExternalStore(
+    subscribe,
+    () => readRaw("local", couponKey(slug)),
+    () => "",
+  );
+  return COUPON_SHAPE.test(raw) ? raw : null;
 }
 
 function subscribe(cb: () => void) {
@@ -134,6 +158,12 @@ export function getCheckoutKey(slug: string): string {
   const key = `co_${id}`;
   writeRaw("session", checkoutKeyName(slug), key);
   return key;
+}
+
+/** A fresh idempotency key for one buyer action (for example a return request). */
+export function newActionKey(prefix: string): string {
+  const id = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
+  return `${prefix}_${id}`;
 }
 
 export function clearCheckoutKey(slug: string) {

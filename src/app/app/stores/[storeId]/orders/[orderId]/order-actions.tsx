@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import type { FormState } from "@/server/actions/result";
 import { advanceOrderAction, cancelOrderAction, markCashCollectedAction, recordRefundAction } from "@/server/actions/orders";
+import { shipOrderAction } from "@/server/actions/commerce";
 import { Alert } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 
@@ -30,13 +31,31 @@ export function OrderActions({ storeId, orderId, flags }: { storeId: string; ord
   const [, cancel] = useActionState(track(cancelOrderAction), { ok: false });
   const [, markCash] = useActionState(track(markCashCollectedAction), { ok: false });
   const [, refund] = useActionState(track(recordRefundAction), { ok: false });
+  const [shipState, ship] = useActionState(track(shipOrderAction), { ok: false });
+  const sfe = shipState.fieldErrors ?? {};
+  const field = "min-h-11 rounded-md border border-graphite-400 px-3 text-base md:text-sm md:min-h-10";
   const none = !flags.next && !flags.canCancel && !flags.canMarkCash && !flags.canRefund;
 
   return (
     <div className="flex flex-col gap-4" data-testid="order-actions">
       {latest?.message && <Alert tone={latest.ok ? "success" : "danger"}>{latest.message}</Alert>}
       {none && !flags.nextBlockedReason && <p className="text-sm text-graphite-700">No further actions: this order has reached its final state.</p>}
-      {flags.next && (
+      {flags.next?.to === "shipped" && (
+        <form action={ship} className="flex flex-col gap-2" data-testid="ship-form" noValidate>
+          <input type="hidden" name="storeId" value={storeId} />
+          <input type="hidden" name="orderId" value={orderId} />
+          <label htmlFor="ship-carrier" className="text-sm font-medium text-graphite-900">Carrier (optional)</label>
+          <input id="ship-carrier" name="carrier" maxLength={80} defaultValue={shipState.values?.carrier ?? ""} className={field} />
+          <label htmlFor="ship-number" className="text-sm font-medium text-graphite-900">Tracking number (optional)</label>
+          <input id="ship-number" name="trackingNumber" maxLength={80} defaultValue={shipState.values?.trackingNumber ?? ""} className={field} />
+          <label htmlFor="ship-url" className="text-sm font-medium text-graphite-900">Tracking link (optional)</label>
+          <input id="ship-url" name="trackingUrl" type="url" inputMode="url" maxLength={500} placeholder="https://" defaultValue={shipState.values?.trackingUrl ?? ""} aria-invalid={sfe.trackingUrl ? true : undefined} className={field} />
+          {sfe.trackingUrl && <p className="text-xs font-medium text-danger-700" role="alert">{sfe.trackingUrl}</p>}
+          <p className="text-xs text-graphite-500">The customer sees these on the order page. Marking as shipped also issues the invoice number; a shipped order can no longer be cancelled.</p>
+          <SubmitButton pendingLabel="Saving…">{flags.next.label}</SubmitButton>
+        </form>
+      )}
+      {flags.next && flags.next.to !== "shipped" && (
         <form action={advance} className="flex flex-col gap-2">
           <input type="hidden" name="storeId" value={storeId} />
           <input type="hidden" name="orderId" value={orderId} />
@@ -59,7 +78,7 @@ export function OrderActions({ storeId, orderId, flags }: { storeId: string; ord
           <form action={refund} className="mt-2 flex flex-col gap-2">
             <input type="hidden" name="storeId" value={storeId} />
             <input type="hidden" name="orderId" value={orderId} />
-            <p className="text-sm text-graphite-700">Only continue after you have already refunded the customer yourself. DigiTechzo does not move any money. This cannot be undone.</p>
+            <p className="text-sm text-graphite-700">Records a refund of everything still paid on this order. Only continue after you have already refunded the customer yourself. DigiTechzo does not move any money. This cannot be undone.</p>
             <SubmitButton variant="secondary" pendingLabel="Saving…">I have refunded the customer: record it</SubmitButton>
           </form>
         </details>

@@ -12,6 +12,9 @@ import { productStatusMeta, stockLevel, stockLevelMeta } from "@/lib/catalogue-s
 import { formatDateTime } from "@/lib/format";
 import { formatMinor, minorToMajorString } from "@/lib/money";
 import { ProductForm } from "../product-form";
+import { saveVariantWeightAction } from "@/server/actions/catalogue";
+import { AField, ActionForm } from "@/components/commerce/action-form";
+import { SubmitButton } from "@/components/submit-button";
 import { AddVariantForm, AdjustStockForm, ArchiveProductForm, ArchiveVariantForm } from "../variant-forms";
 
 export const metadata = { title: "Product" };
@@ -81,6 +84,8 @@ export default async function ProductPage({
                 status: product.status,
                 price: minorToMajorString(product.basePriceMinor, currency),
                 categoryId: product.categoryId ?? "",
+                hsnCode: product.hsnCode ?? "",
+                taxPercent: product.taxRateBp === null ? "" : String(product.taxRateBp / 100),
               }}
             />
           </Card>
@@ -170,6 +175,16 @@ export default async function ProductPage({
                           </div>
                         )}
                       </details>
+                    )}
+                    {canWrite && !v.archivedAt && (
+                      <ActionForm action={saveVariantWeightAction} className="mt-2 flex flex-wrap items-end gap-2">
+                        <input type="hidden" name="storeId" value={store.id} />
+                        <input type="hidden" name="variantId" value={v.id} />
+                        <div className="w-40">
+                          <AField label="Weight (grams)" name="weightGrams" defaultValue={v.weightGrams === null ? "" : String(v.weightGrams)} inputMode="numeric" />
+                        </div>
+                        <SubmitButton variant="secondary" size="sm" pendingLabel="Saving…">Save weight</SubmitButton>
+                      </ActionForm>
                     )}
                     {canWrite && (
                       <div className="mt-2 flex justify-end">

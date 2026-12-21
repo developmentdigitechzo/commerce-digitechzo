@@ -151,7 +151,7 @@ export function nativeStoreChecklist(
     {
       key: "shipping_tax",
       title: "Shipping and tax",
-      description: "Set a flat shipping fee and a tax rate (zero is allowed) and confirm you have reviewed them.",
+      description: "Set your delivery charges (a flat fee, or zones and rates) and your tax (zero is allowed), then confirm you have reviewed them.",
       required: true,
       state: extra.shippingTaxReviewed ? "complete" : "not_started",
     },

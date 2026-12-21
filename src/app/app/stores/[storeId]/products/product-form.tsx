@@ -13,6 +13,8 @@ export interface ProductFormDefaults {
   status: "draft" | "active" | "archived";
   price: string;
   categoryId: string;
+  hsnCode?: string;
+  taxPercent?: string;
 }
 
 export function ProductForm({
@@ -64,6 +66,14 @@ export function ProductForm({
                 <option key={c.id} value={c.id}>{c.name}</option>
               ))}
             </Select>
+          </Field>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="HSN code (optional)" name="hsnCode" error={fe.hsnCode} hint="2 to 8 digits. Printed on invoices.">
+            <Input name="hsnCode" inputMode="numeric" defaultValue={v.hsnCode ?? ""} invalid={!!fe.hsnCode} maxLength={8} />
+          </Field>
+          <Field label="Tax rate for this product (%, optional)" name="taxPercent" error={fe.taxPercent ?? fe.taxRateBp} hint="Empty = use the category's rate, then the store's default. You are responsible for the rate.">
+            <Input name="taxPercent" inputMode="decimal" defaultValue={v.taxPercent ?? ""} invalid={!!(fe.taxPercent ?? fe.taxRateBp)} />
           </Field>
         </div>
         <Field label="Description" name="description" error={fe.description}>

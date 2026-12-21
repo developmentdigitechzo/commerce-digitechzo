@@ -15,8 +15,16 @@ export type QuoteState =
  * Asks the server to price the cart whenever the lines change and whenever the tab becomes visible
  * again. Prices, stock problems and payment methods are ONLY ever taken from the answer.
  */
-export function useQuote(slug: string, lines: CartLine[]): { state: QuoteState; refresh: () => void; replace: (q: Quote) => void } {
-  const key = JSON.stringify(lines);
+export interface QuoteRequestOptions {
+  couponCode?: string;
+  destination?: { country: string; stateCode?: string; postalCode?: string };
+  shippingOptionId?: string;
+  paymentMethod?: "cod" | "online";
+  contact?: { email?: string; phone?: string };
+}
+
+export function useQuote(slug: string, lines: CartLine[], options: QuoteRequestOptions = {}): { state: QuoteState; refresh: () => void; replace: (q: Quote) => void } {
+  const key = JSON.stringify({ lines, options });
   const [nonce, setNonce] = useState(0);
   const [answer, setAnswer] = useState<{ key: string; res: PublicResult<Quote> } | null>(null);
   const [lastQuote, setLastQuote] = useState<Quote | null>(null);
@@ -26,7 +34,8 @@ export function useQuote(slug: string, lines: CartLine[]): { state: QuoteState; 
   useEffect(() => {
     if (empty) return;
     let cancelled = false;
-    void quoteCartAction({ slug, lines: JSON.parse(key) }).then((res) => {
+    const req = JSON.parse(key) as { lines: CartLine[]; options: QuoteRequestOptions };
+    void quoteCartAction({ slug, lines: req.lines, ...req.options }).then((res) => {
       if (cancelled) return; // a newer request superseded this one
       setAnswer({ key: current, res });
       if (res.ok) setLastQuote(res.data);
