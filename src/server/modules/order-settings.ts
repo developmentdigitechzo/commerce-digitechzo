@@ -10,6 +10,7 @@ import { onlinePaymentProviderId } from "@/server/payments";
 import { authorize, type TenantContext } from "@/server/tenancy/permissions";
 import { recordAudit } from "./audit";
 import { DomainError } from "./errors";
+import { isIndiaStateCode } from "@/lib/india-states";
 import { MAX_MINOR, merchantNativeStore, parse } from "./order-core";
 
 /** How long an online order may wait for payment before it is cancelled and its stock released. */
@@ -32,6 +33,17 @@ const minor = (what: string) =>
     .min(0, "Cannot be negative.")
     .max(MAX_MINOR, "Amount is too large.");
 
+const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f]/;
+/** Free text shown on invoices: trimmed, no control characters, blank = null. */
+const optionalLine = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, `Use ${max} characters at most.`)
+    .refine((v) => !CONTROL.test(v), "Remove special control characters.")
+    .transform((v) => (v === "" ? null : v))
+    .nullable();
+
 const settingsPatch = z
   .object({
     shippingFlatMinor: minor("a shipping fee"),
@@ -46,6 +58,21 @@ const settingsPatch = z
       .min(PAYMENT_EXPIRY.minMinutes, `Use at least ${PAYMENT_EXPIRY.minMinutes} minutes.`)
       .max(PAYMENT_EXPIRY.maxMinutes, "Use 7 days (10080 minutes) at most.")
       .nullable(),
+    taxMode: z.enum(["simple", "gst_india"], { error: "Choose how tax is calculated." }),
+    originState: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .refine((v) => isIndiaStateCode(v), "Choose a state.")
+      .nullable(),
+    shippingTaxable: z.boolean(),
+    sellerLegalName: optionalLine(160),
+    sellerAddress: optionalLine(400),
+    sellerTaxId: optionalLine(40),
+    sellerTaxIdLabel: optionalLine(30),
+    returnWindowDays: z.number({ error: "Enter a number of days." }).int("Use whole days.").min(1, "Use at least 1 day, or leave empty to not offer returns.").max(365, "Use 365 days at most.").nullable(),
+    pickupEnabled: z.boolean(),
+    pickupInstructions: optionalLine(300),
   })
   .partial();
 export type CommerceSettingsPatch = z.input<typeof settingsPatch>;
@@ -53,7 +80,7 @@ export type CommerceSettingsPatch = z.input<typeof settingsPatch>;
 export type CommerceSettingsView = Pick<
   StoreCommerceSettings,
   "shippingFlatMinor" | "freeShippingOverMinor" | "taxRateBp" | "taxInclusive" | "codEnabled" | "onlinePaymentEnabled"
-> & { unpaidOrderExpiryMinutes?: number | null };
+> & { unpaidOrderExpiryMinutes?: number | null } & Partial<Pick<StoreCommerceSettings, "taxMode" | "originState" | "shippingTaxable" | "pickupEnabled" | "pickupInstructions">>;
 
 /** Used by public pricing when a store never saved settings: same inert defaults as the table. */
 export const DEFAULT_COMMERCE_SETTINGS: CommerceSettingsView = {
@@ -64,6 +91,11 @@ export const DEFAULT_COMMERCE_SETTINGS: CommerceSettingsView = {
   codEnabled: false,
   onlinePaymentEnabled: false,
   unpaidOrderExpiryMinutes: null,
+  taxMode: "simple",
+  originState: null,
+  shippingTaxable: true,
+  pickupEnabled: false,
+  pickupInstructions: null,
 };
 
 type Exec = Db;
@@ -112,6 +144,11 @@ export async function updateCommerceSettings(
   }
   return db.transaction(async (tx) => {
     const before = await ensureCommerceSettings(tx as unknown as Db, ctx.tenantId, storeId);
+    const mode = data.taxMode ?? before.taxMode;
+    const origin = data.originState !== undefined ? data.originState : before.originState;
+    if (mode === "gst_india" && !origin) {
+      throw new DomainError("validation", "Please correct the highlighted fields.", { originState: "Choose the state you sell from. It decides CGST + SGST or IGST." });
+    }
     const [row] = await tx
       .update(storeCommerceSettings)
       .set({ ...data, updatedAt: new Date() })

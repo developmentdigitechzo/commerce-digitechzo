@@ -53,6 +53,26 @@ export interface ShippingAddress {
   postalCode: string;
   /** ISO 3166-1 alpha-2, upper-case. */
   country: string;
+  /** India only: the state/UT code chosen at checkout (e.g. "TN"). Drives delivery zones and the GST split. */
+  stateCode?: string;
+}
+
+/** The delivery method the buyer chose, copied onto the order (later rate edits never change it). */
+export interface OrderShippingMethod {
+  /** Rate id, "flat" for the store-wide flat fee, "pickup" for store pickup. */
+  id: string;
+  kind: "flat" | "rate" | "pickup";
+  name: string;
+  /** Merchant-entered delivery estimate text, if any. Never generated. */
+  etaText: string | null;
+}
+
+/** Seller details frozen onto the order when its invoice number is issued. */
+export interface InvoiceSeller {
+  legalName: string | null;
+  address: string | null;
+  taxId: string | null;
+  taxIdLabel: string | null;
 }
 
 /** One row per store. Also owns the per-store order-number counter (row lock = safe allocation). */
@@ -75,6 +95,22 @@ export const storeCommerceSettings = pgTable(
     unpaidOrderExpiryMinutes: integer("unpaid_order_expiry_minutes"),
     /** Next human order number to hand out (first order is #1001). */
     nextOrderNumber: integer("next_order_number").notNull().default(1001),
+    /** "simple" = one rate per destination; "gst_india" = CGST+SGST / IGST split for deliveries inside India. */
+    taxMode: text("tax_mode").notNull().default("simple"),
+    /** Seller's state/UT code (India). Needed for the GST split. */
+    originState: text("origin_state"),
+    /** Whether the delivery charge is taxed (at the destination's default rate). */
+    shippingTaxable: boolean("shipping_taxable").notNull().default(true),
+    sellerLegalName: text("seller_legal_name"),
+    sellerAddress: text("seller_address"),
+    sellerTaxId: text("seller_tax_id"),
+    sellerTaxIdLabel: text("seller_tax_id_label"),
+    /** Days after delivery during which a buyer may request a return. Null = returns are not offered online. */
+    returnWindowDays: integer("return_window_days"),
+    /** Next invoice number to hand out (issued when an order ships). Row lock = gap-free allocation. */
+    nextInvoiceNumber: integer("next_invoice_number").notNull().default(1),
+    pickupEnabled: boolean("pickup_enabled").notNull().default(false),
+    pickupInstructions: text("pickup_instructions"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -83,6 +119,8 @@ export const storeCommerceSettings = pgTable(
     unique("store_commerce_settings_store_key").on(t.tenantId, t.storeId),
     check("store_commerce_settings_amounts", sql`${t.shippingFlatMinor} >= 0 and (${t.freeShippingOverMinor} is null or ${t.freeShippingOverMinor} > 0)`),
     check("store_commerce_settings_tax", sql`${t.taxRateBp} between 0 and 10000`),
+    check("store_commerce_settings_tax_mode", sql`${t.taxMode} in ('simple', 'gst_india')`),
+    check("store_commerce_settings_return_window", sql`${t.returnWindowDays} is null or ${t.returnWindowDays} between 1 and 365`),
     check("store_commerce_settings_expiry", sql`${t.unpaidOrderExpiryMinutes} is null or ${t.unpaidOrderExpiryMinutes} between 5 and 10080`),
   ],
 );
@@ -143,6 +181,27 @@ export const orders = pgTable(
     requestHash: text("request_hash").notNull(),
     /** sha256 of the buyer's unguessable order link token (shown once). Null only for orders placed before tokens existed. */
     accessTokenHash: text("access_token_hash"),
+    /** Coupon discount on goods (already allocated across order_items.discount_minor). */
+    discountMinor: integer("discount_minor").notNull().default(0),
+    /** The coupon code as applied (upper-case). Null = no coupon. */
+    discountCode: text("discount_code"),
+    /** Part of shipping_minor that is the cash-on-delivery surcharge. */
+    codFeeMinor: integer("cod_fee_minor").notNull().default(0),
+    shippingMethod: jsonb("shipping_method").$type<OrderShippingMethod>(),
+    /** Sum of recorded refunds. Never exceeds total_minor. */
+    refundedMinor: integer("refunded_minor").notNull().default(0),
+    /** Per-store sequential, gap-free. Issued when the order is marked shipped. */
+    invoiceNumber: integer("invoice_number"),
+    invoicedAt: timestamp("invoiced_at", { withTimezone: true }),
+    invoiceSeller: jsonb("invoice_seller").$type<InvoiceSeller>(),
+    carrier: text("carrier"),
+    trackingNumber: text("tracking_number"),
+    /** https only (validated on write). */
+    trackingUrl: text("tracking_url"),
+    /** storefront | manual (entered by staff for a phone / WhatsApp order). */
+    source: text("source").notNull().default("storefront"),
+    createdByUserId: text("created_by_user_id"),
+    tags: jsonb("tags").$type<string[]>().notNull().default([]),
     /** Money-affecting situation the merchant must resolve (e.g. "paid_after_cancel"). Null = nothing to do. */
     attentionReason: text("attention_reason"),
     placedAt: timestamp("placed_at", { withTimezone: true }).notNull().defaultNow(),
@@ -173,8 +232,14 @@ export const orders = pgTable(
     check("orders_amounts", sql`${t.subtotalMinor} >= 0 and ${t.shippingMinor} >= 0 and ${t.taxMinor} >= 0 and ${t.totalMinor} >= 0`),
     check(
       "orders_total_matches",
-      sql`${t.totalMinor}::bigint = ${t.subtotalMinor}::bigint + ${t.shippingMinor}::bigint + (case when ${t.taxInclusive} then 0 else ${t.taxMinor}::bigint end)`,
+      sql`${t.totalMinor}::bigint = ${t.subtotalMinor}::bigint - ${t.discountMinor}::bigint + ${t.shippingMinor}::bigint + (case when ${t.taxInclusive} then 0 else ${t.taxMinor}::bigint end)`,
     ),
+    check(
+      "orders_extra_amounts",
+      sql`${t.discountMinor} between 0 and ${t.subtotalMinor} and ${t.codFeeMinor} between 0 and ${t.shippingMinor} and ${t.refundedMinor} between 0 and ${t.totalMinor}`,
+    ),
+    check("orders_source", sql`${t.source} in ('storefront', 'manual')`),
+    uniqueIndex("orders_store_invoice_key").on(t.storeId, t.invoiceNumber).where(sql`${t.invoiceNumber} is not null`),
     check("orders_contact", sql`${t.contactEmail} is not null or ${t.contactPhone} is not null`),
     index("orders_store_placed_idx").on(t.tenantId, t.storeId, t.placedAt),
     index("orders_store_status_idx").on(t.tenantId, t.storeId, t.status),
@@ -203,6 +268,13 @@ export const orderItems = pgTable(
     lineTotalMinor: integer("line_total_minor").notNull(),
     /** True when stock was taken for this line, so a cancellation knows exactly what to give back. */
     stockDecremented: boolean("stock_decremented").notNull(),
+    /** This line's share of the order's coupon discount. */
+    discountMinor: integer("discount_minor").notNull().default(0),
+    /** Tax on this line (after discount). For tax-inclusive prices it is contained in the line total. */
+    taxMinor: integer("tax_minor").notNull().default(0),
+    /** Combined rate applied to this line, basis points. */
+    taxRateBp: integer("tax_rate_bp").notNull().default(0),
+    hsnCode: text("hsn_code"),
     createdAt: createdAt(),
   },
   (t) => [
@@ -223,6 +295,8 @@ export const orderItems = pgTable(
       foreignColumns: [products.tenantId, products.storeId, products.id],
     }),
     unique("order_items_order_variant_key").on(t.orderId, t.variantId),
+    unique("order_items_tenant_store_id_key").on(t.tenantId, t.storeId, t.id),
+    check("order_items_discount", sql`${t.discountMinor} between 0 and ${t.lineTotalMinor} and ${t.taxMinor} >= 0`),
     check("order_items_amounts", sql`${t.quantity} > 0 and ${t.unitPriceMinor} >= 0 and ${t.lineTotalMinor}::bigint = ${t.unitPriceMinor}::bigint * ${t.quantity}::bigint`),
     index("order_items_order_idx").on(t.tenantId, t.storeId, t.orderId),
   ],
