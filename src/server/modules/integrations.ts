@@ -21,8 +21,8 @@ export const platformCatalog = [
   {
     key: "woocommerce",
     name: "WooCommerce",
-    description: "WordPress plugin with secure connect, webhooks and cart tracking.",
-    available: false,
+    description: "Connect with read-only REST API keys: import products, categories and recent orders; signed webhooks keep orders and products up to date.",
+    available: true,
   },
   {
     key: "shopify",
@@ -165,6 +165,13 @@ export async function listActiveKeys(db: Db, ctx: TenantContext, storeId: string
     .orderBy(desc(apiKeys.createdAt));
 }
 
+/** Server API keys belong to the custom-website path only; platform connectors manage their own credentials. */
+function assertCustomProvider(integration: Integration) {
+  if (integration.provider !== "custom") {
+    throw new DomainError("validation", "This store uses a platform connector. Manage it on its connection page.");
+  }
+}
+
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /**
@@ -198,6 +205,7 @@ export async function rotateServerKey(
   authorize(ctx, "integration.manage");
   const found = await getStoreIntegration(db, ctx, storeId);
   if (!found) throw new DomainError("not_found", "This store has no integration.");
+  assertCustomProvider(found);
   const { secret, hash, prefix } = newSecret();
   await db.transaction(async (tx) => {
     const integration = await lockIntegration(tx, ctx.tenantId, found.id);
@@ -237,6 +245,7 @@ export async function disconnectIntegration(db: Db, ctx: TenantContext, storeId:
   authorize(ctx, "integration.manage");
   const found = await getStoreIntegration(db, ctx, storeId);
   if (!found) throw new DomainError("not_found", "This store has no integration.");
+  assertCustomProvider(found);
   return db.transaction(async (tx) => {
     const integration = await lockIntegration(tx, ctx.tenantId, found.id);
     assertTransition(integrationTransitions, integration.status, "disconnected", "Integration");
@@ -274,6 +283,7 @@ export async function reconnectIntegration(
   authorize(ctx, "integration.manage");
   const found = await getStoreIntegration(db, ctx, storeId);
   if (!found) throw new DomainError("not_found", "This store has no integration.");
+  assertCustomProvider(found);
   const { secret, hash, prefix } = newSecret();
   await db.transaction(async (tx) => {
     const integration = await lockIntegration(tx, ctx.tenantId, found.id);
