@@ -70,6 +70,17 @@ export const paymentTransitions: Machine<PaymentStatus> = {
   refunded: [],
 };
 
+/** Returns and exchanges. Rejected, refunded and exchanged are final. */
+export type ReturnState = "requested" | "approved" | "rejected" | "received" | "refunded" | "exchanged";
+export const returnTransitions: Machine<ReturnState> = {
+  requested: ["approved", "rejected"],
+  approved: ["received"],
+  received: ["refunded", "exchanged"],
+  rejected: [],
+  refunded: [],
+  exchanged: [],
+};
+
 export function canTransition<S extends string>(machine: Machine<S>, from: S, to: S): boolean {
   return machine[from]?.includes(to) ?? false;
 }

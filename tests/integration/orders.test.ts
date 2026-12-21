@@ -617,7 +617,9 @@ describe("merchant state machine", () => {
     }
     const d = await getOrder(db, s.ctx, s.store.id, r.order.id);
     expect(d.order.deliveredAt).toBeInstanceOf(Date);
-    expect(d.events.map((e) => e.toStatus)).toEqual(["placed", "confirmed", "packed", "shipped", "delivered"]);
+    // The invoice is issued when the order ships; that event carries no status change.
+    expect(d.events.filter((e) => e.type === "invoice_issued")).toHaveLength(1);
+    expect(d.events.filter((e) => e.toStatus !== null).map((e) => e.toStatus)).toEqual(["placed", "confirmed", "packed", "shipped", "delivered"]);
     expect(d.events.at(-1)).toMatchObject({ actorType: "user", actorId: s.ctx.userId });
     expect(await db.select().from(events).where(and(eq(events.storeId, s.store.id), eq(events.eventName, "order_completed")))).toHaveLength(1);
   });

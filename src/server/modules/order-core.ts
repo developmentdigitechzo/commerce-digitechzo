@@ -19,6 +19,7 @@ import type { TenantContext } from "@/server/tenancy/permissions";
 import { recordAudit } from "./audit";
 import { applyAutomationsForEventSafely } from "./automation-intake";
 import { applyStockDelta } from "./catalogue";
+import { releaseDiscountForOrderInTx } from "./discount-release";
 import { DomainError } from "./errors";
 import { getStore } from "./stores";
 import { zodFieldErrors } from "./validation";
@@ -71,7 +72,7 @@ export async function appendOrderEvent(
   tx: Db,
   o: { tenantId: string; storeId: string; orderId: string },
   e: {
-    type: "placed" | "status_changed" | "payment_changed" | "cancelled" | "payment_rejected";
+    type: "placed" | "status_changed" | "payment_changed" | "cancelled" | "payment_rejected" | "refund_recorded" | "return_updated" | "invoice_issued" | "tracking_updated";
     fromStatus?: string | null;
     toStatus?: string | null;
     paymentFrom?: string | null;
@@ -225,6 +226,8 @@ export async function cancelOrderInTx(
       actorId: actor.type === "user" ? actor.id : null,
     });
   }
+  // The order's coupon use goes back to the code (exactly once: guarded inside).
+  await releaseDiscountForOrderInTx(tx, scope, now);
   await tx
     .update(payments)
     .set({ status: "cancelled", updatedAt: now })
