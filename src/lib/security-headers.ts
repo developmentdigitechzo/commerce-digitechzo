@@ -9,10 +9,15 @@ export interface CspOptions {
   nonce: string;
   /** Development needs eval for React refresh; production never gets 'unsafe-eval'. */
   dev?: boolean;
+  /**
+   * Allow the page to be framed by pages of the SAME origin only. Used for the authenticated storefront preview,
+   * which the homepage designer shows inside the merchant app. Every other response keeps `frame-ancestors 'none'`.
+   */
+  frameSelf?: boolean;
 }
 
 /** Builds the Content-Security-Policy. No third-party origins are allowed anywhere. */
-export function buildCsp({ nonce, dev = false }: CspOptions): string {
+export function buildCsp({ nonce, dev = false, frameSelf = false }: CspOptions): string {
   const directives: string[] = [
     "default-src 'self'",
     // Next's chunks are same-origin files ('self'); its inline bootstrap scripts carry the nonce.
@@ -29,7 +34,7 @@ export function buildCsp({ nonce, dev = false }: CspOptions): string {
     "base-uri 'self'",
     "form-action 'self'",
     // Neither the merchant app nor storefronts may be framed (clickjacking).
-    "frame-ancestors 'none'",
+    frameSelf ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
     "manifest-src 'self'",
     "worker-src 'self' blob:",
   ];

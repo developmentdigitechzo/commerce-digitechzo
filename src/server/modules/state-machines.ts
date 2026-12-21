@@ -20,9 +20,10 @@ export const integrationTransitions: Machine<IntegrationStatus> = {
   authorization_pending: ["validating", "connected", "disconnected"],
   validating: ["connected", "attention_required", "disconnected"],
   syncing: ["connected", "degraded", "attention_required", "disconnected"],
-  connected: ["syncing", "attention_required", "degraded", "disconnected"],
-  attention_required: ["connected", "reconnecting", "disconnected"],
-  degraded: ["connected", "attention_required", "disconnected"],
+  // "validating" from connected/attention_required/degraded: a connector's credentials were replaced and must be re-tested.
+  connected: ["syncing", "attention_required", "degraded", "disconnected", "validating"],
+  attention_required: ["connected", "reconnecting", "disconnected", "validating"],
+  degraded: ["connected", "attention_required", "disconnected", "validating"],
   reconnecting: ["connected", "attention_required", "disconnected"],
   disconnected: ["reconnecting", "authorization_pending"],
 };

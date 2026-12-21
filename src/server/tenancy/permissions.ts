@@ -37,6 +37,10 @@ export const actions = [
   "seo.manage",
   "analytics.read",
   "analytics.operational",
+  "storefront.design",
+  "storefront.publish",
+  "connector.sync",
+  "connector.data.read",
   "customers.read",
   "reviews.moderate",
 ] as const;
@@ -104,6 +108,15 @@ for (const r of ["staff", "analyst"] as const) (matrix[r] as Set<Action>).add("b
 /* Dashboard: full numbers (revenue, order value, top products) vs operational numbers (counts, stock, setup). */
 for (const r of ["admin", "manager", "analyst"] as const) (matrix[r] as Set<Action>).add("analytics.read");
 for (const r of ["admin", "manager", "analyst", "staff"] as const) (matrix[r] as Set<Action>).add("analytics.operational");
+/* Growth Studio phases B+C (homepage design). Editing a draft: owner, admin, manager. Publishing or rolling back
+   what shoppers see: owner and admin only. Staff and analysts cannot change the storefront design. */
+for (const r of ["admin", "manager"] as const) (matrix[r] as Set<Action>).add("storefront.design");
+(matrix.admin as Set<Action>).add("storefront.publish");
+/* Store connectors (WooCommerce). Credentials stay under integration.manage (owner, admin). Starting or resuming an
+ * import only reads from the merchant's own store, so managers may do it; every role that can see the store may read
+ * the imported (read-only) mirror. */
+for (const r of ["admin", "manager"] as const) (matrix[r] as Set<Action>).add("connector.sync");
+for (const r of ["admin", "manager", "staff", "analyst"] as const) (matrix[r] as Set<Action>).add("connector.data.read");
 
 /* Buyer accounts: the customer list holds personal data, so analysts (numbers only) are left out. Moderation is a publishing decision. */
 for (const r of ["admin", "manager", "staff"] as const) (matrix[r] as Set<Action>).add("customers.read");

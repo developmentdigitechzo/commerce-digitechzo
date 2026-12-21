@@ -162,6 +162,20 @@
       "when": 1797702207016,
       "tag": "0022_platform_2fa",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797702400924,
+      "tag": "0023_home_design",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797870346314,
+      "tag": "0024_woocommerce_connector",
+      "breakpoints": true
     }
   ]
 }

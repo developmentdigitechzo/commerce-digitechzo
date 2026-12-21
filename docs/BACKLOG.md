@@ -127,7 +127,7 @@ Every new task must also include: tenant-isolation test for new tables, permissi
 | BL-ONB-01 | Onboarding choice screen with two equally weighted paths | R-ONB-01 | P0 | — | done | Both visible and working. E |
 | BL-ONB-02 | Create native store as Draft: name, country, currency, time zone validated against platform data; audited | R-ONB-02 | P0 | — | done | Invalid country/currency/time zone give field errors; staff role refused. F, E |
 | BL-ONB-03 | Publish guard and setup checklist; steps for unbuilt modules show "unavailable", never complete; publish disabled while blockers remain | R-ONB-03 | P0 | — | done | Cannot publish with mandatory setup incomplete. F, E |
-| BL-ONB-04 | Connect-store form with honest platform availability (Custom website available; WooCommerce and Shopify "not available yet") | R-ONB-04 | P0 | — | done | https required (http only for localhost in dev). F, E |
+| BL-ONB-04 | Connect-store form with honest platform availability (Custom website and WooCommerce available; Shopify "not available yet") | R-ONB-04 | P0 | — | done | https required (http only for localhost in dev). WooCommerce form: name, address, consumer key/secret, saved then tested. F, E |
 | BL-ONB-05 | Stepper with save-and-resume, required/optional labels and progress summary | R-ONB-06 | P1 | BL-CAT-01 | not started | Leave and return resumes at the right step. E |
 | BL-ONB-06 | Brand, logo, theme, navigation and starter pages for native store | R-ONB-02 | P1 | BL-CMS-01 | not started | Preview equals live data. E |
 | BL-ONB-07 | Store settings page (edit profile, language, contact, domain) with unsaved-change warning | R-ONB-02 | P1 | — | not started | Saves show timestamp; failures keep input. E |
@@ -148,13 +148,14 @@ Every new task must also include: tenant-isolation test for new tables, permissi
 | BL-INT-02 | Key rotation (exactly one active key, row-locked), disconnect (revokes keys, refuses events), reconnect (new key, waits for next event) | R-INT-06, R-INT-08 | P0 | BL-INT-01 | done | Old key stops working; a pre-disconnect key cannot finish a new handshake; concurrent rotations leave one key. F, H |
 | BL-INT-03 | Integration state machine (9 states) with legal transitions enforced server-side and status metadata for UI | R-UX-03, R-INT-07 | P0 | — | done | Impossible transitions rejected. U. Note: only authorization_pending, connected, disconnected have producers today; the others await connectors |
 | BL-INT-04 | Health model: separate connection / sync / capability health, degraded and action-required detection, capability matrix per platform, last sync and last event | R-INT-07 | P1 | BL-INT-06 | not started | Never green Connected when auth expired or webhook missing. Integration + e2e |
-| BL-INT-05 | Encrypted storage for external platform credentials (envelope encryption, rotation); required before any external connector | R-INT-06 | P0 | D-01 | not started | No plaintext tokens in DB, logs or client; rotation tested |
-| BL-INT-06 | WooCommerce plugin: secure connect/revoke, scoped REST access, signed webhooks, plugin-side cart/checkout capture | R-INT-02 | P1 | BL-INT-05, BL-EVT-05 | not started | Test store connects and sends validated events; abandoned-cart events captured. Integration + manual plugin test |
-| BL-INT-07 | WooCommerce initial sync, webhook-driven incremental sync, reconciliation job, external-ID mapping | R-INT-02, R-INT-09, R-INT-10 | P1 | BL-INT-06, BL-PLT-02, BL-CAT-01 | not started | No duplicate orders/events on webhook retries; reconcile detects missed events |
+| BL-INT-05 | Encrypted storage for external platform credentials (envelope encryption, rotation); required before any external connector | R-INT-06 | P0 | D-01 | done (single master key) | AES-256-GCM, AAD-bound to tenant/store/kind, write-only UI (last 4 shown), rotate and delete, fail-closed in production (ADR-CON-5). U (tamper, wrong key, wrong owner), I (no plaintext in DB/audit). Master-key rotation: BL-INT-13 |
+| BL-INT-06 | WooCommerce plugin: secure connect/revoke, scoped REST access, signed webhooks, plugin-side cart/checkout capture | R-INT-02 | P1 | BL-INT-05, BL-EVT-05 | partial | DONE without a plugin: connect with read-only REST keys, connection test, signed webhooks (HMAC, idempotent, size cap), disconnect (ADR-CON-2, -6, -7). NOT DONE: WordPress plugin, cart/checkout capture (abandoned cart), OAuth-style key handoff. Manual test against a real WooCommerce store: NOT VERIFIED |
+| BL-INT-07 | WooCommerce initial sync, webhook-driven incremental sync, reconciliation job, external-ID mapping | R-INT-02, R-INT-09, R-INT-10 | P1 | BL-INT-06, BL-PLT-02, BL-CAT-01 | partial | DONE: resumable bounded import job (categories, products, variations, 30-day orders) in `operations`, idempotent upserts by external id into read-only mirror (ADR-CON-1, -3), webhook incremental updates, worker tick step, partial/needs-attention/failed states. NOT DONE: scheduled reconciliation that detects missed webhooks, incremental re-import by modified date |
 | BL-INT-08 | Shopify app/OAuth connector after validating current scopes, review and distribution rules | R-INT-03 | P2 | BL-INT-07, D-09 | not started | Minimum scopes; rate limits respected |
 | BL-INT-09 | Data retention choices on disconnect (retain, export, delete) and what happens to stored events; today data is simply retained (comment in `integrations.ts`) | R-INT-08, R-TEN-11 | P1 | D-08 | not started | Merchant sees consequences before confirming; choice enforced and audited. Integration + e2e |
 | BL-INT-10 | "Revocation pending/unknown" state and external revocation handling | R-INT-08 | P1 | BL-INT-06 | not started | Never claims disconnected until revocation verified |
 | BL-INT-11 | Integration logs and sync history (start/end, records processed, failures, retry) | R-INT-07, R-INT-11 | P1 | BL-INT-07 | not started | Only real counts; tenant-scoped |
+| BL-INT-13 | Master-key rotation for connector credentials (second key id, re-encrypt job) and a merchant "delete imported data" action | R-INT-06, R-INT-08 | P1 | BL-INT-05, D-08 | not started | Old key id still decrypts during rotation; re-encrypt is resumable; delete is audited |
 | BL-INT-12 | Connector contract versioning, deprecation policy, adapter contract tests | R-INT-12 | P2 | BL-INT-07 | not started | Breaking API change is caught in CI |
 
 ### EVT — Event intake and processing
@@ -473,6 +474,20 @@ Source: [ENHANCEMENT_GAP_ANALYSIS.md](ENHANCEMENT_GAP_ANALYSIS.md) modules 1 and
 | BL-GRW-A13 | Caps under concurrency (500 redirects, 10 domains), `setPrimary` serialised, store row lock | built; PGlite regression tests pass; real-Postgres opt-in test passes against a local throwaway Postgres 16 |
 | BL-GRW-A14 | Redirect normaliser (loops via query/slashes/case/encoding), sitemap noindex in SQL, apex suffix list, IDN acknowledgment, trailing-dot hosts | built and tested |
 | BL-GRW-A15 | SEO field safety: app-host canonical only under `/s/<slug>`, hidden characters rejected, public https social image, CHECK constraints (migration 0017); `updateRedirect` removed | built and tested |
+
+## Growth Studio phases B and C (BL-GRW-B01..): industry-aware homepage design engine
+
+Source: [ENHANCEMENT_GAP_ANALYSIS.md](ENHANCEMENT_GAP_ANALYSIS.md) modules 6, 7, 8. Screen: `/app/stores/[id]/design`. Migration `0019_home_design.sql` (lead renumbers on merge).
+
+| ID | Item | Status |
+|---|---|---|
+| BL-GRW-B01 | Versioned, validated design packs as data (`src/lib/design/packs/*`): palettes (AA contrast checked), type scale, spacing, radius, product card style, section order, mobile rules, imagery guidance, default copy. Apparel (fashion) and General retail packs; a new industry is one pack file | built and tested |
+| BL-GRW-B02 | Section library, 9 types with 2 to 6 real layout variants each (hero has 6); server-rendered from real products, categories, orders and published pages; lettered panels instead of photos | built and tested |
+| BL-GRW-B03 | Automatic composition: sections picked by pack and real data, sections without data hidden, draft stored per store (`store_home_designs`) | built and tested |
+| BL-GRW-C01 | Merchant customization: show/hide, up/down order, layout choice, headline/text/button, chosen products and category, palette, footer; no CSS or HTML; links limited to real store routes or https | built and tested |
+| BL-GRW-C02 | Save draft, desktop and phone preview (framed same-origin preview), publish, version history, rollback (`store_home_versions`, append-only); `storefront.design` (owner/admin/manager), `storefront.publish` (owner/admin); audit rows | built and tested |
+| BL-GRW-C03 | Not built, shown as unavailable: hero image (no media library), editorial/blog, reviews/testimonials, newsletter signup, AI images | not started |
+| BL-GRW-C04 | Second and third industry packs (Cosmetics, Electronics) | not started, needs founder pick (see gap analysis) |
 
 ## Review 2 fixes for domains, SEO and brand (RV2-01..)
 

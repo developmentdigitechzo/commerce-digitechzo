@@ -2,6 +2,8 @@ import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { Icon } from "@/components/icons";
 import { themeStyleVars } from "@/lib/storefront-themes";
+import { designStyleVars } from "@/lib/design/registry";
+import type { DesignPack, HomeConfig } from "@/lib/design/types";
 import type { PublicPageLink, PublicThemeConfig } from "@/server/modules/storefront";
 import type { SfContext } from "./parts";
 
@@ -13,6 +15,7 @@ export function StorefrontShell({
   ctx,
   theme,
   pages,
+  design,
   banner,
   headerActions,
   children,
@@ -20,13 +23,16 @@ export function StorefrontShell({
   ctx: SfContext;
   theme: Pick<PublicThemeConfig, "preset" | "announcement">;
   pages: PublicPageLink[];
+  /** When a homepage design is in effect its pack tokens (colours, type, radius) style the whole store. */
+  design?: { pack: DesignPack; config: HomeConfig };
   banner?: ReactNode;
   headerActions?: ReactNode;
   children: ReactNode;
 }) {
-  const style = themeStyleVars(theme.preset) as CSSProperties;
+  const style = (design ? designStyleVars(design.pack, design.config.paletteId) : themeStyleVars(theme.preset)) as CSSProperties;
+  const footer = design?.config.footerVariant ?? "columns";
   return (
-    <div className="sf-root flex min-h-dvh flex-col bg-sf-bg font-sf-body text-sf-text" style={style} data-testid="storefront" data-theme-preset={theme.preset}>
+    <div className="sf-root flex min-h-dvh flex-col bg-sf-bg font-sf-body text-sf-text" style={style} data-testid="storefront" data-theme-preset={theme.preset} data-design-pack={design?.pack.id} data-footer={footer}>
       {banner}
       {theme.announcement && (
         <div className="bg-sf-ann-bg px-4 py-2 text-center text-xs tracking-wide text-sf-ann-text sm:text-sm" data-testid="announcement">
@@ -64,28 +70,47 @@ export function StorefrontShell({
         </div>
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-12">{children}</main>
-      <footer className="border-t border-sf-border bg-sf-surface">
-        <div className="mx-auto grid w-full max-w-6xl gap-6 px-4 py-8 sm:grid-cols-2 sm:px-6">
-          <div>
-            <p className="font-sf-display text-lg text-sf-text">{ctx.storeName}</p>
-            <p className="mt-1 text-xs text-sf-muted">&copy; {new Date().getFullYear()} {ctx.storeName}</p>
+      <footer className="border-t border-sf-border bg-sf-surface" data-testid="storefront-footer" data-variant={footer}>
+        {footer === "compact" ? (
+          <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 py-6 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+            <p className="text-xs text-sf-muted">&copy; {new Date().getFullYear()} {ctx.storeName}. Powered by DigiTechzo Commerce</p>
+            <FooterLinks ctx={ctx} pages={pages} className="sm:justify-end" />
           </div>
-          {pages.length > 0 && (
-            <nav aria-label="Store information">
-              <ul className="flex flex-wrap gap-x-5 gap-y-1 sm:justify-end">
-                {pages.map((p) => (
-                  <li key={p.slug}>
-                    <Link href={ctx.href(`/pages/${p.slug}`)} className="inline-flex min-h-11 items-center text-sm text-sf-text hover:underline sm:min-h-8">
-                      {p.title}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          )}
-          <p className="text-xs text-sf-muted sm:col-span-2">Powered by DigiTechzo Commerce</p>
-        </div>
+        ) : footer === "centered" ? (
+          <div className="mx-auto flex w-full max-w-6xl flex-col items-center gap-3 px-4 py-10 text-center sm:px-6">
+            <p className="font-sf-display text-xl text-sf-text">{ctx.storeName}</p>
+            <FooterLinks ctx={ctx} pages={pages} className="justify-center" />
+            <p className="text-xs text-sf-muted">&copy; {new Date().getFullYear()} {ctx.storeName}</p>
+            <p className="text-xs text-sf-muted">Powered by DigiTechzo Commerce</p>
+          </div>
+        ) : (
+          <div className="mx-auto grid w-full max-w-6xl gap-6 px-4 py-8 sm:grid-cols-2 sm:px-6">
+            <div>
+              <p className="font-sf-display text-lg text-sf-text">{ctx.storeName}</p>
+              <p className="mt-1 text-xs text-sf-muted">&copy; {new Date().getFullYear()} {ctx.storeName}</p>
+            </div>
+            <FooterLinks ctx={ctx} pages={pages} className="sm:justify-end" />
+            <p className="text-xs text-sf-muted sm:col-span-2">Powered by DigiTechzo Commerce</p>
+          </div>
+        )}
       </footer>
     </div>
+  );
+}
+
+function FooterLinks({ ctx, pages, className }: { ctx: SfContext; pages: PublicPageLink[]; className?: string }) {
+  if (pages.length === 0) return null;
+  return (
+    <nav aria-label="Store information">
+      <ul className={`flex flex-wrap gap-x-5 gap-y-1 ${className ?? ""}`}>
+        {pages.map((p) => (
+          <li key={p.slug}>
+            <Link href={ctx.href(`/pages/${p.slug}`)} className="inline-flex min-h-11 items-center text-sm text-sf-text hover:underline sm:min-h-8">
+              {p.title}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }

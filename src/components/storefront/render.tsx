@@ -16,6 +16,7 @@ import { CheckoutView } from "./commerce/checkout-view";
 import { OrderView } from "./commerce/order-view";
 import { onlinePaymentProviderId } from "@/server/payments";
 import { toLocationPath } from "@/lib/redirect-rules";
+import { DesignedHome } from "./home";
 import { ClosedView, ContentPageView, HomeView, ProductView, ShopView, jsonLdString, productJsonLd } from "./views";
 
 export interface StorefrontTarget {
@@ -77,7 +78,7 @@ function toMetadata(draft: MetaDraft, seo: PublicSeo | null, base: string | null
 export async function storefrontMetadata(t: StorefrontTarget, segments: string[], sp: SearchParams): Promise<Metadata> {
   // Draft / paused stores and previews are never indexed, and reveal nothing about the store.
   if (!isOpen(t)) return { title: "Store not open yet", robots: { index: false, follow: false } };
-  const loaded = await loadStorefrontView(t.store, segments, sp);
+  const loaded = await loadStorefrontView(t.store, segments, sp, { preview: t.preview });
   if (!loaded) return { title: "Page not found", robots: { index: false, follow: false } };
   const { view, theme } = loaded;
   const name = t.store.name;
@@ -128,7 +129,7 @@ export async function storefrontMetadata(t: StorefrontTarget, segments: string[]
 
 export async function StorefrontRoute({ target, segments, sp }: { target: StorefrontTarget; segments: string[]; sp: SearchParams }) {
   if (!isOpen(target)) return <ClosedView />;
-  const loaded = await loadStorefrontView(target.store, segments, sp);
+  const loaded = await loadStorefrontView(target.store, segments, sp, { preview: target.preview });
   if (!loaded) {
     if (!target.preview) {
       // Merchant redirects apply to unknown paths only, so they can never hide a live page.
@@ -138,7 +139,7 @@ export async function StorefrontRoute({ target, segments, sp }: { target: Storef
     notFound();
   }
   const ctx = sfContext(target);
-  const { view, theme, pages } = loaded;
+  const { view, theme, pages, design } = loaded;
   const { href: _href, ...clientCtx } = ctx;
   void _href;
   const banner = target.preview ? (
@@ -147,7 +148,7 @@ export async function StorefrontRoute({ target, segments, sp }: { target: Storef
         <strong>Preview.</strong> Only signed-in members of your workspace can see this page
         {target.store.status !== "active" ? ". Your store is not published yet, so shoppers still see “not open yet”." : "."}
       </span>
-      <Link href={`/app/stores/${target.store.id}/storefront`} className="inline-flex min-h-11 items-center gap-1 font-medium sm:min-h-8 underline">
+      <Link href={`/app/stores/${target.store.id}/storefront`} target="_top" className="inline-flex min-h-11 items-center gap-1 font-medium sm:min-h-8 underline">
         <Icon name="prev" size="sm" /> Back to storefront settings
       </Link>
     </div>
@@ -168,11 +169,12 @@ export async function StorefrontRoute({ target, segments, sp }: { target: Storef
       ctx={ctx}
       theme={theme}
       pages={pages}
+      design={design ? { pack: design.pack, config: design.config } : undefined}
       banner={banner}
       headerActions={target.preview ? undefined : <CartLink slug={ctx.slug} href={ctx.href("/cart")} />}
     >
       {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(jsonLd) }} />}
-      {view.kind === "home" && <HomeView ctx={ctx} theme={theme} view={view} />}
+      {view.kind === "home" && (design?.data ? <DesignedHome ctx={ctx} pack={design.pack} config={design.config} data={design.data} storeName={target.store.name} /> : <HomeView ctx={ctx} theme={theme} view={view} />)}
       {view.kind === "shop" && <ShopView ctx={ctx} view={view} />}
       {view.kind === "product" && <ProductView ctx={ctx} view={view} />}
       {view.kind === "page" && <ContentPageView view={view} />}

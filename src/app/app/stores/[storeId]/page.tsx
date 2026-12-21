@@ -12,7 +12,9 @@ import { Card, KeyValue, PageHeader, SectionTitle, TableWrap, buttonClass, table
 import { Icon, StatusGlyph } from "@/components/icons";
 import { getAppUrl } from "@/lib/app-url";
 import { StatusBadge } from "@/components/status-badge";
-import { eventStatusMeta, integrationStatusMeta, storeStatusMeta } from "@/lib/status";
+import { eventStatusMeta, integrationStatusMeta, operationStatusMeta, storeStatusMeta } from "@/lib/status";
+import { wooStatusMeta } from "@/lib/connector-status";
+import { getWooOverview } from "@/server/modules/woocommerce";
 import { formatDateTime, formatRelative } from "@/lib/format";
 import { PublishForm } from "./publish-form";
 import { IntegrationActions } from "./integration-actions";
@@ -34,7 +36,7 @@ export default async function StorePage({ params }: { params: Promise<{ storeId:
         eyebrow={
           <span className="inline-flex items-center gap-1.5">
             <Icon name={store.mode === "native" ? "stores" : "integrations"} size="sm" />
-            {store.mode === "native" ? "DigiTechzo store" : "Connected store · Custom website"}
+            {store.mode === "native" ? "DigiTechzo store" : store.platform === "woocommerce" ? "Connected store · WooCommerce" : "Connected store · Custom website"}
           </span>
         }
         title={
@@ -59,10 +61,42 @@ export default async function StorePage({ params }: { params: Promise<{ storeId:
           canPublish={can(ctx.role, "store.publish")}
           readiness={await loadPublishReadiness(await getDb(), ctx.tenantId, store.id)}
         />
+      ) : store.platform === "woocommerce" ? (
+        <WooStoreSummary store={store} ctx={ctx} />
       ) : (
         <ConnectedStoreView store={store} ctx={ctx} />
       )}
     </>
+  );
+}
+
+/** WooCommerce stores are managed on their connection page; this is the at-a-glance summary. */
+async function WooStoreSummary({ store, ctx }: { store: Store; ctx: TenantContext }) {
+  const o = await getWooOverview(await getDb(), ctx, store.id);
+  const meta = wooStatusMeta(o.integration.status);
+  return (
+    <Card>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-graphite-200 px-4 py-3">
+        <SectionTitle icon="integrations">WooCommerce connection</SectionTitle>
+        <span data-testid="integration-status">
+          <StatusBadge meta={meta} />
+        </span>
+      </div>
+      <div className="flex flex-col gap-4 px-4 py-4">
+        <p className="text-sm text-graphite-700">{meta.hint}</p>
+        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <KeyValue label="Store address">{o.connection?.siteUrl ?? store.websiteUrl ?? "—"}</KeyValue>
+          <KeyValue label="Imported products">{o.mirrorCounts.products}</KeyValue>
+          <KeyValue label="Imported orders">{o.mirrorCounts.orders}</KeyValue>
+          <KeyValue label="Last import">{o.latestImport ? operationStatusMeta[o.latestImport.status].label : "Not run yet"}</KeyValue>
+        </dl>
+        <div>
+          <Link href={`/app/stores/${store.id}/integration`} className={buttonClass("primary")} data-testid="manage-connection">
+            Manage WooCommerce connection
+          </Link>
+        </div>
+      </div>
+    </Card>
   );
 }
 
@@ -280,6 +314,11 @@ function NativeStoreView({
             <Link href={`/app/stores/${store.id}/storefront`} data-testid="storefront-link" className={buttonClass("secondary", undefined, "sm")}>
               Storefront settings
             </Link>
+            {store.mode === "native" && (
+              <Link href={`/app/stores/${store.id}/design`} data-testid="design-link" className={buttonClass("secondary", undefined, "sm")}>
+                <Icon name="storefront" size="sm" /> Homepage design
+              </Link>
+            )}
             <Link href={`/app/stores/${store.id}/orders`} data-testid="orders-link" className={buttonClass("secondary", undefined, "sm")}>
               <Icon name="orders" size="sm" /> Orders
             </Link>
