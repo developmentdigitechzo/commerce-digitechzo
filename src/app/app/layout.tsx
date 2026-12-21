@@ -8,6 +8,7 @@ import { Logo } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { MobileNav, NavLinks } from "./nav";
 import { StoreSwitcher } from "./store-switcher";
+import { AssistantLauncher } from "@/components/assistant/launcher";
 
 const platformLabel = { native: "DigiTechzo", custom: "Custom", woocommerce: "WooCommerce", shopify: "Shopify" } as const;
 
@@ -68,6 +69,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </header>
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 sm:px-6 sm:py-6">{children}</main>
       </div>
+      <AssistantLauncher />
     </div>
   );
 }

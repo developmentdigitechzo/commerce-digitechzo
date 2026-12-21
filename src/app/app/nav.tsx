@@ -16,12 +16,16 @@ const groups: { label: string; items: { href: string; label: string; icon: IconN
     label: "Workspace",
     items: [
       { href: "/app", label: "Overview", icon: "overview", exact: true },
+      { href: "/app/assistant", label: "Assistant", icon: "ai" },
       { href: "/app/stores", label: "Stores", icon: "stores" },
     ],
   },
   {
     label: "Connections",
-    items: [{ href: "/app/developers", label: "Developer Center", icon: "developers" }],
+    items: [
+      { href: "/app/developers", label: "Developer Center", icon: "developers" },
+      { href: "/app/settings/ai", label: "AI provider", icon: "settings" },
+    ],
   },
 ];
 
