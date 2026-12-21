@@ -702,7 +702,7 @@ export interface BuyerOrderView {
   timeline: { status: string | null; paymentStatus: string | null; at: Date }[];
 }
 
-async function buildBuyerView(db: Db, o: Order): Promise<BuyerOrderView> {
+export async function buildBuyerView(db: Db, o: Order): Promise<BuyerOrderView> {
   const [items, evs, settings] = await Promise.all([
     db
       .select()

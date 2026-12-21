@@ -9,7 +9,7 @@
  * DTOs deliberately carry no tenant/store ids, no timestamps, no SKUs and no stock counts beyond a label
  * ("In stock" / "Only N left" when N <= 5 / "Sold out").
  */
-import { and, asc, desc, eq, ilike, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "@/server/db/factory";
 import { categories, inventoryLevels, products, storePages, storeThemes, variants, type Store } from "@/server/db/schema";
 import { DEFAULT_SECTIONS, isThemePreset, SECTION_KEYS, type SectionConfig, type ThemePresetKey } from "@/lib/storefront-themes";
@@ -131,7 +131,19 @@ export interface ListPublicProductsOptions {
   page?: number;
   pageSize?: number;
   sort?: ProductSort;
+  /** Price range in minor units, applied to the product's lowest sellable price ("From" price). */
+  minPriceMinor?: number;
+  maxPriceMinor?: number;
+  /** Only these product slugs (bounded to 48). Used for wishlist and recently-viewed cards. */
+  slugs?: string[];
 }
+
+const MAX_PRICE_FILTER = 2_147_483_647;
+function clampPrice(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.min(Math.trunc(v), MAX_PRICE_FILTER) : null;
+}
+/** Lowest sellable price of the product row in scope (same rule as the card's "From" price). */
+const lowestPrice = sql`(select min(coalesce(v2.price_override_minor, ${products.basePriceMinor})) from variants v2 where v2.tenant_id = ${products.tenantId} and v2.store_id = ${products.storeId} and v2.product_id = ${products.id} and v2.archived_at is null and coalesce(v2.price_override_minor, ${products.basePriceMinor}) > 0)`;
 
 export async function listPublicProducts(db: Db, store: PublicStoreRef, opts: ListPublicProductsOptions = {}): Promise<PublicProductPage> {
   const page = clampPage(opts.page);
@@ -139,6 +151,10 @@ export async function listPublicProducts(db: Db, store: PublicStoreRef, opts: Li
   const q = clean(opts.q ?? "").slice(0, MAX_QUERY_LENGTH);
   const categorySlug = clean(opts.category ?? "").toLowerCase().slice(0, 80);
   const sort: ProductSort = PRODUCT_SORTS.includes(opts.sort as ProductSort) ? (opts.sort as ProductSort) : "newest";
+  const minP = clampPrice(opts.minPriceMinor);
+  const maxP = clampPrice(opts.maxPriceMinor);
+  const slugs = opts.slugs ? [...new Set(opts.slugs.map((x) => clean(String(x)).toLowerCase().slice(0, 80)).filter(Boolean))].slice(0, MAX_PAGE_SIZE) : null;
+  if (slugs && slugs.length === 0) return { items: [], total: 0, page: 1, pageSize, totalPages: 1 };
 
   const filters = and(
     eq(products.tenantId, store.tenantId),
@@ -146,6 +162,9 @@ export async function listPublicProducts(db: Db, store: PublicStoreRef, opts: Li
     eq(products.status, "active"),
     q ? ilike(products.name, `%${escapeLike(q)}%`) : undefined,
     categorySlug ? eq(categories.slug, categorySlug) : undefined,
+    minP !== null ? sql`${lowestPrice} >= ${minP}` : undefined,
+    maxP !== null ? sql`${lowestPrice} <= ${maxP}` : undefined,
+    slugs ? inArray(products.slug, slugs) : undefined,
   );
   const categoryJoin = and(
     eq(categories.tenantId, products.tenantId),

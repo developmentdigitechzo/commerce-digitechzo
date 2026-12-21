@@ -31,6 +31,8 @@ import { getPublicStoreBySlug } from "@/server/modules/stores";
 import { checkoutLimiters } from "@/server/security/public-limiters";
 import { clientIp, type RateLimiter } from "@/server/security/rate-limit";
 import { newTraceId } from "@/server/security/crypto";
+import { getBuyer } from "@/server/auth/buyer-session";
+import { linkOrderToBuyer } from "@/server/modules/buyer-account";
 
 export type PublicResult<T> =
   | { ok: true; data: T }
@@ -122,6 +124,13 @@ export async function placeOrderAction(input: unknown): Promise<PublicResult<Pla
     const { slug: _slug, ...rest } = p.data;
     void _slug;
     const placed = await placeOrder(await getDb(), { ...rest, storeId: store.id });
+    // Signed-in shopper: the order goes straight into their order history. Never fails the order itself.
+    try {
+      const buyer = await getBuyer(store);
+      if (buyer) await linkOrderToBuyer(await getDb(), buyer, placed.order.id);
+    } catch (e) {
+      logger.warn("could not attach the order to the buyer account", { ref: newTraceId(), error: e });
+    }
     return {
       ok: true,
       data: {

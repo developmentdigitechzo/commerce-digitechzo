@@ -42,6 +42,11 @@ import {
   Eye,
   Palette,
   Search,
+  Heart,
+  House,
+  MapPin,
+  Star,
+  User,
   type LucideIcon,
 } from "lucide-react";
 import type { StatusIcon } from "@/lib/status";
@@ -88,6 +93,12 @@ const registry = {
   separator: ChevronRight,
   signOut: LogOut,
   info: Info,
+  // Storefront (buyer side)
+  home: House,
+  wishlist: Heart,
+  account: User,
+  address: MapPin,
+  star: Star,
 } as const satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof registry;

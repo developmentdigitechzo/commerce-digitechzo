@@ -434,3 +434,4 @@ export * from "./schema-seo";
 export * from "./schema-platform";
 export * from "./schema-limits";
 export * from "./schema-account";
+export * from "./schema-buyer";

@@ -37,6 +37,8 @@ export const actions = [
   "seo.manage",
   "analytics.read",
   "analytics.operational",
+  "customers.read",
+  "reviews.moderate",
 ] as const;
 export type Action = (typeof actions)[number];
 
@@ -102,6 +104,10 @@ for (const r of ["staff", "analyst"] as const) (matrix[r] as Set<Action>).add("b
 /* Dashboard: full numbers (revenue, order value, top products) vs operational numbers (counts, stock, setup). */
 for (const r of ["admin", "manager", "analyst"] as const) (matrix[r] as Set<Action>).add("analytics.read");
 for (const r of ["admin", "manager", "analyst", "staff"] as const) (matrix[r] as Set<Action>).add("analytics.operational");
+
+/* Buyer accounts: the customer list holds personal data, so analysts (numbers only) are left out. Moderation is a publishing decision. */
+for (const r of ["admin", "manager", "staff"] as const) (matrix[r] as Set<Action>).add("customers.read");
+for (const r of ["admin", "manager"] as const) (matrix[r] as Set<Action>).add("reviews.moderate");
 
 export interface TenantContext {
   userId: string;
