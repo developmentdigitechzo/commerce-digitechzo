@@ -37,6 +37,8 @@ export const actions = [
   "seo.manage",
   "analytics.read",
   "analytics.operational",
+  "media.manage",
+  "creative.use",
   "storefront.design",
   "storefront.publish",
 ] as const;
@@ -108,6 +110,14 @@ for (const r of ["admin", "manager", "analyst", "staff"] as const) (matrix[r] as
    what shoppers see: owner and admin only. Staff and analysts cannot change the storefront design. */
 for (const r of ["admin", "manager"] as const) (matrix[r] as Set<Action>).add("storefront.design");
 (matrix.admin as Set<Action>).add("storefront.publish");
+
+/* Media library and Product Studio. Uploading, attaching and removing photos, and running the studio or copy
+   drafts: owner, admin, manager. Staff and analysts can see product photos (catalogue.read) but not change them.
+   Switching a shopper-facing AI feature on or off uses the existing ai.manage (owner, admin). */
+for (const r of ["admin", "manager"] as const) {
+  (matrix[r] as Set<Action>).add("media.manage");
+  (matrix[r] as Set<Action>).add("creative.use");
+}
 
 export interface TenantContext {
   userId: string;

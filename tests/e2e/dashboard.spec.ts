@@ -132,7 +132,7 @@ test.describe.serial("dashboard: real numbers move when orders are placed; usage
     await expect(page).toHaveURL(/\/dashboard$/);
   });
 
-  test("usage screen: measured counts, no invented limits, storage not measured, warns only", async ({}, testInfo) => {
+  test("usage screen: measured counts, no invented limits, storage measured, warns only", async ({}, testInfo) => {
     await page.goto("/app");
     if (testInfo.project.name === "desktop") {
       await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Usage" }).click();
@@ -146,7 +146,7 @@ test.describe.serial("dashboard: real numbers move when orders are placed; usage
     await expect(row("products")).toContainText("No limit set by platform");
     await expect(row("orders_monthly")).toContainText("2");
     await expect(row("staff_accounts")).toContainText("1");
-    await expect(row("storage")).toContainText("Not measured");
+    await expect(row("storage")).toContainText("0.0 MB"); // measured from the media library; no photos in this store
     await expect(page.getByTestId("usage-warnings")).toHaveCount(0);
     await expect(page.getByTestId("ai-units")).toHaveText("0");
     await expect(page.getByTestId("ai-cost")).toContainText("No AI use yet");
