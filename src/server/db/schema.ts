@@ -436,3 +436,4 @@ export * from "./schema-limits";
 export * from "./schema-account";
 export * from "./schema-design";
 export * from "./schema-commerce";
+export * from "./schema-connectors";
