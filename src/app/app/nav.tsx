@@ -12,6 +12,13 @@ export interface NavStore {
   id: string;
   name: string;
   mode: "native" | "connected";
+  platform?: string;
+}
+
+/** Role-based visibility of workspace items (computed on the server; every action is still authorized there). */
+export interface NavVisibility {
+  showUsage?: boolean;
+  showTeam?: boolean;
 }
 
 interface NavItem {
@@ -37,7 +44,7 @@ function useContextStore(stores: NavStore[], activeStoreId: string | null): NavS
  * Only modules that exist today appear here: no dead links, no "coming soon" items (UI spec §4).
  * Store-scoped items follow the store in context (DESIGN.md f2). Extend a group when a module ships.
  */
-function buildGroups(store: NavStore | null): { label: string; items: NavItem[] }[] {
+function buildGroups(store: NavStore | null, vis: NavVisibility = {}): { label: string; items: NavItem[] }[] {
   const groups: { label: string; items: NavItem[] }[] = [
     {
       label: "Workspace",
@@ -45,17 +52,24 @@ function buildGroups(store: NavStore | null): { label: string; items: NavItem[] 
         { href: "/app", label: "Overview", icon: "overview", exact: true },
         { href: ASSISTANT_HREF, label: "Assistant", icon: "ai" },
         { href: "/app/stores", label: "Stores", icon: "stores", exact: true, also: ["/app/onboarding"] },
+        ...(vis.showUsage ? [{ href: "/app/usage", label: "Usage", icon: "activity" } as NavItem] : []),
+        ...(vis.showTeam ? [{ href: "/app/team", label: "Team", icon: "team" } as NavItem] : []),
       ],
     },
   ];
   if (store) {
     const base = `/app/stores/${store.id}`;
-    const items: NavItem[] = [{ href: base, label: "Store overview", icon: "home", exact: true }];
+    const items: NavItem[] = [
+      { href: base, label: "Store overview", icon: "home", exact: true },
+      { href: `${base}/dashboard`, label: "Dashboard", icon: "analytics" },
+    ];
+    if (store.platform === "woocommerce") items.push({ href: `${base}/integration`, label: "Connection", icon: "integrations" });
     if (store.mode === "native") {
       items.push(
         { href: `${base}/products`, label: "Products", icon: "products" },
         { href: `${base}/orders`, label: "Orders", icon: "orders" },
         { href: `${base}/storefront`, label: "Storefront", icon: "storefront" },
+        { href: `${base}/design`, label: "Homepage design", icon: "layers" },
         { href: `${base}/template`, label: "Template", icon: "template" },
         { href: `${base}/brand`, label: "Brand profile", icon: "ai" },
         { href: `${base}/domains`, label: "Domains", icon: "globe" },
@@ -78,14 +92,15 @@ export function NavLinks({
   stores = [],
   activeStoreId = null,
   collapsed = false,
+  ...vis
 }: {
   stores?: NavStore[];
   activeStoreId?: string | null;
   collapsed?: boolean;
-}) {
+} & NavVisibility) {
   const pathname = usePathname();
   const store = useContextStore(stores, activeStoreId);
-  const groups = buildGroups(store);
+  const groups = buildGroups(store, vis);
   return (
     <nav aria-label="Main navigation" className="flex flex-col gap-5 px-3 py-2">
       {groups.map((g, gi) => (
@@ -200,7 +215,11 @@ function TabLink({ item, active }: { item: NavItem; active: boolean }) {
  * Mobile tab bar (below md): four destinations, a raised centre Assistant action and "More" (bottom sheet with
  * everything else). Labels always visible; 64px bar plus the safe-area inset.
  */
-export function BottomNav({ stores = [], activeStoreId = null }: { stores?: NavStore[]; activeStoreId?: string | null }) {
+export function BottomNav({
+  stores = [],
+  activeStoreId = null,
+  ...vis
+}: { stores?: NavStore[]; activeStoreId?: string | null } & NavVisibility) {
   const pathname = usePathname();
   const store = useContextStore(stores, activeStoreId);
   const [sheet, setSheet] = useState(false);
@@ -255,7 +274,7 @@ export function BottomNav({ stores = [], activeStoreId = null }: { stores?: NavS
           </li>
         </ul>
       </nav>
-      <MoreSheet open={sheet} onClose={() => setSheet(false)} groups={buildGroups(store)} exclude={inBar} />
+      <MoreSheet open={sheet} onClose={() => setSheet(false)} groups={buildGroups(store, vis)} exclude={inBar} />
     </>
   );
 }
@@ -465,6 +484,11 @@ const SECTION_TITLES: [RegExp, string][] = [
   [/^\/app\/stores\/[^/]+\/products/, "Products"],
   [/^\/app\/stores\/[^/]+\/orders/, "Orders"],
   [/^\/app\/stores\/[^/]+\/storefront/, "Storefront"],
+  [/^\/app\/stores\/[^/]+\/design/, "Homepage design"],
+  [/^\/app\/stores\/[^/]+\/dashboard/, "Dashboard"],
+  [/^\/app\/stores\/[^/]+\/integration/, "Connection"],
+  [/^\/app\/usage/, "Usage"],
+  [/^\/app\/team/, "Team"],
   [/^\/app\/stores\/[^/]+\/template/, "Template"],
   [/^\/app\/stores\/[^/]+\/brand/, "Brand profile"],
   [/^\/app\/stores\/[^/]+\/domains/, "Domains"],

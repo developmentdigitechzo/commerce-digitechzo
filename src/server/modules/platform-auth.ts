@@ -2,19 +2,29 @@
  * Platform super-admin identity (DigiTechzo staff). Entirely separate from merchant accounts: own tables, own
  * cookie, own 8-hour absolute sessions. No default credentials and no public sign-up: the first admin is created
  * only by `scripts/create-platform-admin.ts`.
+ *
+ * Sign-in is two steps (BL-PLT-23): a correct password only yields a short-lived, single-use challenge
+ * (`platform_admin_challenges`); a session is created only after a valid authenticator code or recovery code
+ * (`platform-2fa.ts`). An admin without two-step set up is sent to enrolment and cannot open the portal.
  */
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/server/db/factory";
-import { platformAdminSessions, platformAdmins, platformAuditLogs } from "@/server/db/schema";
+import { platformAdminChallenges, platformAdminSessions, platformAdmins, platformAuditLogs } from "@/server/db/schema";
 import type { PlatformContext, PlatformRole } from "@/server/platform/permissions";
 import { platformRoles } from "@/server/platform/permissions";
+import { encryptSecret } from "@/server/platform/secret-box";
+import { generateTotpSecret } from "@/server/platform/totp";
 import { hashPassword, randomToken, sha256, verifyPassword } from "@/server/security/crypto";
 import { platformLoginLimiters, type PlatformLoginLimiters } from "@/server/security/platform-limiters";
 import { DomainError } from "./errors";
 import { zodFieldErrors } from "./validation";
 
 export const PLATFORM_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+/** Time to type the code after a correct password. */
+export const PLATFORM_VERIFY_TTL_MS = 5 * 60 * 1000;
+/** Enrolment needs time to install an app and scan the key. */
+export const PLATFORM_ENROL_TTL_MS = 15 * 60 * 1000;
 const INVALID_LOGIN = "The email or password is incorrect.";
 const RATE_LIMITED = "Too many attempts. Please wait a few minutes and try again.";
 
@@ -77,7 +87,7 @@ export async function createPlatformAdmin(
 
 /** One audit row per IP per minute for blocked attempts, so a flood cannot also flood the audit table. */
 const lastBlockedAudit = new Map<string, number>();
-function shouldAuditBlock(ip: string, now = Date.now()): boolean {
+export function shouldAuditBlock(ip: string, now = Date.now()): boolean {
   const last = lastBlockedAudit.get(ip);
   if (last !== undefined && now - last < 60_000) return false;
   if (lastBlockedAudit.size >= 1000) lastBlockedAudit.delete(lastBlockedAudit.keys().next().value as string);
@@ -85,11 +95,21 @@ function shouldAuditBlock(ip: string, now = Date.now()): boolean {
   return true;
 }
 
+export interface PlatformChallengeIssued {
+  /** Raw challenge token for the pending-sign-in cookie (only its sha256 is stored). */
+  token: string;
+  expiresAt: Date;
+  adminId: string;
+  /** verify: enter a code; enrol: set up two-step first. */
+  next: "verify" | "enrol";
+}
+
+/** Step 1 of 2. A correct password never creates a session on its own. */
 export async function platformSignIn(
   db: Db,
   input: { email: string; password: string; ip: string },
   limiters: PlatformLoginLimiters = platformLoginLimiters,
-): Promise<{ token: string; expiresAt: Date; adminId: string }> {
+): Promise<PlatformChallengeIssued> {
   const ip = (input.ip || "unknown").slice(0, 64);
   const rawEmail = typeof input.email === "string" ? input.email : "";
   const email = rawEmail.trim().toLowerCase().slice(0, 254);
@@ -125,18 +145,39 @@ export async function platformSignIn(
   }
   if (!(await verifyPassword(password, admin.passwordHash))) return failed(admin.id);
 
+  // Correct password: issue the second-step challenge. No session yet.
+  const enrolled = Boolean(admin.totpSecretEnc && admin.totpEnabledAt);
+  const kind = enrolled ? "verify" : "enrol";
   const token = randomToken(32);
-  const expiresAt = new Date(Date.now() + PLATFORM_SESSION_TTL_MS);
+  const expiresAt = new Date(Date.now() + (enrolled ? PLATFORM_VERIFY_TTL_MS : PLATFORM_ENROL_TTL_MS));
+  const secretEnc = enrolled ? null : encryptSecret(generateTotpSecret(), admin.id);
   await db.transaction(async (tx) => {
-    await tx.insert(platformAdminSessions).values({ id: sha256(token), adminId: admin.id, expiresAt });
-    await tx.update(platformAdmins).set({ lastLoginAt: new Date() }).where(eq(platformAdmins.id, admin.id));
-    await recordPlatformAudit(tx as unknown as Db, { adminId: admin.id, action: "platform.login.succeeded", ip });
-    // Bounded housekeeping: drop up to 100 expired sessions.
+    // One open challenge per admin: a new password sign-in replaces any earlier one.
+    await tx.delete(platformAdminChallenges).where(eq(platformAdminChallenges.adminId, admin.id));
+    await tx.insert(platformAdminChallenges).values({ id: sha256(token), adminId: admin.id, kind, secretEnc, expiresAt });
+    await recordPlatformAudit(tx as unknown as Db, { adminId: admin.id, action: "platform.login.password_accepted", ip });
     await tx.execute(
-      sql`delete from platform_admin_sessions where id in (select id from platform_admin_sessions where expires_at < now() limit 100)`,
+      sql`delete from platform_admin_challenges where id in (select id from platform_admin_challenges where expires_at < now() limit 100)`,
     );
   });
-  return { token, expiresAt, adminId: admin.id };
+  return { token, expiresAt, adminId: admin.id, next: enrolled ? "verify" : "enrol" };
+}
+
+/**
+ * Creates the real 8-hour session. Only called after the second step succeeded (platform-2fa.ts), inside the
+ * caller's transaction.
+ */
+export async function createPlatformSessionTx(tx: Db, adminId: string, ip: string): Promise<{ token: string; expiresAt: Date }> {
+  const token = randomToken(32);
+  const expiresAt = new Date(Date.now() + PLATFORM_SESSION_TTL_MS);
+  await tx.insert(platformAdminSessions).values({ id: sha256(token), adminId, expiresAt });
+  await tx.update(platformAdmins).set({ lastLoginAt: new Date() }).where(eq(platformAdmins.id, adminId));
+  await recordPlatformAudit(tx, { adminId, action: "platform.login.succeeded", ip });
+  // Bounded housekeeping: drop up to 100 expired sessions.
+  await tx.execute(
+    sql`delete from platform_admin_sessions where id in (select id from platform_admin_sessions where expires_at < now() limit 100)`,
+  );
+  return { token, expiresAt };
 }
 
 /** Deletes the session row (logout is real, not just a cleared cookie) and audits it. */
@@ -149,7 +190,8 @@ export async function platformSignOut(db: Db, token: string): Promise<void> {
 /**
  * Resolves a raw token to a platform context. Only `platform_admin_sessions` is consulted, so a merchant session
  * token can never match. The admin row is re-read every time so disabling an admin takes effect immediately.
- * The expiry is absolute: nothing here extends it.
+ * The expiry is absolute: nothing here extends it. An admin without two-step sign-in set up (never enrolled, or reset
+ * by the owner) has no valid session at all.
  */
 export async function resolvePlatformSession(db: Db, token: string): Promise<PlatformContext | null> {
   if (!token || token.length > 200) return null;
@@ -157,7 +199,14 @@ export async function resolvePlatformSession(db: Db, token: string): Promise<Pla
     .select({ adminId: platformAdmins.id, email: platformAdmins.email, role: platformAdmins.role })
     .from(platformAdminSessions)
     .innerJoin(platformAdmins, eq(platformAdmins.id, platformAdminSessions.adminId))
-    .where(and(eq(platformAdminSessions.id, sha256(token)), gt(platformAdminSessions.expiresAt, new Date()), eq(platformAdmins.status, "active")))
+    .where(
+      and(
+        eq(platformAdminSessions.id, sha256(token)),
+        gt(platformAdminSessions.expiresAt, new Date()),
+        eq(platformAdmins.status, "active"),
+        isNotNull(platformAdmins.totpEnabledAt),
+      ),
+    )
     .limit(1);
   if (!row) return null;
   if (!(platformRoles as readonly string[]).includes(row.role)) return null;

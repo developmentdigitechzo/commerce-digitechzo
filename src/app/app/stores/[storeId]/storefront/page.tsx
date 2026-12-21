@@ -53,6 +53,11 @@ export default async function StorefrontAdminPage({ params }: { params: Promise<
         title="Storefront"
         actions={
           <>
+            {can(ctx.role, "storefront.design") && (
+              <ButtonLink href={`/app/stores/${store.id}/design`} variant="secondary" data-testid="design-link">
+                <Icon name="storefront" size="sm" /> Homepage design
+              </ButtonLink>
+            )}
             <ButtonLink href={`/app/stores/${store.id}/preview`} target="_blank" rel="noopener" variant="secondary" data-testid="preview-store">
               <Icon name="preview" size="sm" /> Preview store
             </ButtonLink>

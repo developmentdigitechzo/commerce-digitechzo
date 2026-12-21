@@ -9,7 +9,7 @@ import { z } from "zod";
 import type { Db } from "@/server/db/factory";
 import { orders, payments, stores, type Order, type Payment } from "@/server/db/schema";
 import { getPaymentProvider, type PaymentProviderId } from "@/server/payments";
-import { appendOrderEvent, asDb, auditOrder, cancelOrderInTx, emitOrderEvent, parse } from "./order-core";
+import { PAYMENT_EXPIRED_REASON, appendOrderEvent, asDb, auditOrder, cancelOrderInTx, emitOrderEvent, parse } from "./order-core";
 import { DomainError } from "./errors";
 import { canTransition, paymentTransitions } from "./state-machines";
 
@@ -82,8 +82,10 @@ export async function confirmOnlinePayment(
       return reject("mismatch");
     }
     if (p.status === verified.outcome) return { outcome: "already_processed", order, payment: p };
-    // Real money can arrive after the merchant cancelled the order (the buyer paid at the provider first).
-    // Record it truthfully as paid, keep the order cancelled, and flag it so the merchant refunds it.
+    // Real money can arrive after the order was cancelled (by the merchant, or by the unpaid-order expiry).
+    // Record it truthfully as paid, NEVER reopen the order (its stock was already released), and flag it
+    // as needing attention so the merchant refunds or contacts the buyer.
+    const expired = order.cancelReason === PAYMENT_EXPIRED_REASON;
     if (verified.outcome === "paid" && p.status === "cancelled" && order.status === "cancelled") {
       const [late] = await t
         .update(payments)
@@ -92,7 +94,7 @@ export async function confirmOnlinePayment(
         .returning();
       const [lateOrder] = await t
         .update(orders)
-        .set({ paymentStatus: "paid", updatedAt: now })
+        .set({ paymentStatus: "paid", attentionReason: expired ? "paid_after_expiry" : "paid_after_cancel", updatedAt: now })
         .where(and(eq(orders.tenantId, store.tenantId), eq(orders.storeId, store.id), eq(orders.id, order.id)))
         .returning();
       await appendOrderEvent(t, scope, {
@@ -100,9 +102,11 @@ export async function confirmOnlinePayment(
         paymentFrom: "cancelled",
         paymentTo: "paid",
         actor: { type: "system" },
-        note: "Payment received after the order was cancelled. Refund it to the customer.",
+        note: expired
+          ? "Payment arrived after the payment window closed and the order was cancelled. The order was not reopened. Refund it or contact the customer."
+          : "Payment received after the order was cancelled. Refund it to the customer.",
       });
-      await auditOrder(t, scope, { type: "system" }, "payment.paid_after_cancel", order.id, { orderNumber: order.orderNumber });
+      await auditOrder(t, scope, { type: "system" }, expired ? "payment.paid_after_expiry" : "payment.paid_after_cancel", order.id, { orderNumber: order.orderNumber });
       return { outcome: "paid", order: lateOrder!, payment: late! };
     }
     if (!canTransition(paymentTransitions, p.status, verified.outcome)) return reject("invalid_transition");

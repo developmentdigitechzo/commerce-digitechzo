@@ -412,7 +412,7 @@ Steps (PROPOSED; today create store is one form and publish is a checklist): 1 C
 
 ## h. Storefront design system
 
-Detailed catalogue: [design/storefront-variants.md](design/storefront-variants.md). EXISTING today: 3 colour presets (`classic`, `plum-boutique`, `heritage-rani`), 3 sections (`featured_categories`, `product_grid`, `about_teaser`), one hero layout, one product card, a typographic `PlaceholderTile` where media is not built. Everything below that is not on that list is PROPOSED and needs the design-engine build (Phase C in the gap analysis).
+Detailed catalogue: [design/storefront-variants.md](design/storefront-variants.md). EXISTING today: 3 colour presets (`classic`, `plum-boutique`, `heritage-rani`), 3 sections (`featured_categories`, `product_grid`, `about_teaser`), one hero layout, one product card, a typographic `PlaceholderTile` where media is not built. BUILT in phases B+C (`/app/stores/[id]/design`, `src/lib/design/`): code-defined packs (Apparel, General retail), 9 section types, hero 6 variants, draft/preview/publish/rollback. The catalogue still lists variants not yet built (hero carousel/mosaic/shades, rail-with-arrows, ingredients, size guide, compare, FAQ); those remain PROPOSED.
 
 ### h1. How an industry design pack is structured
 
@@ -557,7 +557,7 @@ Evidence from reading source (no browser run in this pass, so pixel claims are d
 | G-16 | S3 | `nav.tsx:44` (`lg:min-h-9`), `store-switcher.tsx:68,88`, `layout.tsx:35`, `ui.tsx` button `md:min-h-10/8` | Touch devices at 768 px and above (tablets, iPad landscape sidebar) get 32 to 40 px targets | Reduce heights only under `@media (pointer: fine)` |
 | G-17 | S3 | `stores/[storeId]/page.tsx:236-246` | Inline "Open" text links are about 20 px high and the only action in the row | Make the whole row a 44 px link, as in `app/page.tsx` attention list |
 | G-18 | S3 | `ui.tsx` `Field` | Error text has no icon (text only), no error summary; shape cue missing for colour-only red | Prefix alert icon; add `ErrorSummary` |
-| G-19 | S2 | `src/components/storefront/*` | One hero, one card style, 3 sections; hero image tile hidden on mobile (`hidden md:block` in `views.tsx`); no sticky add-to-cart bar on mobile PDP; no filters on shop page; storefront inputs use decorative borders | Design engine build against `storefront-variants.md`, Apparel first |
+| G-19 | S2 | `src/components/storefront/*` | PARTLY FIXED (phases B+C): homepage design engine with Apparel and General packs, 9 section types, hero 6 variants, lettered panel shown on mobile. Still open: no sticky add-to-cart bar on mobile PDP; no filters on shop page; storefront inputs use decorative borders; legacy home page until a design is published | Remaining items of the design engine build |
 | G-20 | S3 | `src/app/app/layout.tsx` | Account controls (name, email, sign-out) live inside the sidebar; mobile drawer is the only access; no top-bar account menu; no skip link anywhere | Account menu in top bar; skip-to-content link |
 | G-21 | S3 | `ui.tsx` `Skeleton`, `animate-pulse` | Under reduced motion the pulse stops and nothing says "loading" | Pair every skeleton block with visible/`sr-only` "Loading" text |
 | G-22 | S3 | `ui.tsx` `PageHeader` | `eyebrow` slot used on the store detail page for platform label; keeps long header; `description` slot invites G-07 | Deprecate `description` for operational pages; move platform label into a meta line |

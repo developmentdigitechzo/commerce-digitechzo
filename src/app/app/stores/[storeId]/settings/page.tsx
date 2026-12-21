@@ -3,7 +3,7 @@ import { requireContext } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { can } from "@/server/tenancy/permissions";
 import { getStore } from "@/server/modules/stores";
-import { getCommerceSettings } from "@/server/modules/order-settings";
+import { getCommerceSettings, platformExpiryMinutes } from "@/server/modules/order-settings";
 import { getCommerceReview } from "@/server/modules/commerce-review";
 import { isDomainError } from "@/server/modules/errors";
 import { onlinePaymentProviderId } from "@/server/payments";
@@ -53,6 +53,7 @@ export default async function CommerceSettingsPage({ params }: { params: Promise
               currency={currency}
               canEdit={can(ctx.role, "store.update")}
               onlineAvailable={onlinePaymentProviderId() !== null}
+              defaultExpiryMinutes={platformExpiryMinutes()}
               initial={{
                 shippingFlat: minorToMajorString(s.shippingFlatMinor, currency),
                 freeShippingOver: s.freeShippingOverMinor === null ? "" : minorToMajorString(s.freeShippingOverMinor, currency),
@@ -60,6 +61,7 @@ export default async function CommerceSettingsPage({ params }: { params: Promise
                 taxInclusive: s.taxInclusive,
                 codEnabled: s.codEnabled,
                 onlinePaymentEnabled: s.onlinePaymentEnabled,
+                unpaidExpiryMinutes: s.unpaidOrderExpiryMinutes === null ? "" : String(s.unpaidOrderExpiryMinutes),
                 reviewedAt: review ? formatDateTime(review.shippingTaxReviewedAt, store.timezone) : null,
               }}
             />

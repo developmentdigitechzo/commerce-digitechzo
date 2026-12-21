@@ -30,7 +30,9 @@ Copy `.env.example`. Production requirements are enforced at startup (`src/serve
 | `RATE_LIMIT_STORE` | optional | `memory` (default, one process) or `database` (shared, needed when running 2+ processes) |
 | `LOG_LEVEL` | optional | `debug`, `info` (production default), `warn`, `error` |
 | `WORKER_ROUTE_ENABLED`, `WORKER_SECRET` | reserved | No worker route exists yet. If enabled, `WORKER_SECRET` must be 32+ random characters |
-| `PLATFORM_ADMIN_ENABLED` | optional (default off) | `true` turns on the staff portal at `/platform`; anything else, or unset, answers 404 everywhere. First admin: `PLATFORM_ADMIN_EMAIL=you@company.com npx tsx scripts/create-platform-admin.ts` (random password printed once; refuses a duplicate). Keep it off for real use until 2FA exists (BL-PLT-23) |
+| `PLATFORM_ADMIN_ENABLED` | optional (default off) | `true` turns on the staff portal at `/platform`; anything else, or unset, answers 404 everywhere. First admin: `PLATFORM_ADMIN_EMAIL=you@company.com npx tsx scripts/create-platform-admin.ts` (random password printed once; refuses a duplicate). Every sign-in needs password + authenticator code (set up at first sign-in) or a one-time recovery code (BL-PLT-23) |
+| `PLATFORM_TOTP_KEY` | required when the portal is on in production | 32 random bytes, base64 (`openssl rand -base64 32`). Encrypts staff two-step secrets. Store it in the secret store; changing or losing it means every staff member needs a 2FA reset (section 5). Development without it uses a public dev key and logs a warning |
+| `PLATFORM_ADMIN_ALLOW_NO_2FA` | obsolete | Ignored since BL-PLT-23; accepted so old env files do not fail |
 
 Never commit `.env*`. Never paste real values into chat, tickets or logs.
 
@@ -89,9 +91,17 @@ Record every incident: time, impact, cause, fix, follow-up. No incident log exis
 | Merchant event API key | Merchant action in the app (rotate), which revokes the old key at once | Merchant must update their site |
 | User sessions (suspected compromise of the session table) | Delete rows from `sessions` for the affected user, or all rows to force everyone to sign in again | Users sign in again. Cookies hold random tokens whose hashes are stored; there is no signing key to rotate |
 | Payment/AI/message provider keys | Not in use yet. They will live only in server environment variables; rotate at the provider, update the variable, restart | n/a |
+| `PLATFORM_TOTP_KEY` | No re-encryption tool yet (logged in BL-PLT-23). Set the new key, restart, then reset two-step for every staff member (below) | Each staff member sets up their authenticator again at next sign-in |
 | Backup files | Dumps contain all tenant data and password hashes: keep mode 600, encrypt before moving off the machine (not built), delete on retention | n/a |
 
 After any rotation, confirm `/api/ready` is 200 and check the log for errors for 10 minutes.
+
+### Staff two-step sign-in reset (lost phone and recovery codes)
+
+1. Confirm the request really comes from that staff member (call them on a known number). Never reset on an email or chat request alone.
+2. On the server: `PLATFORM_ADMIN_EMAIL=staff@company.com DATABASE_URL=... npx tsx scripts/reset-platform-admin-2fa.ts`.
+3. Effect: their authenticator secret and recovery codes are deleted, all their sessions end at once, and they set up two-step again at their next sign-in (password still needed). An audit row `platform.2fa.reset` is written. There is no web page that can do this.
+4. If `PLATFORM_TOTP_KEY` was lost or changed, run step 2 for every staff member.
 
 ## 6. Shared rate limiting (multi-process)
 

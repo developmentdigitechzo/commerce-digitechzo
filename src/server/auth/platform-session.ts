@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { isPlatformEnabled, platformCookieName } from "@/lib/platform-flag";
+import { isPlatformEnabled, platformCookieName, platformPendingCookieName } from "@/lib/platform-flag";
 import { getDb } from "@/server/db/client";
 import { PLATFORM_SESSION_TTL_MS, resolvePlatformSession } from "@/server/modules/platform-auth";
 import type { PlatformContext } from "@/server/platform/permissions";
@@ -22,6 +22,33 @@ export async function setPlatformSessionCookie(token: string, expiresAt: Date) {
 
 export async function clearPlatformSessionCookie() {
   (await cookies()).delete(platformCookieName());
+}
+
+/** Pending second-step cookie: holds the raw challenge token (only its hash is stored), expires with the challenge. */
+export async function setPlatformPendingCookie(token: string, expiresAt: Date) {
+  (await cookies()).set(platformPendingCookieName(), token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "strict",
+    path: "/",
+    expires: expiresAt,
+    maxAge: Math.max(1, Math.floor((expiresAt.getTime() - Date.now()) / 1000)),
+  });
+}
+
+export async function readPlatformPendingToken(): Promise<string | null> {
+  return (await cookies()).get(platformPendingCookieName())?.value ?? null;
+}
+
+/** Overwrites with the same attributes (a `__Host-` cookie is only replaced by a Secure, path=/ cookie). */
+export async function clearPlatformPendingCookie() {
+  (await cookies()).set(platformPendingCookieName(), "", {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "strict",
+    path: "/",
+    maxAge: 0,
+  });
 }
 
 export async function readPlatformToken(): Promise<string | null> {

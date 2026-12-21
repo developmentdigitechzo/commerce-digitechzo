@@ -2,12 +2,15 @@ import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import { requireContext } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
+import { can } from "@/server/tenancy/permissions";
 import { listStores } from "@/server/modules/stores";
 import { signOutAction } from "@/server/actions/auth";
+import { emailDeliveryState } from "@/server/email/provider";
 import { Logo, LogoMark, cx } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { ASSISTANT_HREF, BottomNav, MobileNav, NavLinks, SidebarToggle, TopBarTitle, type NavStore } from "./nav";
 import { StoreSwitcher } from "./store-switcher";
+import { VerifyBanner } from "./verify-banner";
 
 const platformLabel = { native: "DigiTechzo", custom: "Custom", woocommerce: "WooCommerce", shopify: "Shopify" } as const;
 
@@ -24,7 +27,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const active = stores.find((s) => s.id === session.activeStoreId) ?? null;
   // UI-only preference (desktop rail collapsed); never used for identity or authorization.
   const collapsed = (await cookies()).get("dtz_sidebar")?.value === "collapsed";
-  const navStores: NavStore[] = stores.map((s) => ({ id: s.id, name: s.name, mode: s.mode }));
+  const navStores: NavStore[] = stores.map((s) => ({ id: s.id, name: s.name, mode: s.mode, platform: s.platform }));
+  const showUsage = can(ctx.role, "usage.read");
+  const showTeam = can(ctx.role, "team.read");
 
   const sidebar = (rail: boolean) => (
     <div className="flex h-full flex-col">
@@ -34,7 +39,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </Link>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto pb-4">
-        <NavLinks stores={navStores} activeStoreId={active?.id ?? null} collapsed={rail} />
+        <NavLinks stores={navStores} activeStoreId={active?.id ?? null} collapsed={rail} showUsage={showUsage} showTeam={showTeam} />
       </div>
       <div className="border-t border-graphite-200 p-3">
         <div className={cx("flex items-center gap-3 rounded-lg px-2 py-2", rail && "lg:justify-center lg:px-0")}>
@@ -110,11 +115,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             )}
           </div>
         </header>
+        {!session.user.emailVerified && <VerifyBanner email={session.user.email} delivery={emailDeliveryState()} />}
         <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-6 outline-none sm:px-6 sm:pt-8 md:pb-12 lg:px-10">
           {children}
         </main>
       </div>
-      <BottomNav stores={navStores} activeStoreId={active?.id ?? null} />
+      <BottomNav stores={navStores} activeStoreId={active?.id ?? null} showUsage={showUsage} showTeam={showTeam} />
     </div>
   );
 }

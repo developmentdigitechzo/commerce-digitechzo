@@ -165,6 +165,9 @@ export async function emitOrderEvent(
   });
 }
 
+/** Reason stored when the unpaid-order expiry job cancels an order; the buyer page and merchant UI key off it. */
+export const PAYMENT_EXPIRED_REASON = "Payment was not received in time, so the order was cancelled and its items returned to stock.";
+
 const CANCELLABLE = ["placed", "confirmed", "packed"] as const;
 
 /**
@@ -216,6 +219,8 @@ export async function cancelOrderInTx(
       delta: it.quantity,
       reason: "returned",
       note: `Order #${row.orderNumber} cancelled`,
+      // Belt and braces next to the conditional status flip: the ledger itself refuses a second release.
+      idempotencyKey: `order-restock:${row.id}:${it.variantId}`,
       actorType: actor.type === "user" ? "user" : "system",
       actorId: actor.type === "user" ? actor.id : null,
     });

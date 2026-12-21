@@ -15,8 +15,11 @@ import type { Db } from "@/server/db/factory";
 import { workerState } from "@/server/db/schema";
 import { processDueRuns, type JobFinishedEvent, type ProcessSummary } from "@/server/modules/automation-engine";
 import { reverifyDueDomains, type DnsResolver, type ReverifySummary } from "@/server/modules/domains";
+import { expireUnpaidOrders, EXPIRY_LIMITS, type ExpirySummary } from "@/server/modules/order-expiry";
+import { drainEmailOutbox, type DrainSummary } from "@/server/modules/email-outbox";
 import type { MessageSender } from "@/server/modules/message-sender";
 import { dayPeriod, reconcileStaleStores, recordUsage } from "@/server/modules/usage";
+import { processWooImports, type ConnectorDeps, type StepOutcome } from "@/server/modules/woocommerce";
 
 export const WORKER_STATE_KEY = "automation";
 export const TICK_DEFAULTS = {
@@ -58,6 +61,18 @@ export interface WorkerTickOptions {
   reverifyDomainsLimit?: number;
   /** DNS resolver for the step above (tests inject a fake). */
   dnsResolver?: DnsResolver;
+  /** Cancel at most this many unpaid online orders past their payment window per tick (default 25, 0 = step off). */
+  expireOrdersLimit?: number;
+  /** Platform default payment window in minutes for stores without their own (default: ORDER_PAYMENT_EXPIRY_MINUTES or 30). */
+  paymentWindowMinutes?: number;
+  /** Account emails (invitations, password reset, verification) sent per tick. Default 20, 0 = step off, max 100. */
+  emailDrainLimit?: number;
+  /** Email provider override (tests). Default: resolved from EMAIL_PROVIDER. */
+  emailProvider?: import("@/server/email/types").EmailProvider;
+  /** Store-connector import jobs advanced per tick (one bounded step each). Default 3, 0 = step disabled. */
+  connectorImportLimit?: number;
+  /** Connector network dependencies (tests inject a fake WooCommerce). */
+  connectorDeps?: ConnectorDeps;
 }
 
 /** Reads the optional env switch for callers (worker process, cron route). Not read inside the tick itself. */
@@ -80,6 +95,12 @@ export interface WorkerTickResult {
   reconcileFailed: boolean;
   /** null = the step is disabled (no limit given) or the time budget was already used up. */
   reverifiedDomains: ReverifySummary | null;
+  /** null = the step is off or the time budget was already used up. */
+  expiredOrders: ExpirySummary | null;
+  /** null = step off or the time budget was already used up. */
+  emailOutbox?: DrainSummary | null;
+  /** null = no time left or step disabled. */
+  connectorImports: { claimed: number; outcomes: StepOutcome[] } | null;
 }
 
 function clamp(n: number | undefined, def: number, min: number, max: number): number {
@@ -182,6 +203,41 @@ export async function runWorkerTick(db: Db, opts: WorkerTickOptions = {}): Promi
     }
   }
 
+  let expiredOrders: ExpirySummary | null = null;
+  const expireLimit = clamp(opts.expireOrdersLimit, EXPIRY_LIMITS.defaultBatch, 0, EXPIRY_LIMITS.maxBatch);
+  if (expireLimit > 0 && clock() < deadlineAtMs) {
+    try {
+      expiredOrders = await expireUnpaidOrders(db, {
+        now,
+        limit: expireLimit,
+        ...(opts.paymentWindowMinutes ? { defaultMinutes: opts.paymentWindowMinutes } : {}),
+        shouldStop: () => clock() >= deadlineAtMs,
+      });
+    } catch (error) {
+      console.error("unpaid order expiry failed", { error: safeErrorSummary(error) });
+    }
+  }
+
+  let emailOutbox: DrainSummary | null = null;
+  const emailLimit = clamp(opts.emailDrainLimit, 20, 0, 100);
+  if (emailLimit > 0 && clock() < deadlineAtMs) {
+    try {
+      emailOutbox = await drainEmailOutbox(db, { limit: emailLimit, now, provider: opts.emailProvider, shouldStop: () => clock() >= deadlineAtMs });
+    } catch (error) {
+      console.error("email outbox drain failed", { error: safeErrorSummary(error) });
+    }
+  }
+
+  let connectorImports: WorkerTickResult["connectorImports"] = null;
+  const importLimit = clamp(opts.connectorImportLimit, 3, 0, 20);
+  if (importLimit > 0 && clock() < deadlineAtMs) {
+    try {
+      connectorImports = await processWooImports(db, { limit: importLimit, deadlineAtMs, clockMs: clock, deps: opts.connectorDeps });
+    } catch (error) {
+      console.error("connector import step failed", { error: safeErrorSummary(error) });
+    }
+  }
+
   const endMs = clock();
   const result: WorkerTickResult = {
     startedAt: new Date(startMs).toISOString(),
@@ -191,6 +247,9 @@ export async function runWorkerTick(db: Db, opts: WorkerTickOptions = {}): Promi
     reconciledStores,
     reconcileFailed,
     reverifiedDomains,
+    expiredOrders,
+    emailOutbox,
+    connectorImports,
   };
   await db
     .insert(workerState)

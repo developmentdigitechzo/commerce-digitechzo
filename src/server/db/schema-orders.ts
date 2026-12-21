@@ -71,6 +71,8 @@ export const storeCommerceSettings = pgTable(
     taxInclusive: boolean("tax_inclusive").notNull().default(false),
     codEnabled: boolean("cod_enabled").notNull().default(false),
     onlinePaymentEnabled: boolean("online_payment_enabled").notNull().default(false),
+    /** Minutes an online order may wait for payment before it is cancelled and its stock released. Null = use the platform default (env). */
+    unpaidOrderExpiryMinutes: integer("unpaid_order_expiry_minutes"),
     /** Next human order number to hand out (first order is #1001). */
     nextOrderNumber: integer("next_order_number").notNull().default(1001),
     createdAt: createdAt(),
@@ -81,6 +83,7 @@ export const storeCommerceSettings = pgTable(
     unique("store_commerce_settings_store_key").on(t.tenantId, t.storeId),
     check("store_commerce_settings_amounts", sql`${t.shippingFlatMinor} >= 0 and (${t.freeShippingOverMinor} is null or ${t.freeShippingOverMinor} > 0)`),
     check("store_commerce_settings_tax", sql`${t.taxRateBp} between 0 and 10000`),
+    check("store_commerce_settings_expiry", sql`${t.unpaidOrderExpiryMinutes} is null or ${t.unpaidOrderExpiryMinutes} between 5 and 10080`),
   ],
 );
 
@@ -138,6 +141,10 @@ export const orders = pgTable(
     idempotencyKey: text("idempotency_key").notNull(),
     /** Fingerprint of the request that created the order; a replay with a different body is refused. */
     requestHash: text("request_hash").notNull(),
+    /** sha256 of the buyer's unguessable order link token (shown once). Null only for orders placed before tokens existed. */
+    accessTokenHash: text("access_token_hash"),
+    /** Money-affecting situation the merchant must resolve (e.g. "paid_after_cancel"). Null = nothing to do. */
+    attentionReason: text("attention_reason"),
     placedAt: timestamp("placed_at", { withTimezone: true }).notNull().defaultNow(),
     confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
     packedAt: timestamp("packed_at", { withTimezone: true }),
@@ -160,6 +167,9 @@ export const orders = pgTable(
     unique("orders_tenant_store_id_key").on(t.tenantId, t.storeId, t.id),
     unique("orders_store_number_key").on(t.storeId, t.orderNumber),
     unique("orders_store_idempotency_key").on(t.storeId, t.idempotencyKey),
+    uniqueIndex("orders_store_access_token_key").on(t.storeId, t.accessTokenHash).where(sql`${t.accessTokenHash} is not null`),
+    /** The expiry job scans unpaid online orders by age. */
+    index("orders_unpaid_expiry_idx").on(t.placedAt).where(sql`${t.status} = 'placed' and ${t.paymentStatus} = 'awaiting_payment'`),
     check("orders_amounts", sql`${t.subtotalMinor} >= 0 and ${t.shippingMinor} >= 0 and ${t.taxMinor} >= 0 and ${t.totalMinor} >= 0`),
     check(
       "orders_total_matches",

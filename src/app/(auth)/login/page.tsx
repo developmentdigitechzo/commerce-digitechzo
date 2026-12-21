@@ -19,10 +19,20 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <Alert tone="warning">Your access to this workspace has ended. Contact the workspace owner.</Alert>
         </div>
       )}
+      {reason === "password-reset" && (
+        <div className="mt-4">
+          <Alert tone="success">Your password was changed and you were signed out everywhere. Sign in with the new password.</Alert>
+        </div>
+      )}
       <div className="mt-6">
         <LoginForm />
       </div>
-      <p className="mt-6 border-t border-graphite-200 pt-5 text-center text-sm text-graphite-600">
+      <p className="mt-4 text-center text-sm">
+        <Link href="/forgot-password" className="inline-flex min-h-11 items-center font-medium text-accent-700 hover:underline">
+          Forgot your password?
+        </Link>
+      </p>
+      <p className="mt-4 border-t border-graphite-200 pt-5 text-center text-sm text-graphite-600">
         New to DigiTechzo Commerce?{" "}
         <Link href="/signup" className="font-medium text-accent-700 hover:underline">
           Create an account
