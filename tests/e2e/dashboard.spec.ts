@@ -30,7 +30,7 @@ async function placeCodOrder(page: Page, slug: string, n: number) {
   await page.getByLabel("City").fill("Pune");
   await page.getByLabel("Postal code").fill("411001");
   await page.getByTestId("place-order").click();
-  await expect(page).toHaveURL(new RegExp(`/s/${slug}/order\\?n=\\d+$`));
+  await expect(page).toHaveURL(new RegExp(`/s/${slug}/order/[A-Za-z0-9_-]{32}$`));
 }
 
 test.describe.serial("dashboard: real numbers move when orders are placed; usage screen is honest", () => {
