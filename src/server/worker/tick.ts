@@ -19,6 +19,7 @@ import { expireUnpaidOrders, EXPIRY_LIMITS, type ExpirySummary } from "@/server/
 import { drainEmailOutbox, type DrainSummary } from "@/server/modules/email-outbox";
 import type { MessageSender } from "@/server/modules/message-sender";
 import { dayPeriod, reconcileStaleStores, recordUsage } from "@/server/modules/usage";
+import { processWooImports, type ConnectorDeps, type StepOutcome } from "@/server/modules/woocommerce";
 
 export const WORKER_STATE_KEY = "automation";
 export const TICK_DEFAULTS = {
@@ -68,6 +69,10 @@ export interface WorkerTickOptions {
   emailDrainLimit?: number;
   /** Email provider override (tests). Default: resolved from EMAIL_PROVIDER. */
   emailProvider?: import("@/server/email/types").EmailProvider;
+  /** Store-connector import jobs advanced per tick (one bounded step each). Default 3, 0 = step disabled. */
+  connectorImportLimit?: number;
+  /** Connector network dependencies (tests inject a fake WooCommerce). */
+  connectorDeps?: ConnectorDeps;
 }
 
 /** Reads the optional env switch for callers (worker process, cron route). Not read inside the tick itself. */
@@ -94,6 +99,8 @@ export interface WorkerTickResult {
   expiredOrders: ExpirySummary | null;
   /** null = step off or the time budget was already used up. */
   emailOutbox?: DrainSummary | null;
+  /** null = no time left or step disabled. */
+  connectorImports: { claimed: number; outcomes: StepOutcome[] } | null;
 }
 
 function clamp(n: number | undefined, def: number, min: number, max: number): number {
@@ -221,6 +228,16 @@ export async function runWorkerTick(db: Db, opts: WorkerTickOptions = {}): Promi
     }
   }
 
+  let connectorImports: WorkerTickResult["connectorImports"] = null;
+  const importLimit = clamp(opts.connectorImportLimit, 3, 0, 20);
+  if (importLimit > 0 && clock() < deadlineAtMs) {
+    try {
+      connectorImports = await processWooImports(db, { limit: importLimit, deadlineAtMs, clockMs: clock, deps: opts.connectorDeps });
+    } catch (error) {
+      console.error("connector import step failed", { error: safeErrorSummary(error) });
+    }
+  }
+
   const endMs = clock();
   const result: WorkerTickResult = {
     startedAt: new Date(startMs).toISOString(),
@@ -232,6 +249,7 @@ export async function runWorkerTick(db: Db, opts: WorkerTickOptions = {}): Promi
     reverifiedDomains,
     expiredOrders,
     emailOutbox,
+    connectorImports,
   };
   await db
     .insert(workerState)

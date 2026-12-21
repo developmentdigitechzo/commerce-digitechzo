@@ -169,6 +169,13 @@
       "when": 1797702400924,
       "tag": "0023_home_design",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797870346314,
+      "tag": "0024_woocommerce_connector",
+      "breakpoints": true
     }
   ]
 }

@@ -41,6 +41,8 @@ export const actions = [
   "creative.use",
   "storefront.design",
   "storefront.publish",
+  "connector.sync",
+  "connector.data.read",
 ] as const;
 export type Action = (typeof actions)[number];
 
@@ -110,6 +112,11 @@ for (const r of ["admin", "manager", "analyst", "staff"] as const) (matrix[r] as
    what shoppers see: owner and admin only. Staff and analysts cannot change the storefront design. */
 for (const r of ["admin", "manager"] as const) (matrix[r] as Set<Action>).add("storefront.design");
 (matrix.admin as Set<Action>).add("storefront.publish");
+/* Store connectors (WooCommerce). Credentials stay under integration.manage (owner, admin). Starting or resuming an
+ * import only reads from the merchant's own store, so managers may do it; every role that can see the store may read
+ * the imported (read-only) mirror. */
+for (const r of ["admin", "manager"] as const) (matrix[r] as Set<Action>).add("connector.sync");
+for (const r of ["admin", "manager", "staff", "analyst"] as const) (matrix[r] as Set<Action>).add("connector.data.read");
 
 /* Media library and Product Studio. Uploading, attaching and removing photos, and running the studio or copy
    drafts: owner, admin, manager. Staff and analysts can see product photos (catalogue.read) but not change them.
