@@ -26,6 +26,7 @@ import {
   type MediaRendition,
   type Store,
 } from "@/server/db/schema";
+import { MEDIA_KIND_LABEL as MEDIA_LABELS } from "@/lib/media-labels";
 import { normaliseImage, pickRendition, type NormalisedImage } from "@/server/media/image";
 import { activeStorage, storageFor, storageKey } from "@/server/media/storage";
 import { authorize, can, type TenantContext } from "@/server/tenancy/permissions";
@@ -90,11 +91,7 @@ export interface MediaView {
   previewUrl: string;
 }
 
-export const MEDIA_KIND_LABEL: Record<MediaKind, string> = {
-  original: "Original photo",
-  enhanced: "Enhanced",
-  ai_generated: "AI generated",
-};
+export const MEDIA_KIND_LABEL: Record<MediaKind, string> = MEDIA_LABELS;
 
 export const mediaUrl = (assetId: string, label: number) => `/api/media/${assetId}/${label}`;
 

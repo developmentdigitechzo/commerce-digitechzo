@@ -37,8 +37,7 @@ export function monogram(name: string): string {
 }
 
 /**
- * Typographic placeholder: product media storage is not built yet, so we show the product's initials
- * on a tinted tile. Never a fake photo.
+ * Typographic placeholder for a product without a photo: its initials on a tinted tile. Never a fake photo.
  */
 export function PlaceholderTile({ name, size = "card", caption }: { name: string; size?: "card" | "hero"; caption?: string }) {
   return (
@@ -52,6 +51,28 @@ export function PlaceholderTile({ name, size = "card", caption }: { name: string
       </span>
       {caption && <span className="absolute bottom-4 px-3 text-center text-xs text-sf-muted">{caption}</span>}
     </div>
+  );
+}
+
+/** The fields of a stored product photo the storefront needs (structural, so client components can use it). */
+export interface SfImageData {
+  alt: string;
+  width: number;
+  height: number;
+  src: string;
+  srcSet: string;
+}
+
+/**
+ * A real product photo. Width and height are always set, so the page does not jump while it loads.
+ * The frame keeps the same shape as the placeholder tile; the photo is fitted inside it, never cropped.
+ */
+export function SfImage({ image, size = "card", sizes, priority }: { image: SfImageData; size?: "card" | "hero" | "free"; sizes: string; priority?: boolean }) {
+  /* eslint-disable-next-line @next/next/no-img-element -- renditions are pre-sized on upload; the optimizer is not used */
+  const img = <img src={image.src} srcSet={image.srcSet} sizes={sizes} alt={image.alt} width={image.width} height={image.height} loading={priority ? "eager" : "lazy"} decoding="async" className={size === "free" ? "h-auto w-full rounded-sf" : "h-full w-full object-contain"} data-testid="product-image" />;
+  if (size === "free") return img;
+  return (
+    <div className={cx("relative w-full overflow-hidden rounded-sf border border-sf-border bg-sf-surface", size === "hero" ? "aspect-square md:aspect-[4/5]" : "aspect-[4/5]")}>{img}</div>
   );
 }
 
@@ -75,7 +96,7 @@ export function ProductCard({ product, ctx }: { product: PublicProductCard; ctx:
     <li className="group min-w-0" data-testid="product-card">
       <Link href={ctx.href(`/products/${product.slug}`)} className="block rounded-sf" aria-label={`${product.name}, ${formatMinor(product.priceMinor, product.currency)}, ${product.stockLabel}`}>
         <div className={cx("transition-opacity duration-200 motion-reduce:transition-none", soldOut && "opacity-60")}>
-          <PlaceholderTile name={product.name} />
+          {product.image ? <SfImage image={product.image} sizes="(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw" /> : <PlaceholderTile name={product.name} />}
         </div>
         <div className="mt-3 flex flex-col gap-0.5">
           <span className="break-words text-sm font-medium leading-snug text-sf-text group-hover:underline sm:text-base">{product.name}</span>

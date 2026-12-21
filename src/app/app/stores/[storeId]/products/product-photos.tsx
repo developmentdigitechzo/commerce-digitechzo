@@ -1,0 +1,179 @@
+"use client";
+
+/* eslint-disable @next/next/no-img-element -- stored renditions are already sized */
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { Alert, Button, Select, cx, inputClass } from "@/components/ui";
+import { attachProductImageAction, changeProductImageAction, saveSizeGuideAction } from "@/server/actions/studio";
+import type { ProductImageChange, ProductImageView } from "@/server/modules/media";
+import { MEDIA_KIND_LABEL } from "@/lib/media-labels";
+
+interface PhotosProps {
+  storeId: string;
+  productId: string;
+  images: ProductImageView[];
+  variants: { id: string; title: string }[];
+  canEdit: boolean;
+  maxImages: number;
+}
+
+export function ProductPhotos({ storeId, productId, images, variants, canEdit, maxImages }: PhotosProps) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const change = (imageId: string, c: ProductImageChange) =>
+    start(async () => {
+      setError(null);
+      const r = await changeProductImageAction(storeId, productId, imageId, c);
+      if (!r.ok) setError(r.message);
+      router.refresh();
+    });
+
+  async function onFile(file: File | undefined) {
+    if (!file) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/app/stores/${storeId}/media`, { method: "POST", headers: { "content-type": "application/octet-stream" }, body: file });
+      const json = (await res.json().catch(() => null)) as { ok: boolean; message?: string; media?: { id: string } } | null;
+      if (!res.ok || !json?.ok || !json.media) return setError(json?.message ?? "The photo could not be uploaded.");
+      const r = await attachProductImageAction(storeId, productId, json.media.id);
+      if (!r.ok) setError(r.message);
+      router.refresh();
+    } catch {
+      setError("The photo could not be uploaded. Check your connection and try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const missingAlt = images.filter((i) => !i.altText.trim()).length;
+  const disabled = pending || busy;
+
+  return (
+    <div className="flex flex-col gap-4" data-testid="product-photos">
+      {error && <Alert tone="danger">{error}</Alert>}
+      {images.length === 0 ? (
+        <p className="text-sm text-graphite-700" data-testid="no-photos">No photos yet. Shoppers see a plain name tile until you add one.</p>
+      ) : (
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {images.map((img, i) => (
+            <li key={img.id} className="flex flex-col gap-2 rounded-md border border-graphite-200 p-3" data-testid="product-photo">
+              <div className="relative">
+                <img src={img.media.previewUrl} alt={img.altText || "Product photo without a description"} width={img.media.width} height={img.media.height} loading="lazy" className="aspect-square w-full rounded bg-graphite-100 object-contain" />
+                <span className="absolute left-2 top-2 rounded bg-white/90 px-1.5 py-0.5 text-xs font-medium text-graphite-900">{MEDIA_KIND_LABEL[img.media.kind]}</span>
+                {img.isPrimary && <span className="absolute right-2 top-2 rounded bg-navy-900 px-1.5 py-0.5 text-xs font-medium text-white" data-testid="main-photo">Main photo</span>}
+              </div>
+              {canEdit ? (
+                <>
+                  <form
+                    className="flex gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      change(img.id, { op: "alt", altText: String(new FormData(e.currentTarget).get("alt") ?? "") });
+                    }}
+                  >
+                    <input name="alt" defaultValue={img.altText} maxLength={160} aria-label={`Description of photo ${i + 1}`} placeholder="Describe the photo" className={cx(inputClass(), "min-w-0 flex-1")} />
+                    <Button type="submit" variant="secondary" size="sm" disabled={disabled}>Save</Button>
+                  </form>
+                  {variants.length > 0 && (
+                    <Select name={`variant-${img.id}`} aria-label={`Variant shown in photo ${i + 1}`} value={img.variantId ?? ""} disabled={disabled} onChange={(e) => change(img.id, { op: "variant", variantId: e.target.value || null })}>
+                      <option value="">All variants</option>
+                      {variants.map((v) => <option key={v.id} value={v.id}>{v.title}</option>)}
+                    </Select>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {!img.isPrimary && <Button variant="secondary" size="sm" disabled={disabled} onClick={() => change(img.id, { op: "primary" })}>Make main</Button>}
+                    <Button variant="ghost" size="sm" disabled={disabled || i === 0} onClick={() => change(img.id, { op: "move", direction: "up" })} aria-label={`Move photo ${i + 1} earlier`}>Earlier</Button>
+                    <Button variant="ghost" size="sm" disabled={disabled || i === images.length - 1} onClick={() => change(img.id, { op: "move", direction: "down" })} aria-label={`Move photo ${i + 1} later`}>Later</Button>
+                    <Button variant="ghost" size="sm" disabled={disabled} onClick={() => window.confirm("Remove this photo from the product?") && change(img.id, { op: "remove" })} aria-label={`Remove photo ${i + 1}`}>Remove</Button>
+                  </div>
+                </>
+              ) : (
+                <p className="text-xs text-graphite-700">{img.altText || "No description"}</p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {missingAlt > 0 && (
+        <p className="text-sm text-warning-700" data-testid="alt-warning">
+          {missingAlt} photo{missingAlt === 1 ? " has" : "s have"} no description. Shoppers using a screen reader will hear the product name instead.
+        </p>
+      )}
+      {canEdit && images.length < maxImages && (
+        <div className="flex flex-wrap gap-3">
+          <label className={cx("relative inline-flex min-h-11 cursor-pointer items-center rounded-md bg-navy-900 px-4 text-sm font-medium text-white focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-600", disabled && "pointer-events-none opacity-60")}>
+            {busy ? "Uploading…" : "Take a photo"}
+            <input type="file" accept="image/*" capture="environment" className="absolute inset-0 cursor-pointer opacity-0" disabled={disabled} onChange={(e) => void onFile(e.target.files?.[0])} />
+          </label>
+          <label className={cx("relative inline-flex min-h-11 cursor-pointer items-center rounded-md border border-graphite-300 bg-white px-4 text-sm font-medium text-graphite-900 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-600", disabled && "pointer-events-none opacity-60")}>
+            Choose a photo
+            <input type="file" accept="image/jpeg,image/png,image/webp" className="absolute inset-0 cursor-pointer opacity-0" disabled={disabled} onChange={(e) => void onFile(e.target.files?.[0])} data-testid="product-photo-input" />
+          </label>
+        </div>
+      )}
+    </div>
+  );
+}
+
+interface GuideProps {
+  storeId: string;
+  productId: string;
+  canEdit: boolean;
+  guide: { unit: "cm" | "in"; measures: string[]; rows: { size: string; values: string[] }[] } | null;
+}
+
+/** Size guide from the merchant's own measurements. One line per size: "M, 96, 70". Nothing is converted or guessed. */
+export function SizeGuideForm({ storeId, productId, canEdit, guide }: GuideProps) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [msg, setMsg] = useState<{ tone: "success" | "danger" | "warning"; text: string } | null>(null);
+  const [unit, setUnit] = useState<"cm" | "in">(guide?.unit ?? "cm");
+  const [measures, setMeasures] = useState(guide?.measures.join(", ") ?? "");
+  const [rows, setRows] = useState(guide?.rows.map((r) => [r.size, ...r.values].join(", ")).join("\n") ?? "");
+  const split = (s: string) => s.split(",").map((x) => x.trim());
+
+  const save = (clear: boolean) =>
+    start(async () => {
+      setMsg(null);
+      const input = clear
+        ? null
+        : { unit, measures: split(measures).filter(Boolean), rows: rows.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => { const [size = "", ...values] = split(l); return { size, values }; }) };
+      const r = await saveSizeGuideAction(storeId, productId, input);
+      if (!r.ok) return setMsg({ tone: "danger", text: r.message });
+      setMsg(clear ? { tone: "success", text: "Size guide removed." } : r.data.missing.length ? { tone: "warning", text: `Saved. Still empty: ${r.data.missing.slice(0, 8).join(", ")}.` } : { tone: "success", text: "Size guide saved. It now shows on the product page." });
+      router.refresh();
+    });
+
+  if (!canEdit) return <p className="text-sm text-graphite-700">{guide ? `${guide.rows.length} sizes, in ${guide.unit}.` : "No size guide yet."}</p>;
+  return (
+    <div className="flex flex-col gap-3" data-testid="size-guide-form">
+      <p className="text-sm text-graphite-700">Type your own measurements. They are shown to shoppers exactly as entered; nothing is converted, rounded or guessed.</p>
+      {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
+      <div className="grid gap-3 sm:grid-cols-[8rem_1fr]">
+        <label className="flex flex-col gap-1 text-sm font-medium text-graphite-900">
+          Unit
+          <Select name="unit" value={unit} onChange={(e) => setUnit(e.target.value as "cm" | "in")}>
+            <option value="cm">cm</option>
+            <option value="in">inches</option>
+          </Select>
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium text-graphite-900">
+          Measurements, separated by commas
+          <input value={measures} onChange={(e) => setMeasures(e.target.value)} placeholder="Chest, Length" maxLength={200} className={inputClass()} />
+        </label>
+      </div>
+      <label className="flex flex-col gap-1 text-sm font-medium text-graphite-900">
+        One size per line: size, then each measurement
+        <textarea value={rows} onChange={(e) => setRows(e.target.value)} rows={4} placeholder={"S, 92, 68\nM, 96, 70"} maxLength={1500} className={`${inputClass()} py-2 font-mono`} />
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={() => save(false)} disabled={pending}>{pending ? "Saving…" : "Save size guide"}</Button>
+        {guide && <Button variant="ghost" onClick={() => save(true)} disabled={pending}>Remove size guide</Button>}
+      </div>
+    </div>
+  );
+}

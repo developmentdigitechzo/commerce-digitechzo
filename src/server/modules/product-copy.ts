@@ -109,7 +109,13 @@ export function attributeDrafts(defs: CopyAttributeDef[], values: Record<string,
 
 function suggestCategory(facts: Facts, categories: CopyContext["categories"]) {
   const hay = ` ${foldForMatch(`${facts.name} ${facts.productType} ${facts.facts.join(" ")}`)} `;
-  return categories.find((c) => hay.includes(` ${foldForMatch(c.name)} `)) ?? null;
+  // Exact category name, or its singular ("Kurtas" matches "kurta"). A suggestion only: the merchant chooses.
+  return (
+    categories.find((c) => {
+      const name = foldForMatch(c.name);
+      return name.length > 2 && (hay.includes(` ${name} `) || (name.endsWith("s") && hay.includes(` ${name.slice(0, -1)} `)));
+    }) ?? null
+  );
 }
 
 /**

@@ -12,6 +12,11 @@ import { productStatusMeta, stockLevel, stockLevelMeta } from "@/lib/catalogue-s
 import { formatDateTime } from "@/lib/format";
 import { formatMinor, minorToMajorString } from "@/lib/money";
 import { ProductForm } from "../product-form";
+import { ProductPhotos, SizeGuideForm } from "../product-photos";
+import { MAX_PRODUCT_IMAGES, listProductImages } from "@/server/modules/media";
+import { getProductExtras } from "@/server/modules/product-studio";
+import { storeLineage } from "@/server/modules/studio";
+import { resolveIndustryAi } from "@/server/modules/industry-ai";
 import { AddVariantForm, AdjustStockForm, ArchiveProductForm, ArchiveVariantForm } from "../variant-forms";
 
 export const metadata = { title: "Product" };
@@ -37,11 +42,15 @@ export default async function ProductPage({
   const { product, variants } = detail;
   const canWrite = can(ctx.role, "catalogue.write");
   const currency = product.currency;
-  const [categories, histories] = await Promise.all([
+  const archived = product.status === "archived";
+  const [categories, histories, images, extras, studio] = await Promise.all([
     listCategories(db, ctx, store.id),
     Promise.all(variants.map((v) => listStockMovements(db, ctx, store.id, v.id, 8))),
+    listProductImages(db, ctx, store.id, product.id),
+    getProductExtras(db, ctx, store.id, product.id),
+    storeLineage(db, ctx.tenantId, store.id).then(resolveIndustryAi),
   ]);
-  const archived = product.status === "archived";
+  const canMedia = can(ctx.role, "media.manage") && !archived;
 
   return (
     <>
@@ -96,6 +105,47 @@ export default async function ProductPage({
             </Card>
           )}
         </div>
+
+        <Card className="p-5">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h2 className="text-sm font-semibold text-navy-900">Photos</h2>
+            <span className="text-xs text-graphite-500">{images.length} of {MAX_PRODUCT_IMAGES}</span>
+          </div>
+          <ProductPhotos
+            storeId={store.id}
+            productId={product.id}
+            images={images}
+            variants={variants.map((v) => ({ id: v.id, title: v.title }))}
+            canEdit={canMedia}
+            maxImages={MAX_PRODUCT_IMAGES}
+          />
+        </Card>
+
+        {extras && (Object.keys(extras.attributes ?? {}).length > 0 || (extras.features ?? []).length > 0) && (
+          <Card className="p-5" data-testid="product-extras">
+            <h2 className="mb-3 text-sm font-semibold text-navy-900">Details you confirmed</h2>
+            <dl className="grid gap-2 sm:grid-cols-2">
+              {Object.entries(extras.attributes ?? {}).map(([k, v]) => (
+                <div key={k}>
+                  <dt className="text-xs font-medium text-graphite-500">{studio.copyAttributes.find((a) => a.key === k)?.label ?? k}</dt>
+                  <dd className="break-words text-sm text-graphite-900">{v}</dd>
+                </div>
+              ))}
+            </dl>
+            {(extras.features ?? []).length > 0 && (
+              <ul className="mt-3 list-disc pl-5 text-sm text-graphite-900">
+                {(extras.features ?? []).map((f) => <li key={f}>{f}</li>)}
+              </ul>
+            )}
+          </Card>
+        )}
+
+        {studio.addOns.some((a) => a.key === "apparel_size_guide") && (
+          <Card className="p-5">
+            <h2 className="mb-3 text-sm font-semibold text-navy-900">Size guide</h2>
+            <SizeGuideForm storeId={store.id} productId={product.id} canEdit={canWrite && !archived} guide={extras?.sizeGuide ?? null} />
+          </Card>
+        )}
 
         <Card>
           <div className="flex items-center justify-between border-b border-graphite-200 px-5 py-3">
