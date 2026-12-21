@@ -431,7 +431,7 @@ export async function attachProductImages(
   await loadProductId(db, s, productId);
   if (items.length === 0) return;
   if (items.length > MAX_PRODUCT_IMAGES) throw new DomainError("validation", `A product can have at most ${MAX_PRODUCT_IMAGES} photos.`);
-  const cleaned = [];
+  const cleaned: { assetId: string; altText: string; variantId: string | null }[] = [];
   for (const it of items) {
     const asset = await loadAsset(db, s, it.assetId);
     if (it.variantId) await assertVariant(db, s, productId, it.variantId);

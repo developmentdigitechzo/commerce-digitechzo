@@ -30,13 +30,13 @@ export function sniffImage(bytes: Uint8Array): SniffedFormat | null {
 
 export const sha256Hex = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 
-type Sharp = typeof import("sharp");
+type Sharp = typeof import("sharp").default;
 let sharpPromise: Promise<Sharp | null> | undefined;
 
 /** sharp ships with Next.js. If it cannot be loaded on a host, image features say so instead of crashing. */
 export function loadSharp(): Promise<Sharp | null> {
   return (sharpPromise ??= import("sharp").then(
-    (m) => (m.default ?? m) as Sharp,
+    (m) => ((m as { default?: Sharp }).default ?? (m as unknown as Sharp)),
     () => null,
   ));
 }

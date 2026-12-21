@@ -7,7 +7,7 @@
  * also NOT configured: it needs founder approval first (CLAUDE.md rule 5).
  *
  * To wire it: call `setTenantAiProviderResolver` once at start-up (or replace the default below) with a
- * function that reads the tenant's saved provider + decrypted key. Keys must never be logged or returned
+ * function that reads the tenant's saved provider and decrypts the key with `src/server/security/secret-box.ts` (AAD bound to the tenant). Keys must never be logged or returned
  * to the browser; the resolution object stays on the server.
  */
 import type { Db } from "@/server/db/factory";

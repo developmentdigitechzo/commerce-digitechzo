@@ -176,6 +176,13 @@
       "when": 1797870346314,
       "tag": "0024_woocommerce_connector",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797871442076,
+      "tag": "0025_media_studio",
+      "breakpoints": true
     }
   ]
 }
