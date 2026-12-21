@@ -8,7 +8,7 @@ import { getStore, loadPublishReadiness, nativeStoreChecklist, publishBlockers, 
 import { getStoreIntegration, listActiveKeys } from "@/server/modules/integrations";
 import { listRecentEvents } from "@/server/modules/events";
 import { isDomainError } from "@/server/modules/errors";
-import { Card, KeyValue, PageHeader, SectionTitle, TableWrap, buttonClass, tableClass, tdClass, thClass, theadClass } from "@/components/ui";
+import { Card, KeyValue, PageHeader, SectionTitle, TableWrap, tableClass, tdClass, thClass, theadClass } from "@/components/ui";
 import { Icon, StatusGlyph } from "@/components/icons";
 import { getAppUrl } from "@/lib/app-url";
 import { StatusBadge } from "@/components/status-badge";
@@ -194,6 +194,10 @@ async function ConnectedStoreView({ store, ctx }: { store: Store; ctx: TenantCon
   );
 }
 
+/** Quiet list-style link for the store rail (replaces a wrap of outline buttons). */
+const railLink =
+  "flex min-h-11 items-center gap-2.5 rounded-lg px-2 text-sm font-medium text-graphite-700 transition-colors duration-150 hover:bg-graphite-100 hover:text-graphite-900 md:min-h-9 [&>svg]:text-graphite-500";
+
 function NativeStoreView({
   store,
   canPublish,
@@ -269,34 +273,34 @@ function NativeStoreView({
         </div>
         <div className="flex flex-col gap-2 border-t border-graphite-200 px-4 py-4">
           <SectionTitle icon="storefront">Storefront</SectionTitle>
-          <div className="flex flex-wrap gap-2">
-            <Link href={`/app/stores/${store.id}/storefront`} data-testid="storefront-link" className={buttonClass("secondary", undefined, "sm")}>
+          <div className="-mx-2 flex flex-col">
+            <Link href={`/app/stores/${store.id}/storefront`} data-testid="storefront-link" className={railLink}>
               Storefront settings
             </Link>
-            <Link href={`/app/stores/${store.id}/orders`} data-testid="orders-link" className={buttonClass("secondary", undefined, "sm")}>
+            <Link href={`/app/stores/${store.id}/orders`} data-testid="orders-link" className={railLink}>
               <Icon name="orders" size="sm" /> Orders
             </Link>
-            <Link href={`/app/stores/${store.id}/settings`} data-testid="settings-link" className={buttonClass("secondary", undefined, "sm")}>
+            <Link href={`/app/stores/${store.id}/settings`} data-testid="settings-link" className={railLink}>
               Checkout settings
             </Link>
-            <a href={`/app/stores/${store.id}/preview`} target="_blank" rel="noopener" data-testid="preview-link" className={buttonClass("secondary", undefined, "sm")}>
+            <a href={`/app/stores/${store.id}/preview`} target="_blank" rel="noopener" data-testid="preview-link" className={railLink}>
               <Icon name="preview" size="sm" /> Preview store
             </a>
-            <Link href={`/app/stores/${store.id}/brand`} data-testid="brand-link" className={buttonClass("secondary", undefined, "sm")}>
+            <Link href={`/app/stores/${store.id}/brand`} data-testid="brand-link" className={railLink}>
               <Icon name="ai" size="sm" /> Brand profile
             </Link>
             {store.mode === "native" && (
-              <Link href={`/app/stores/${store.id}/domains`} data-testid="domains-link" className={buttonClass("secondary", undefined, "sm")}>
+              <Link href={`/app/stores/${store.id}/domains`} data-testid="domains-link" className={railLink}>
                 <Icon name="integrations" size="sm" /> Domains and publishing
               </Link>
             )}
             {store.mode === "native" && (
-              <Link href={`/app/stores/${store.id}/seo`} data-testid="seo-link" className={buttonClass("secondary", undefined, "sm")}>
+              <Link href={`/app/stores/${store.id}/seo`} data-testid="seo-link" className={railLink}>
                 <Icon name="search" size="sm" /> Search settings
               </Link>
             )}
             {store.mode === "native" && (
-              <Link href={`/app/stores/${store.id}/template`} data-testid="template-link" className={buttonClass("secondary", undefined, "sm")}>
+              <Link href={`/app/stores/${store.id}/template`} data-testid="template-link" className={railLink}>
                 Template and capabilities
               </Link>
             )}

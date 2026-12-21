@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requireContext } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
@@ -6,7 +5,7 @@ import { can } from "@/server/tenancy/permissions";
 import { getStore } from "@/server/modules/stores";
 import { getProduct, listCategories, listStockMovements } from "@/server/modules/catalogue";
 import { isDomainError } from "@/server/modules/errors";
-import { Alert, Card, PageHeader } from "@/components/ui";
+import { Alert, Card, PageHeader, Breadcrumb } from "@/components/ui";
 import { StatusBadge } from "@/components/status-badge";
 import { productStatusMeta, stockLevel, stockLevelMeta } from "@/lib/catalogue-status";
 import { formatDateTime } from "@/lib/format";
@@ -45,12 +44,7 @@ export default async function ProductPage({
 
   return (
     <>
-      <nav aria-label="Breadcrumb" className="mb-3 text-sm text-graphite-500">
-        <Link href="/app/stores" className="hover:underline">Stores</Link> /{" "}
-        <Link href={`/app/stores/${store.id}`} className="hover:underline">{store.name}</Link> /{" "}
-        <Link href={`/app/stores/${store.id}/products`} className="hover:underline">Products</Link> /{" "}
-        <span className="text-graphite-700">{product.name}</span>
-      </nav>
+      <Breadcrumb items={[{ label: "Stores", href: "/app/stores" }, { label: store.name, href: `/app/stores/${store.id}` }, { label: "Products", href: `/app/stores/${store.id}/products` }, { label: product.name }]} />
       <PageHeader
         eyebrow="Product"
         title={
@@ -148,7 +142,7 @@ export default async function ProductPage({
                         ) : (
                           <div className="mt-2 overflow-x-auto">
                             <table className="w-full min-w-[28rem] text-left text-sm">
-                              <thead className="text-xs uppercase tracking-wide text-graphite-500">
+                              <thead className="text-xs text-graphite-500">
                                 <tr>
                                   <th scope="col" className="py-1 pr-3 font-medium">When</th>
                                   <th scope="col" className="py-1 pr-3 text-right font-medium">Change</th>

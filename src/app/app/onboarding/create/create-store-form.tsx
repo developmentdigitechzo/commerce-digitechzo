@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { createNativeStoreAction } from "@/server/actions/stores";
-import { Alert, Field, Input, Select } from "@/components/ui";
+import { Alert, Field, Input, Select, StickyActions } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 
 interface Country {
@@ -68,9 +68,9 @@ export function CreateStoreForm({ countries, timezones }: { countries: Country[]
           ))}
         </Select>
       </Field>
-      <div className="flex justify-end">
+      <StickyActions>
         <SubmitButton pendingLabel="Creating store…">Create draft store</SubmitButton>
-      </div>
+      </StickyActions>
     </form>
   );
 }

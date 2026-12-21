@@ -1,52 +1,123 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cx } from "@/components/ui";
 import { Icon, type IconName } from "@/components/icons";
 
-/**
- * Only modules that exist today appear here — no dead links, no "coming soon" items (UI spec §4).
- * Grouped by task; extend a group when a module ships.
- */
-const groups: { label: string; items: { href: string; label: string; icon: IconName; exact?: boolean }[] }[] = [
-  {
-    label: "Workspace",
-    items: [
-      { href: "/app", label: "Overview", icon: "overview", exact: true },
-      { href: "/app/stores", label: "Stores", icon: "stores" },
-    ],
-  },
-  {
-    label: "Connections",
-    items: [{ href: "/app/developers", label: "Developer Center", icon: "developers" }],
-  },
-];
+/** Minimal store info the shell needs (no secrets; ids are already in URLs). */
+export interface NavStore {
+  id: string;
+  name: string;
+  mode: "native" | "connected";
+}
 
-export function NavLinks() {
+interface NavItem {
+  href: string;
+  label: string;
+  icon: IconName;
+  /** Active only on an exact path match. */
+  exact?: boolean;
+  /** Extra path prefixes that also mark this item active. */
+  also?: string[];
+}
+
+const STORE_PATH = /^\/app\/stores\/([0-9a-f-]{36})(?:\/|$)/;
+
+/** The store the current page is about (from the URL), else the active store from the session. */
+function useContextStore(stores: NavStore[], activeStoreId: string | null): NavStore | null {
   const pathname = usePathname();
+  const fromPath = STORE_PATH.exec(pathname)?.[1];
+  return stores.find((s) => s.id === fromPath) ?? stores.find((s) => s.id === activeStoreId) ?? null;
+}
+
+/**
+ * Only modules that exist today appear here: no dead links, no "coming soon" items (UI spec §4).
+ * Store-scoped items follow the store in context (DESIGN.md f2). Extend a group when a module ships.
+ */
+function buildGroups(store: NavStore | null): { label: string; items: NavItem[] }[] {
+  const groups: { label: string; items: NavItem[] }[] = [
+    {
+      label: "Workspace",
+      items: [
+        { href: "/app", label: "Overview", icon: "overview", exact: true },
+        { href: ASSISTANT_HREF, label: "Assistant", icon: "ai" },
+        { href: "/app/stores", label: "Stores", icon: "stores", exact: true, also: ["/app/onboarding"] },
+      ],
+    },
+  ];
+  if (store) {
+    const base = `/app/stores/${store.id}`;
+    const items: NavItem[] = [{ href: base, label: "Store overview", icon: "home", exact: true }];
+    if (store.mode === "native") {
+      items.push(
+        { href: `${base}/products`, label: "Products", icon: "products" },
+        { href: `${base}/orders`, label: "Orders", icon: "orders" },
+        { href: `${base}/storefront`, label: "Storefront", icon: "storefront" },
+        { href: `${base}/template`, label: "Template", icon: "template" },
+        { href: `${base}/brand`, label: "Brand profile", icon: "ai" },
+        { href: `${base}/domains`, label: "Domains", icon: "globe" },
+        { href: `${base}/seo`, label: "Search settings", icon: "search" },
+        { href: `${base}/settings`, label: "Checkout settings", icon: "settings" },
+      );
+    }
+    groups.push({ label: store.name, items });
+  }
+  groups.push({ label: "Connections", items: [{ href: "/app/developers", label: "Developer Center", icon: "developers" }] });
+  return groups;
+}
+
+function isActive(pathname: string, i: NavItem) {
+  const match = (href: string, exact?: boolean) => (exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`));
+  return match(i.href, i.exact) || (i.also ?? []).some((p) => match(p));
+}
+
+export function NavLinks({
+  stores = [],
+  activeStoreId = null,
+  collapsed = false,
+}: {
+  stores?: NavStore[];
+  activeStoreId?: string | null;
+  collapsed?: boolean;
+}) {
+  const pathname = usePathname();
+  const store = useContextStore(stores, activeStoreId);
+  const groups = buildGroups(store);
   return (
-    <nav aria-label="Main navigation" className="flex flex-col gap-4 px-2 py-1">
-      {groups.map((g) => (
-        <div key={g.label}>
-          <div className="px-3 pb-1 text-xs font-medium text-graphite-300/70">{g.label}</div>
+    <nav aria-label="Main navigation" className="flex flex-col gap-5 px-3 py-2">
+      {groups.map((g, gi) => (
+        <div key={`${g.label}-${gi}`}>
+          <div
+            className={cx(
+              "mb-1 truncate px-3 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-graphite-500",
+              collapsed && "lg:sr-only",
+            )}
+          >
+            {g.label}
+          </div>
           <ul className="flex flex-col gap-0.5">
             {g.items.map((i) => {
-              const active = i.exact ? pathname === i.href : pathname === i.href || pathname.startsWith(`${i.href}/`);
+              const active = isActive(pathname, i);
               return (
                 <li key={i.href}>
                   <Link
                     href={i.href}
                     aria-current={active ? "page" : undefined}
+                    title={collapsed ? i.label : undefined}
                     className={cx(
-                      "flex min-h-11 items-center gap-2.5 rounded-md px-3 text-sm lg:min-h-9",
-                      active ? "bg-white/10 font-medium text-white" : "text-graphite-300 hover:bg-white/5 hover:text-white",
+                      "group relative flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm transition-colors duration-150 lg:min-h-9",
+                      collapsed && "lg:justify-center lg:px-0",
+                      active
+                        ? "bg-navy-900/[0.06] font-semibold text-navy-900"
+                        : "font-medium text-graphite-600 hover:bg-graphite-100 hover:text-graphite-900",
                     )}
                   >
-                    <Icon name={i.icon} className={active ? "text-accent-500" : undefined} />
-                    {i.label}
+                    {active && <span aria-hidden="true" className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-accent-600" />}
+                    <Icon name={i.icon} className={active ? "text-accent-700" : "text-graphite-500 group-hover:text-graphite-700"} />
+                    <span className={cx("truncate", collapsed && "lg:sr-only")}>{i.label}</span>
                   </Link>
                 </li>
               );
@@ -58,15 +129,224 @@ export function NavLinks() {
   );
 }
 
+const COLLAPSE_COOKIE = "dtz_sidebar";
+
+/** Desktop rail toggle. Stores a UI-only preference cookie (no identity) read by the layout on the server. */
+export function SidebarToggle({ collapsed }: { collapsed: boolean }) {
+  const router = useRouter();
+  return (
+    <button
+      type="button"
+      aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+      title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+      aria-pressed={collapsed}
+      onClick={() => {
+        document.cookie = `${COLLAPSE_COOKIE}=${collapsed ? "expanded" : "collapsed"}; path=/app; max-age=31536000; samesite=lax`;
+        router.refresh();
+      }}
+      className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg text-graphite-500 transition-colors duration-150 hover:bg-graphite-100 hover:text-graphite-900 lg:flex"
+    >
+      <Icon name={collapsed ? "uncollapse" : "collapse"} />
+    </button>
+  );
+}
+
+/** Route of the AI assistant ("Chat Everything"). Built by the assistant module; the shell only links to it. */
+export const ASSISTANT_HREF = "/app/assistant";
+
+/**
+ * Raised centre tab for the AI assistant. Deliberately its own component so the assistant launcher
+ * (sheet/overlay) can replace the plain link after merge without touching the rest of the tab bar.
+ */
+export function AssistantTabButton({ active }: { active: boolean }) {
+  return (
+    <Link
+      href={ASSISTANT_HREF}
+      aria-current={active ? "page" : undefined}
+      className="group flex min-h-16 flex-col items-center justify-end gap-0.5 pb-1.5 text-[0.6875rem] font-medium text-graphite-600"
+    >
+      <span
+        className={cx(
+          "-mt-6 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-b from-navy-800 to-navy-950 text-white shadow-e3 ring-4 ring-white transition-transform duration-150 ease-standard group-active:scale-95",
+          active && "from-accent-600 to-accent-700",
+        )}
+      >
+        <Icon name="ai" size="lg" />
+      </span>
+      <span className={cx(active && "text-navy-900")}>Assistant</span>
+    </Link>
+  );
+}
+
+function TabLink({ item, active }: { item: NavItem; active: boolean }) {
+  return (
+    <Link
+      href={item.href}
+      aria-current={active ? "page" : undefined}
+      className={cx(
+        "flex min-h-16 flex-col items-center justify-center gap-0.5 text-[0.6875rem] font-medium transition-colors duration-150",
+        active ? "text-navy-900" : "text-graphite-500",
+      )}
+    >
+      <span className={cx("flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-200", active && "bg-accent-50 text-accent-700")}>
+        <Icon name={item.icon} />
+      </span>
+      {item.label}
+    </Link>
+  );
+}
+
+/**
+ * Mobile tab bar (below md): four destinations, a raised centre Assistant action and "More" (bottom sheet with
+ * everything else). Labels always visible; 64px bar plus the safe-area inset.
+ */
+export function BottomNav({ stores = [], activeStoreId = null }: { stores?: NavStore[]; activeStoreId?: string | null }) {
+  const pathname = usePathname();
+  const store = useContextStore(stores, activeStoreId);
+  const [sheet, setSheet] = useState(false);
+  const native = store?.mode === "native";
+  const left: NavItem[] = [
+    { href: "/app", label: "Home", icon: "home", exact: true },
+    native
+      ? { href: `/app/stores/${store!.id}/orders`, label: "Orders", icon: "orders" }
+      : { href: "/app/stores", label: "Stores", icon: "stores", exact: true, also: ["/app/onboarding"] },
+  ];
+  const right: NavItem[] = [
+    native
+      ? { href: `/app/stores/${store!.id}/products`, label: "Products", icon: "products" }
+      : store
+        ? { href: `/app/stores/${store.id}`, label: "Store", icon: "home", exact: true }
+        : { href: "/app/developers", label: "Developers", icon: "developers" },
+  ];
+  const inBar = [...left, ...right].map((i) => i.href);
+  return (
+    <>
+      <nav
+        aria-label="Quick navigation"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-graphite-200/80 bg-white/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl backdrop-saturate-150 md:hidden"
+      >
+        <ul className="mx-auto grid max-w-lg grid-cols-5">
+          {left.map((i) => (
+            <li key={i.href}>
+              <TabLink item={i} active={isActive(pathname, i)} />
+            </li>
+          ))}
+          <li>
+            <AssistantTabButton active={pathname === ASSISTANT_HREF || pathname.startsWith(`${ASSISTANT_HREF}/`)} />
+          </li>
+          {right.map((i) => (
+            <li key={i.href}>
+              <TabLink item={i} active={isActive(pathname, i)} />
+            </li>
+          ))}
+          <li>
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={sheet}
+              onClick={() => setSheet(true)}
+              className="flex min-h-16 w-full flex-col items-center justify-center gap-0.5 text-[0.6875rem] font-medium text-graphite-500"
+            >
+              <span className="flex h-8 w-14 items-center justify-center rounded-full">
+                <Icon name="more" />
+              </span>
+              More
+            </button>
+          </li>
+        </ul>
+      </nav>
+      <MoreSheet open={sheet} onClose={() => setSheet(false)} groups={buildGroups(store)} exclude={inBar} />
+    </>
+  );
+}
+
+/** Bottom sheet (native <dialog>: focus trap, Escape, focus return) listing every destination not in the tab bar. */
+function MoreSheet({
+  open,
+  onClose,
+  groups,
+  exclude,
+}: {
+  open: boolean;
+  onClose: () => void;
+  groups: { label: string; items: NavItem[] }[];
+  exclude: string[];
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const pathname = usePathname();
+  const [lastPath, setLastPath] = useState(pathname);
+  if (pathname !== lastPath) {
+    setLastPath(pathname);
+    if (open) onClose();
+  }
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) d.showModal();
+    if (!open && d.open) d.close();
+  }, [open]);
+  return (
+    <dialog
+      ref={ref}
+      aria-label="More"
+      onClose={onClose}
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+      className="m-0 mt-auto max-h-[85dvh] w-full max-w-none overflow-y-auto rounded-t-[var(--radius-panel)] bg-canvas p-0 pb-[env(safe-area-inset-bottom)] shadow-e4 open:animate-rise-in md:hidden"
+    >
+      <div className="sticky top-0 z-10 flex items-center justify-between bg-canvas/95 px-5 pb-2 pt-3 backdrop-blur">
+        <span aria-hidden="true" className="absolute left-1/2 top-2 h-1 w-10 -translate-x-1/2 rounded-full bg-graphite-300" />
+        <h2 className="pt-3 text-title text-navy-900">More</h2>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close"
+          className="mt-2 flex h-11 w-11 items-center justify-center rounded-full text-graphite-600 hover:bg-graphite-100"
+        >
+          <Icon name="close" />
+        </button>
+      </div>
+      <div className="space-y-5 px-4 pb-6 pt-1">
+        {groups.map((g, gi) => {
+          const items = g.items.filter((i) => !exclude.includes(i.href));
+          if (items.length === 0) return null;
+          return (
+            <section key={`${g.label}-${gi}`}>
+              <h3 className="mb-1.5 px-2 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-graphite-500">{g.label}</h3>
+              <ul className="divide-y divide-graphite-200 overflow-hidden rounded-[var(--radius-card)] border border-graphite-200 bg-white">
+                {items.map((i) => (
+                  <li key={i.href}>
+                    <Link
+                      href={i.href}
+                      aria-current={isActive(pathname, i) ? "page" : undefined}
+                      className="flex min-h-12 items-center gap-3 px-4 text-[0.9375rem] text-graphite-900 active:bg-graphite-100"
+                    >
+                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-graphite-100 text-graphite-700">
+                        <Icon name={i.icon} size="sm" />
+                      </span>
+                      <span className="flex-1">{i.label}</span>
+                      <Icon name="separator" size="sm" className="text-graphite-400" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })}
+      </div>
+    </dialog>
+  );
+}
+
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
 /**
  * Accessible mobile/tablet drawer: modal dialog with a real focus trap, inert background,
- * Escape to close, scroll lock and focus returned to the trigger.
+ * Escape to close, scroll lock and focus returned to the menu button.
  */
 export function MobileNav({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
   const [lastPath, setLastPath] = useState(pathname);
@@ -80,6 +360,7 @@ export function MobileNav({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!open) return;
     const triggerEl = trigger.current;
+    const returnTo = opener.current ?? triggerEl;
     const focusables = () =>
       Array.from(panel.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).filter((el) => el.getClientRects().length > 0);
 
@@ -129,7 +410,8 @@ export function MobileNav({ children }: { children: ReactNode }) {
       mq.removeEventListener("change", onMq);
       made.forEach((el) => el.removeAttribute("inert"));
       document.body.style.overflow = prevOverflow;
-      triggerEl?.focus();
+      opener.current = null;
+      (returnTo && document.contains(returnTo) ? returnTo : triggerEl)?.focus();
     };
   }, [open]);
 
@@ -141,8 +423,11 @@ export function MobileNav({ children }: { children: ReactNode }) {
         aria-label="Open navigation"
         aria-haspopup="dialog"
         aria-expanded={open}
-        onClick={() => setOpen(true)}
-        className="flex h-11 w-11 items-center justify-center rounded-md border border-graphite-300 hover:bg-graphite-100"
+        onClick={() => {
+          opener.current = trigger.current;
+          setOpen(true);
+        }}
+        className="-ml-1.5 flex h-11 w-11 items-center justify-center rounded-lg text-graphite-700 transition-colors duration-150 hover:bg-graphite-100"
       >
         <Icon name="menu" />
       </button>
@@ -151,13 +436,16 @@ export function MobileNav({ children }: { children: ReactNode }) {
       {open &&
         createPortal(
           <div data-drawer-root className="fixed inset-0 z-40" role="dialog" aria-modal="true" aria-label="Navigation">
-            <div aria-hidden="true" className="absolute inset-0 bg-navy-950/50" onClick={() => setOpen(false)} />
-            <div ref={panel} className="on-dark relative flex h-full w-72 max-w-[85vw] flex-col overflow-y-auto bg-navy-900">
+            <div aria-hidden="true" className="absolute inset-0 animate-fade-in bg-navy-950/40 backdrop-blur-[2px]" onClick={() => setOpen(false)} />
+            <div
+              ref={panel}
+              className="relative flex h-full w-80 max-w-[86vw] animate-slide-in flex-col overflow-y-auto rounded-r-[var(--radius-dialog)] bg-white shadow-e4"
+            >
               <button
                 type="button"
                 aria-label="Close navigation"
                 onClick={() => setOpen(false)}
-                className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-md text-graphite-300 hover:bg-white/10 hover:text-white"
+                className="absolute right-2 top-2.5 z-10 flex h-11 w-11 items-center justify-center rounded-lg text-graphite-500 hover:bg-graphite-100 hover:text-graphite-900"
               >
                 <Icon name="close" />
               </button>
@@ -167,5 +455,33 @@ export function MobileNav({ children }: { children: ReactNode }) {
           document.body,
         )}
     </div>
+  );
+}
+
+const SECTION_TITLES: [RegExp, string][] = [
+  [/^\/app\/assistant/, "Assistant"],
+  [/^\/app\/onboarding/, "Add store"],
+  [/^\/app\/developers/, "Developer Center"],
+  [/^\/app\/stores\/[^/]+\/products/, "Products"],
+  [/^\/app\/stores\/[^/]+\/orders/, "Orders"],
+  [/^\/app\/stores\/[^/]+\/storefront/, "Storefront"],
+  [/^\/app\/stores\/[^/]+\/template/, "Template"],
+  [/^\/app\/stores\/[^/]+\/brand/, "Brand profile"],
+  [/^\/app\/stores\/[^/]+\/domains/, "Domains"],
+  [/^\/app\/stores\/[^/]+\/seo/, "Search settings"],
+  [/^\/app\/stores\/[^/]+\/settings/, "Checkout settings"],
+  [/^\/app\/stores\/[^/]+$/, "Store"],
+  [/^\/app\/stores$/, "Stores"],
+  [/^\/app$/, "Overview"],
+];
+
+/** Compact top-bar title on phones (app-style). Decorative: the page's own h1 stays the real heading. */
+export function TopBarTitle() {
+  const pathname = usePathname();
+  const title = SECTION_TITLES.find(([re]) => re.test(pathname))?.[1] ?? "";
+  return (
+    <span aria-hidden="true" className="truncate text-[1.0625rem] font-semibold tracking-[-0.01em] text-navy-900 sm:hidden">
+      {title}
+    </span>
   );
 }

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requireContext } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
@@ -6,7 +5,7 @@ import { can } from "@/server/tenancy/permissions";
 import { getStore } from "@/server/modules/stores";
 import { listCategories } from "@/server/modules/catalogue";
 import { isDomainError } from "@/server/modules/errors";
-import { Card, PageHeader } from "@/components/ui";
+import { Card, PageHeader, Breadcrumb } from "@/components/ui";
 import { ProductForm } from "../product-form";
 
 export const metadata = { title: "New product" };
@@ -23,12 +22,7 @@ export default async function NewProductPage({ params }: { params: Promise<{ sto
   const categories = await listCategories(db, ctx, store.id);
   return (
     <>
-      <nav aria-label="Breadcrumb" className="mb-3 text-sm text-graphite-500">
-        <Link href="/app/stores" className="hover:underline">Stores</Link> /{" "}
-        <Link href={`/app/stores/${store.id}`} className="hover:underline">{store.name}</Link> /{" "}
-        <Link href={`/app/stores/${store.id}/products`} className="hover:underline">Products</Link> /{" "}
-        <span className="text-graphite-700">New</span>
-      </nav>
+      <Breadcrumb items={[{ label: "Stores", href: "/app/stores" }, { label: store.name, href: `/app/stores/${store.id}` }, { label: "Products", href: `/app/stores/${store.id}/products` }, { label: "New" }]} />
       <PageHeader title="New product" description="Create the product first, then add variants and opening stock." />
       <Card className="max-w-2xl p-5">
         <ProductForm

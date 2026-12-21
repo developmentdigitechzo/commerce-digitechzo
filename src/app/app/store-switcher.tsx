@@ -65,41 +65,46 @@ export function StoreSwitcher({ stores, activeId }: { stores: SwitcherStore[]; a
         aria-controls={panelId}
         aria-label={`Store: ${active ? active.name : "none selected"}. Switch store`}
         onClick={() => setOpen((o) => !o)}
-        className="flex min-h-11 items-center gap-2 rounded-md border border-graphite-300 px-3 text-sm hover:bg-graphite-100 md:min-h-9"
+        className={cx(
+          "flex min-h-11 items-center gap-2 rounded-lg border border-graphite-300 bg-white pl-1.5 pr-2.5 text-sm shadow-e1 transition-colors duration-150 hover:border-graphite-400 hover:bg-graphite-50 md:min-h-10",
+          open && "border-graphite-400 bg-graphite-50",
+        )}
       >
-        <Icon name="stores" size="sm" className="text-graphite-500" />
-        <span className="max-w-[9rem] truncate font-medium sm:max-w-[14rem]" data-testid="active-store">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-accent-50 text-accent-700">
+          <Icon name="stores" size="sm" />
+        </span>
+        <span className="max-w-[8.5rem] truncate font-medium text-graphite-900 sm:max-w-[14rem]" data-testid="active-store">
           {active ? active.name : "Select store"}
         </span>
-        <Icon name="expand" size="sm" className={cx("text-graphite-500 transition-transform", open && "rotate-180")} />
+        <Icon name="chevronsUpDown" size="sm" className="text-graphite-500" />
       </button>
       <div
         id={panelId}
         data-testid="store-switcher-panel"
         hidden={!open}
-        className="absolute right-0 z-30 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-md border border-graphite-200 bg-white p-1 shadow-lg"
+        className="absolute right-0 z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] origin-top-right animate-rise-in rounded-xl border border-graphite-200 bg-white p-1.5 shadow-e3"
       >
-        <div className="px-3 pb-1 pt-2 text-xs font-medium text-graphite-500">Switch store</div>
+        <div className="px-3 pb-1.5 pt-2 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-graphite-500">Switch store</div>
         {stores.map((s) => (
           <form key={s.id} action={switchStoreAction} onSubmit={() => setOpen(false)}>
             <input type="hidden" name="storeId" value={s.id} />
             <button
               type="submit"
-              className="flex min-h-11 w-full items-center justify-between gap-2 rounded px-3 text-left text-sm hover:bg-graphite-100 md:min-h-9"
+              className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 text-left text-sm transition-colors duration-150 hover:bg-graphite-100 md:min-h-10"
               aria-current={s.id === activeId ? "true" : undefined}
             >
               <span className="flex min-w-0 items-center gap-2">
-                <Icon name="check" size="sm" className={s.id === activeId ? "text-accent-600" : "invisible"} />
-                <span className="truncate">{s.name}</span>
+                <Icon name="check" size="sm" className={s.id === activeId ? "text-accent-700" : "invisible"} />
+                <span className={cx("truncate", s.id === activeId && "font-medium text-graphite-900")}>{s.name}</span>
               </span>
-              <span className="shrink-0 text-xs text-graphite-500">{s.platformLabel}</span>
+              <span className="shrink-0 rounded-full bg-graphite-100 px-2 py-0.5 text-xs text-graphite-600">{s.platformLabel}</span>
             </button>
           </form>
         ))}
         <Link
           href="/app/onboarding"
           onClick={() => setOpen(false)}
-          className="mt-1 flex min-h-11 items-center gap-2 rounded border-t border-graphite-200 px-3 text-sm font-medium text-accent-700 hover:bg-graphite-100 md:min-h-9"
+          className="mt-1.5 flex min-h-11 items-center gap-2 rounded-lg border-t border-graphite-200 px-3 text-sm font-medium text-accent-700 transition-colors duration-150 hover:bg-graphite-100 md:min-h-10"
         >
           <Icon name="add" size="sm" />
           Add store

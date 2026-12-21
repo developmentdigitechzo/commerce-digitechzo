@@ -7,7 +7,7 @@ import { can } from "@/server/tenancy/permissions";
 import { getStore } from "@/server/modules/stores";
 import { countProductsByStatus, listCategories, listProducts } from "@/server/modules/catalogue";
 import { isDomainError } from "@/server/modules/errors";
-import { ButtonLink, Card, EmptyState, Input, PageHeader, Select, buttonClass } from "@/components/ui";
+import { ButtonLink, Card, EmptyState, Input, PageHeader, Select, buttonClass, Breadcrumb } from "@/components/ui";
 import { StatusBadge } from "@/components/status-badge";
 import { productStatusMeta, stockLevel, stockLevelMeta } from "@/lib/catalogue-status";
 import { formatDateTime } from "@/lib/format";
@@ -38,11 +38,7 @@ export default async function ProductsPage({
 
   const header = (
     <>
-      <nav aria-label="Breadcrumb" className="mb-3 text-sm text-graphite-500">
-        <Link href="/app/stores" className="hover:underline">Stores</Link> /{" "}
-        <Link href={`/app/stores/${store.id}`} className="hover:underline">{store.name}</Link> /{" "}
-        <span className="text-graphite-700">Products</span>
-      </nav>
+      <Breadcrumb items={[{ label: "Stores", href: "/app/stores" }, { label: store.name, href: `/app/stores/${store.id}` }, { label: "Products" }]} />
     </>
   );
 
@@ -144,7 +140,7 @@ export default async function ProductsPage({
         <>
           <Card className="hidden overflow-x-auto md:block">
             <table className="w-full text-left text-sm" data-testid="products-table">
-              <thead className="border-b border-graphite-200 text-xs uppercase tracking-wide text-graphite-500">
+              <thead className="border-b border-graphite-200 text-xs text-graphite-500">
                 <tr>
                   <th scope="col" className="px-4 py-2.5 font-medium">Product</th>
                   <th scope="col" className="px-4 py-2.5 font-medium">Status</th>
@@ -229,7 +225,7 @@ export default async function ProductsPage({
               <li key={c.id}>
                 <Link
                   href={`/app/stores/${store.id}/products?category=${c.id}`}
-                  className="inline-flex rounded-full border border-graphite-200 bg-graphite-50 px-3 py-1 text-sm text-graphite-700 hover:bg-graphite-100"
+                  className="inline-flex min-h-11 items-center rounded-full border border-graphite-300 bg-white px-3.5 text-sm font-medium text-graphite-700 transition-colors duration-150 hover:border-graphite-400 hover:bg-graphite-50 md:min-h-9"
                 >
                   {c.name}
                 </Link>
