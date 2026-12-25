@@ -75,11 +75,11 @@
   --color-info-100: #d3e4fa;
   --color-info-50: #eaf2fd;
 
-  /* Radius scale 8 / 12 / 16 / 24 (controls / cards / dialogs / hero panels). */
-  --radius-control: 0.5rem;
-  --radius-card: 0.75rem;
-  --radius-dialog: 1rem;
-  --radius-panel: 1.5rem;
+  /* Radius scale 12 / 20 / 24 / 32 (controls / cards / dialogs / hero panels). */
+  --radius-control: 0.75rem;
+  --radius-card: 1.25rem;
+  --radius-dialog: 1.5rem;
+  --radius-panel: 2rem;
 
   /* Elevation: layered, low-opacity navy shadows (e1 resting card, e2 raised/hover, e3 popover, e4 dialog). */
   --shadow-e1: 0 1px 2px 0 rgb(11 27 51 / 0.04), 0 1px 3px 0 rgb(11 27 51 / 0.05);
@@ -94,10 +94,70 @@
   --duration-base: 200ms;
   --duration-slow: 250ms;
 
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* Illustration loops (src/components/art.tsx). Small, slow, decorative; all stop under reduced motion. */
+  --animate-float: float 5s ease-in-out infinite;
+  --animate-bob: bob 2.4s ease-in-out infinite;
+  --animate-blink: blink 5s linear infinite;
+  --animate-pop: pop 420ms var(--ease-spring) both;
+  --animate-dash: dash 1.1s linear infinite;
+  --animate-spin-slow: spin 14s linear infinite;
+  --animate-twinkle: twinkle 2.6s ease-in-out infinite;
+  --animate-grow: grow 700ms var(--ease-spring) both;
+  --animate-slide: slide 3.4s ease-in-out infinite;
+
   --animate-fade-in: fade-in var(--duration-base) var(--ease-standard);
   --animate-rise-in: rise-in var(--duration-slow) var(--ease-standard);
   --animate-slide-in: slide-in var(--duration-slow) var(--ease-standard);
 
+  @keyframes float {
+    50% {
+      transform: translateY(-8px) rotate(2deg);
+    }
+  }
+  @keyframes bob {
+    50% {
+      transform: translateY(-3px);
+    }
+  }
+  @keyframes blink {
+    0%,
+    94%,
+    100% {
+      transform: scaleY(1);
+    }
+    97% {
+      transform: scaleY(0.1);
+    }
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+  }
+  @keyframes dash {
+    to {
+      stroke-dashoffset: -20;
+    }
+  }
+  @keyframes twinkle {
+    50% {
+      opacity: 0.35;
+      transform: scale(0.7);
+    }
+  }
+  @keyframes grow {
+    from {
+      transform: scaleY(0);
+    }
+  }
+  @keyframes slide {
+    50% {
+      transform: translateX(14px);
+    }
+  }
   @keyframes fade-in {
     from {
       opacity: 0;
@@ -115,6 +175,16 @@
       opacity: 0;
     }
   }
+}
+
+/*
+ * Module hues (DESIGN.md §m). Every admin area owns one hue: `hue-*` on a parent sets three variables, and
+ * `bg-hue`, `bg-hue-soft`, `text-hue-ink` read them. `hue` is for shapes only; text always uses `hue-ink` (AA on soft and white).
+ */
+@theme inline {
+  --color-hue: var(--h);
+  --color-hue-ink: var(--h-ink);
+  --color-hue-soft: var(--h-soft);
 }
 
 /*
@@ -139,6 +209,51 @@
 }
 
 @layer base {
+  :root,
+  .hue-teal {
+    --h: #14b8a6;
+    --h-ink: #0b6e66;
+    --h-soft: #dcf7f3;
+  }
+  .hue-coral {
+    --h: #ff6a4d;
+    --h-ink: #a8321a;
+    --h-soft: #ffece6;
+  }
+  .hue-marigold {
+    --h: #ffb52e;
+    --h-ink: #7d4e00;
+    --h-soft: #fff3d6;
+  }
+  .hue-violet {
+    --h: #8a6bff;
+    --h-ink: #5233c4;
+    --h-soft: #f0ebff;
+  }
+  .hue-green {
+    --h: #1fb378;
+    --h-ink: #0d6b46;
+    --h-soft: #e0f7ec;
+  }
+  .hue-pink {
+    --h: #ff5f9e;
+    --h-ink: #a81c5b;
+    --h-soft: #ffe9f2;
+  }
+  .hue-sky {
+    --h: #3d9bff;
+    --h-ink: #1156a8;
+    --h-soft: #e6f2ff;
+  }
+  /* SVG parts rotate and scale around themselves. */
+  .art * {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .art .from-bottom {
+    transform-origin: bottom;
+  }
+
   .sf-root :focus-visible {
     outline: 2px solid var(--sf-primary);
     outline-offset: 2px;
@@ -199,4 +314,62 @@
   &::-webkit-scrollbar {
     display: none;
   }
+}
+
+/* Children enter one after another (first 8; the rest arrive with the last). */
+@utility stagger {
+  & > * {
+    animation: rise-in 380ms var(--ease-standard) both;
+  }
+  & > :nth-child(2) {
+    animation-delay: 50ms;
+  }
+  & > :nth-child(3) {
+    animation-delay: 100ms;
+  }
+  & > :nth-child(4) {
+    animation-delay: 150ms;
+  }
+  & > :nth-child(5) {
+    animation-delay: 200ms;
+  }
+  & > :nth-child(6) {
+    animation-delay: 250ms;
+  }
+  & > :nth-child(7) {
+    animation-delay: 300ms;
+  }
+  & > :nth-child(n + 8) {
+    animation-delay: 350ms;
+  }
+}
+
+/* Below-the-fold sections rise as they scroll in. Browsers without scroll timelines simply show them. */
+@utility reveal {
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      animation: rise-in linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 45%;
+    }
+  }
+}
+
+/*
+ * Shop buddy (auth pages): the little shop looks towards the field being typed in, and rolls its shutter down
+ * while a password field has focus. CSS only; purely decorative.
+ */
+.buddy-shutter {
+  transform: scaleY(0);
+  transform-origin: top !important;
+  transition: transform 320ms var(--ease-spring);
+}
+.buddy-eyes {
+  transition: transform 260ms var(--ease-standard);
+}
+.auth-stage:has(input:not([type="password"]):focus) .buddy-eyes {
+  transform: translate(5px, 4px);
+}
+.auth-stage:has(input[type="password"]:focus) .buddy-shutter {
+  transform: scaleY(1);
 }

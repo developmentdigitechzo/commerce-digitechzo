@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { Children, cloneElement, isValidElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { Icon, StatusGlyph, type IconName } from "./icons";
+import { Scene } from "./art";
+import { PageBand, PageScene } from "./page-band";
+import type { SceneName } from "@/lib/page-look";
 
 /*
  * Shared admin primitives (docs/DESIGN.md §d). Export names and props are a contract used across modules:
@@ -38,7 +41,7 @@ const sizes: Record<Size, string> = {
 export const buttonClass = (variant: Variant = "primary", extra?: string, size: Size = "md") =>
   cx(
     "inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-[var(--radius-control)] font-medium tracking-[-0.005em]",
-    "transition-[background-color,border-color,color,box-shadow,transform] duration-150 ease-standard active:scale-[0.985] disabled:cursor-not-allowed disabled:active:scale-100",
+    "transition-[background-color,border-color,color,box-shadow,transform] duration-200 ease-spring active:scale-[0.96] disabled:cursor-not-allowed disabled:active:scale-100",
     sizes[size],
     variants[variant],
     extra,
@@ -163,7 +166,7 @@ export function SectionTitle({ children, icon, className }: { children: ReactNod
   return (
     <h2 className={cx("flex items-center gap-2 text-[0.9375rem] font-semibold leading-6 tracking-[-0.01em] text-graphite-900", className)}>
       {icon && (
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-graphite-100 text-graphite-600">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-hue-soft text-hue-ink">
           <Icon name={icon} size="sm" />
         </span>
       )}
@@ -187,11 +190,11 @@ export interface Crumb {
 export function Breadcrumb({ items }: { items: Crumb[] }) {
   return (
     <nav aria-label="Breadcrumb" className="mb-2">
-      <ol className="flex flex-wrap items-center gap-1 text-[0.8125rem] text-graphite-500">
+      <ol className="flex flex-wrap items-center gap-1 text-[0.8125rem] text-graphite-600">
         {items.map((c, i) => {
           const last = i === items.length - 1;
           return (
-            <li key={`${c.label}-${i}`} className="flex min-w-0 items-center gap-1">
+            <li key={`${c.label}-${i}`} className={cx("flex min-w-0 items-center gap-1", last && items.length > 1 && "max-sm:sr-only")}>
               {c.href && !last ? (
                 <Link
                   href={c.href}
@@ -204,7 +207,7 @@ export function Breadcrumb({ items }: { items: Crumb[] }) {
                   {c.label}
                 </span>
               )}
-              {!last && <Icon name="separator" size="sm" className="text-graphite-400" />}
+              {!last && <Icon name="separator" size="sm" className={cx("text-graphite-500", i === items.length - 2 && "max-sm:hidden")} />}
             </li>
           );
         })}
@@ -233,18 +236,18 @@ export function PageHeader({
   meta?: ReactNode;
 }) {
   return (
-    <header className="mb-6 flex flex-col gap-4 sm:mb-8 sm:flex-row sm:items-end sm:justify-between">
-      <div className="min-w-0">
+    <PageBand>
+      <div className="min-w-0 sm:min-h-16 sm:pr-48">
         {breadcrumb && <Breadcrumb items={breadcrumb} />}
-        {eyebrow && <div className="mb-1 flex items-center gap-1.5 text-[0.8125rem] font-medium text-graphite-500">{eyebrow}</div>}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 className="break-words text-title-lg text-navy-900 sm:text-[1.75rem] sm:leading-9">{title}</h1>
+        {eyebrow && <div className="mb-1 flex items-center gap-1.5 text-[0.8125rem] font-medium text-hue-ink">{eyebrow}</div>}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pr-24 sm:pr-0">
+          <h1 className="break-words text-title-lg font-bold text-navy-900 sm:text-[2rem] sm:leading-10">{title}</h1>
           {meta}
         </div>
-        {description && <p className="mt-1.5 max-w-2xl text-[0.9375rem] leading-6 text-graphite-600">{description}</p>}
+        {description && <p className="mt-1.5 max-w-2xl text-[0.9375rem] leading-6 text-graphite-700">{description}</p>}
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap gap-2">{actions}</div>}
-    </header>
+      {actions && <div className="mt-4 flex flex-wrap gap-2 sm:pr-48">{actions}</div>}
+    </PageBand>
   );
 }
 
@@ -499,15 +502,38 @@ export function Badge({
   );
 }
 
+const sceneForIcon: Partial<Record<IconName, SceneName>> = {
+  orders: "orders",
+  cart: "orders",
+  products: "products",
+  categories: "products",
+  inventory: "count",
+  checklist: "count",
+  customers: "customers",
+  audience: "customers",
+  team: "customers",
+  star: "customers",
+  shipping: "delivery",
+  address: "delivery",
+  analytics: "money",
+  billing: "money",
+  activity: "money",
+  ai: "ai",
+  integrations: "connect",
+  webhook: "connect",
+  developers: "connect",
+  settings: "settings",
+  docs: "writing",
+  page: "writing",
+  globe: "globe",
+  search: "globe",
+};
+
 /** Empty state: what is missing plus one next action. `body` and `icon` are optional. */
 export function EmptyState({ title, body, action, icon }: { title: string; body?: string; action?: ReactNode; icon?: IconName }) {
   return (
     <div className="flex flex-col items-center gap-2 rounded-[var(--radius-card)] border border-graphite-200 bg-white px-6 py-12 text-center shadow-e1 sm:py-14">
-      {icon && (
-        <span className="mb-2 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-b from-graphite-50 to-graphite-100 text-graphite-600 ring-1 ring-graphite-200">
-          <Icon name={icon} size="lg" />
-        </span>
-      )}
+      {icon && sceneForIcon[icon] ? <Scene name={sceneForIcon[icon]} className="mb-1 h-28 animate-pop" /> : <PageScene className="mb-1 h-28 animate-pop" />}
       <h2 className="text-title text-navy-900">{title}</h2>
       {body && <p className="max-w-md text-sm leading-6 text-graphite-600">{body}</p>}
       {action && <div className="mt-3">{action}</div>}
@@ -533,27 +559,38 @@ export function StatTile({
 }) {
   const empty = value === null || value === undefined;
   return (
-    <div className={cx("flex min-w-0 items-baseline justify-between gap-3 px-5 py-3.5 sm:block sm:flex-1 sm:py-4", className)}>
-      <dt className="flex items-center gap-1.5 text-[0.8125rem] font-medium text-graphite-500">
+    <div
+      className={cx(
+        "group/tile relative flex min-w-0 flex-col overflow-hidden rounded-[var(--radius-card)] bg-hue-soft p-4 transition-transform duration-300 ease-spring hover:-translate-y-1 sm:p-5",
+        className,
+      )}
+    >
+      <span aria-hidden="true" className="absolute -bottom-6 -right-6 h-20 w-20 rounded-full bg-hue opacity-25 transition-transform duration-500 ease-spring group-hover/tile:scale-125" />
+      <dt className="relative flex items-center gap-1.5 text-[0.8125rem] font-semibold text-hue-ink">
         {icon && <Icon name={icon} size="sm" />}
         {label}
       </dt>
-      <dd className={cx("mt-1.5 tabular", empty ? "text-sm font-medium text-graphite-500" : "text-xl font-semibold tracking-[-0.02em] text-navy-900 sm:text-[1.75rem] sm:leading-8")}>
+      <dd className={cx("relative mt-1 tabular", empty ? "text-sm font-medium text-graphite-700" : "break-words text-2xl font-bold tracking-[-0.03em] text-navy-900 sm:text-[2rem] sm:leading-10")}>
         {empty ? emptyLabel : value}
       </dd>
-      {hint && <dd className="mt-1 hidden text-xs text-graphite-500 sm:block">{hint}</dd>}
+      {hint && <dd className="relative mt-1 text-xs text-graphite-700">{hint}</dd>}
     </div>
   );
 }
 
-/** Row of StatTiles inside one card, divided by hairlines. */
+const TILE_HUES = ["hue-coral", "hue-marigold", "hue-violet", "hue-green", "hue-sky", "hue-pink"];
+
+/** Grid of StatTiles: two across on phones, one hue per tile. */
 export function StatGroup({ children, className }: { children: ReactNode; className?: string }) {
+  const tiles = Children.toArray(children);
   return (
-    <Card className={className}>
-      <dl className="flex flex-col divide-y divide-graphite-200 sm:flex-row sm:divide-x sm:divide-y-0">
-        {children}
-      </dl>
-    </Card>
+    <dl className={cx("stagger grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] sm:gap-4", className)}>
+      {tiles.map((t, i) => (
+        <div key={i} className={cx("grid", TILE_HUES[i % TILE_HUES.length], tiles.length % 2 === 1 && i === tiles.length - 1 && "col-span-2 sm:col-span-1")}>
+          {t}
+        </div>
+      ))}
+    </dl>
   );
 }
 

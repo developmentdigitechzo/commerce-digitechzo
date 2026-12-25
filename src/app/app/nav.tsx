@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cx } from "@/components/ui";
 import { Icon, type IconName } from "@/components/icons";
+import { hueClass, pageLook } from "@/lib/page-look";
 
 /** Minimal store info the shell needs (no secrets; ids are already in URLs). */
 export interface NavStore {
@@ -139,15 +140,22 @@ export function NavLinks({
                     aria-current={active ? "page" : undefined}
                     title={collapsed ? i.label : undefined}
                     className={cx(
-                      "group relative flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm transition-colors duration-150 lg:min-h-9",
+                      hueClass[pageLook(i.href).hue],
+                      "group relative flex min-h-11 items-center gap-3 rounded-xl px-2 text-sm transition-colors duration-150 lg:min-h-10",
                       collapsed && "lg:justify-center lg:px-0",
                       active
-                        ? "bg-navy-900/[0.06] font-semibold text-navy-900"
+                        ? "bg-hue-soft font-semibold text-navy-900"
                         : "font-medium text-graphite-600 hover:bg-graphite-100 hover:text-graphite-900",
                     )}
                   >
-                    {active && <span aria-hidden="true" className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-accent-600" />}
-                    <Icon name={i.icon} className={active ? "text-accent-700" : "text-graphite-500 group-hover:text-graphite-700"} />
+                    <span
+                      className={cx(
+                        "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-hue-ink transition-transform duration-300 ease-spring group-hover:-rotate-6 group-hover:scale-110",
+                        active ? "bg-white shadow-e1" : "bg-hue-soft",
+                      )}
+                    >
+                      <Icon name={i.icon} size="sm" />
+                    </span>
                     <span className={cx("truncate", collapsed && "lg:sr-only")}>{i.label}</span>
                   </Link>
                 </li>
@@ -199,11 +207,11 @@ export function AssistantTabButton({ active }: { active: boolean }) {
     >
       <span
         className={cx(
-          "-mt-6 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-b from-navy-800 to-navy-950 text-white shadow-e3 ring-4 ring-white transition-transform duration-150 ease-standard group-active:scale-95",
-          active && "from-accent-600 to-accent-700",
+          "-mt-6 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-b from-accent-500 to-accent-700 text-white shadow-e3 ring-4 ring-white transition-transform duration-300 ease-spring group-active:scale-90",
+          active && "from-navy-800 to-navy-950",
         )}
       >
-        <Icon name="ai" size="lg" />
+        <Icon name="ai" size="lg" className="animate-bob" />
       </span>
       <span className={cx(active && "text-navy-900")}>Assistant</span>
     </Link>
@@ -217,11 +225,12 @@ function TabLink({ item, active }: { item: NavItem; active: boolean }) {
       href={item.href}
       aria-current={active ? "page" : undefined}
       className={cx(
-        "flex min-h-16 flex-col items-center justify-center gap-0.5 text-[0.6875rem] font-medium transition-colors duration-150",
-        active ? "text-navy-900" : "text-graphite-500",
+        hueClass[pageLook(item.href).hue],
+        "group flex min-h-16 flex-col items-center justify-center gap-0.5 text-[0.6875rem] font-medium transition-colors duration-150",
+        active ? "font-semibold text-navy-900" : "text-graphite-600",
       )}
     >
-      <span className={cx("flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-200", active && "bg-accent-50 text-accent-700")}>
+      <span className={cx("flex h-8 w-14 items-center justify-center rounded-full transition-[transform,background-color] duration-300 ease-spring group-active:scale-90", active && "animate-pop bg-hue-soft text-hue-ink")}>
         <Icon name={item.icon} />
       </span>
       {item.label}
@@ -349,20 +358,19 @@ function MoreSheet({
           return (
             <section key={`${g.label}-${gi}`}>
               <h3 className="mb-1.5 px-2 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-graphite-500">{g.label}</h3>
-              <ul className="divide-y divide-graphite-200 overflow-hidden rounded-[var(--radius-card)] border border-graphite-200 bg-white">
+              <ul className="stagger grid grid-cols-3 gap-2.5 min-[420px]:grid-cols-4">
                 {items.map((i) => (
-                  <li key={i.href}>
+                  <li key={i.href} className={hueClass[pageLook(i.href).hue]}>
                     <Link
                       prefetch={false}
                       href={i.href}
                       aria-current={isActive(pathname, i) ? "page" : undefined}
-                      className="flex min-h-12 items-center gap-3 px-4 text-[0.9375rem] text-graphite-900 active:bg-graphite-100"
+                      className="flex h-full min-h-24 flex-col items-center justify-start gap-2 rounded-2xl bg-hue-soft px-1.5 py-3 text-center text-xs font-semibold leading-4 text-navy-900 transition-transform duration-200 ease-spring active:scale-95 aria-[current=page]:ring-2 aria-[current=page]:ring-hue-ink"
                     >
-                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-graphite-100 text-graphite-700">
-                        <Icon name={i.icon} size="sm" />
+                      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-hue-ink shadow-e1">
+                        <Icon name={i.icon} />
                       </span>
-                      <span className="flex-1">{i.label}</span>
-                      <Icon name="separator" size="sm" className="text-graphite-400" />
+                      {i.label}
                     </Link>
                   </li>
                 ))}

@@ -661,3 +661,21 @@ A UI change is done only when every line is true or marked `NOT VERIFIED: <reaso
 | Automated accessibility scan (axe) | Not installed in the repo |
 | Screen-reader behaviour | Not tested |
 | Tamil rendering | No Tamil strings exist yet; the +40 percent budget is a planning rule |
+
+## m. Visual system v3 (2026-12): "a shop that is alive"
+
+Founder direction: creative on every page, small animations everywhere, energy of the best Indian quick-commerce apps
+(patterns studied, nothing copied: tile grids, one colour per area, bold numbers, bottom sheets, sticky cart bars,
+instant tap feedback). v3 overrides older "restrained, one accent" rules in this file where they conflict.
+
+| Piece | Rule |
+|---|---|
+| Hue per area | `src/lib/page-look.ts` maps every admin path to one hue + one scene. `hue-*` on a parent, then `bg-hue-soft` (surface), `bg-hue` (shapes), `text-hue-ink` (text, AA). Never text in `hue`. Status colours stay semantic, never a hue |
+| Scenes | `src/components/art.tsx`: original geometric SVG, one looping movement, `aria-hidden`, no text and no number |
+| Page header | `PageHeader` renders the coloured band by itself. One per page |
+| Numbers | `StatGroup`/`StatTile`: coloured tiles, 2 across on phones |
+| Entry | Page rises once (`template.tsx`); grids use `stagger`; below-the-fold blocks use `reveal` |
+| Touch | Buttons, tiles and cards spring on press (`ease-spring`, `active:scale-95`) |
+| Auth | Navy stage, connected scenes and the shop buddy: looks at the field, closes its shutter while a password is typed |
+| Phones | Full-width controls, horizontal chip rows, bottom sheets, primary action in thumb reach |
+| Never | Invented numbers, copied brand assets, motion that delays a task, motion under reduced-motion, loops on data |

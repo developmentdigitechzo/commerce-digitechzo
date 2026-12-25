@@ -11,16 +11,17 @@ import { SubmitButton } from "@/components/submit-button";
 export function VerifyBanner({ email, delivery }: { email: string; delivery: "fake" | "not_configured" }) {
   const [state, action] = useActionState(resendVerificationAction, { ok: false });
   return (
-    <div role="region" aria-label="Email not confirmed" data-testid="verify-banner" className="border-b border-warning-700/30 bg-warning-50 px-4 py-2.5 text-sm text-warning-700 sm:px-6">
-      <div className="mx-auto flex max-w-6xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+    <div role="region" aria-label="Email not confirmed" data-testid="verify-banner" className="border-b border-warning-700/30 bg-warning-50 px-4 py-1.5 text-[0.8125rem] leading-5 text-warning-700 sm:px-6">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
         <p>
-          <strong>Email not confirmed.</strong> {email} is not confirmed yet. You can keep working; inviting teammates needs a confirmed address.
-          {delivery === "not_configured" && " Email sending is not connected on this server yet, so no message can be delivered."}
-          {delivery === "fake" && " Test mode: emails are saved to a developer inbox and not delivered."}
+          <strong title={email}>Email not confirmed.</strong> Needed only to invite teammates.
+          {delivery === "not_configured" && " Email sending is not connected yet, so nothing can be delivered."}
+          {delivery === "fake" && " Test mode: emails are saved, not delivered."}
         </p>
         <form action={action} className="shrink-0">
           <SubmitButton variant="secondary" size="sm" pendingLabel="Queuing…">
-            Send confirmation link again
+            <span className="sm:hidden">Send again</span>
+            <span className="hidden sm:inline">Send confirmation link again</span>
           </SubmitButton>
         </form>
       </div>
