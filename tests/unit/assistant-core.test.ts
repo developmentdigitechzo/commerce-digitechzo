@@ -255,3 +255,14 @@ describe("speech-to-text wrapper", () => {
     expect(e2).toHaveBeenCalledWith("not_configured");
   });
 });
+
+describe("safe-http endpoint check", () => {
+  it("refuses a public-looking name that resolves to an internal address, accepts a public one", async () => {
+    const { assertPublicEndpoint } = await import("@/server/security/safe-http");
+    const internal = async () => [{ address: "169.254.169.254", family: 4 as const }];
+    const pub = async () => [{ address: "93.184.216.34", family: 4 as const }];
+    await expect(assertPublicEndpoint("https://ai.example.test/v1", { resolve: internal })).rejects.toMatchObject({ reason: "blocked_address" });
+    await expect(assertPublicEndpoint("https://ai.example.test/v1", { resolve: pub })).resolves.toBeInstanceOf(URL);
+    await expect(assertPublicEndpoint("http://ai.example.test/v1", { resolve: pub })).rejects.toBeTruthy();
+  });
+});

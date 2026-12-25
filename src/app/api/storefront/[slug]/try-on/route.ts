@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/server/db/client";
 import { logger } from "@/server/logging";
 import { isLookupSlug } from "@/lib/storefront-routing";
-import { isSameOrigin } from "@/server/media/http";
+import { isSameOrigin, readLimitedBody } from "@/server/media/http";
 import { isDomainError } from "@/server/modules/errors";
 import { TRY_ON_MAX_BYTES, runTryOn } from "@/server/modules/ai-features";
 import { getPublicStoreBySlug } from "@/server/modules/stores";
@@ -30,7 +30,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
     const db = await getDb();
     const store = isLookupSlug(slug) ? await getPublicStoreBySlug(db, slug) : null;
     if (!store || store.status !== "active") return json({ ok: false, message: "Try-on is not available for this product." }, 404);
-    const form = await req.formData();
+    // Read with a hard byte cap (a chunked request has no content-length) before parsing the form.
+    const raw = await readLimitedBody(req, TRY_ON_MAX_BYTES + 4096);
+    const form = await new Request(req.url, { method: "POST", headers: req.headers, body: raw as BodyInit }).formData();
     const photo = form.get("photo");
     if (!(photo instanceof Blob)) return json({ ok: false, message: "Choose a photo first." }, 400);
     if (photo.size > TRY_ON_MAX_BYTES) return json({ ok: false, message: "That photo is too large." }, 413);

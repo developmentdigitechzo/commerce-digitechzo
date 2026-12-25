@@ -205,3 +205,43 @@ export async function safePostJson(rawUrl: string, opts: SafePostOptions, deps: 
   if (res.body.length > (opts.maxBytes ?? 1_000_000)) throw new SafeHttpError("too_large", "The response was larger than allowed.");
   return { status: res.status, body: res.body };
 }
+
+/**
+ * For callers that must keep using `fetch` (multipart bodies, provider SDK-like clients): checks that the URL is a
+ * public https address AND that every address its name resolves to is public. Not pinned, so it narrows but does not
+ * remove DNS-rebinding; prefer `safePostJson` where the body is JSON. Skipped under Vitest, which has no network.
+ */
+export async function assertPublicEndpoint(rawUrl: string, deps: SafeHttpDeps = {}): Promise<URL> {
+  const url = parseSafeUrl(rawUrl);
+  if (process.env.VITEST && !deps.resolve) return url;
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  if (net.isIP(host)) return url;
+  let addresses: ResolvedAddress[];
+  try {
+    addresses = await (deps.resolve ?? systemResolver)(host);
+  } catch {
+    throw new SafeHttpError("dns_failed", "The host name could not be found.");
+  }
+  if (addresses.length === 0) throw new SafeHttpError("dns_failed", "The host name could not be found.");
+  if (addresses.some((a) => isBlockedAddress(a.address))) throw new SafeHttpError("blocked_address", "That address is private or reserved and cannot be used.");
+  return url;
+}
+
+/** Reads a fetch Response body as JSON, stopping at `maxBytes` even when no content-length was sent. */
+export async function readJsonCapped(res: Response, maxBytes: number): Promise<unknown> {
+  const reader = res.body?.getReader();
+  if (!reader) throw new SafeHttpError("network", "Empty response.");
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      throw new SafeHttpError("too_large", "The response was larger than allowed.");
+    }
+    chunks.push(value);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+}

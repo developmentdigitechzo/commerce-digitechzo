@@ -10,6 +10,7 @@
  * of provider-chosen addresses).
  */
 import type { ProviderErrorCategory } from "@/server/ai/types";
+import { assertPublicEndpoint, readJsonCapped } from "@/server/security/safe-http";
 import type { TenantAiResolution } from "@/server/ai/tenant-provider";
 import { PRODUCT_ACCURACY_INSTRUCTION, StudioProviderError, type ImageStudioProvider, type StudioImageRequest, type StudioImageResult } from "./types";
 
@@ -25,7 +26,7 @@ function categoryForStatus(status: number): ProviderErrorCategory {
   return "permanent";
 }
 
-/** Only https endpoints (plain http is allowed for localhost outside production, for local test doubles). */
+/** Only https endpoints with a host name or public IP; internal names are refused (the DNS check runs per call). */
 export function assertSafeBaseUrl(raw: string): string {
   let u: URL;
   try {
@@ -33,8 +34,7 @@ export function assertSafeBaseUrl(raw: string): string {
   } catch {
     throw new StudioProviderError("permanent");
   }
-  const local = u.hostname === "localhost" || u.hostname === "127.0.0.1";
-  if (u.protocol !== "https:" && !(u.protocol === "http:" && local && process.env.NODE_ENV !== "production")) throw new StudioProviderError("permanent");
+  if (u.protocol !== "https:") throw new StudioProviderError("permanent");
   if (u.username || u.password) throw new StudioProviderError("permanent");
   return u.toString().replace(/\/+$/, "");
 }
@@ -42,6 +42,7 @@ export function assertSafeBaseUrl(raw: string): string {
 async function call(url: string, init: RequestInit, signal: AbortSignal): Promise<unknown> {
   let res: Response;
   try {
+    if (!url.startsWith(GEMINI_BASE)) await assertPublicEndpoint(url);
     res = await fetch(url, { ...init, signal, redirect: "error" });
   } catch {
     throw new StudioProviderError(signal.aborted ? "timeout" : "transient");
@@ -50,7 +51,7 @@ async function call(url: string, init: RequestInit, signal: AbortSignal): Promis
   const len = Number(res.headers.get("content-length") ?? 0);
   if (len > MAX_RESPONSE_BYTES) throw new StudioProviderError("malformed");
   try {
-    return await res.json();
+    return await readJsonCapped(res, MAX_RESPONSE_BYTES);
   } catch {
     throw new StudioProviderError("malformed");
   }

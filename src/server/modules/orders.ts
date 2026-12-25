@@ -1092,7 +1092,7 @@ export async function orderIdForAccessToken(db: Db, storeId: string, token: stri
  * number plus the email or phone used at checkout. The order number alone proves nothing. Any mismatch
  * (wrong number, wrong proof, other store, bad input) is the same not_found. The calling route must
  * rate-limit this strictly and MUST strip contactName and shippingAddress: this path is guessable, so it
- * is limited to status and totals (see `toLimitedBuyerView`).
+ * is limited to status, totals and item names (see `toLimitedBuyerView`).
  */
 export async function getOrderForBuyer(db: Db, storeId: string, orderNumber: number | string, proof: string): Promise<BuyerOrderView> {
   const notFound = lookupNotFound;
@@ -1129,7 +1129,8 @@ export function toLimitedBuyerView(v: BuyerOrderView): LimitedBuyerOrderView {
   const { contactName: _n, shippingAddress: _a, ...rest } = v;
   void _n;
   void _a;
-  return rest;
+  // Guessable path (order number + an email or phone): also no tracking link, return reasons or store notes.
+  return { ...rest, tracking: null, returns: [], invoiceNumber: null };
 }
 
 export type { Quote };

@@ -4,6 +4,7 @@
  * the monthly cap, idempotency and the usage ledger apply. No call is made unless a key is configured.
  */
 import type { TenantAiResolution } from "../tenant-provider";
+import { assertPublicEndpoint, readJsonCapped } from "@/server/security/safe-http";
 import { ProviderError, type ProviderAdapter, type ProviderErrorCategory, type ProviderRequest, type ProviderResult } from "../types";
 
 type Configured = Extract<TenantAiResolution, { configured: true }>;
@@ -17,8 +18,7 @@ function category(status: number): ProviderErrorCategory {
 
 function safeBase(raw: string): string {
   const u = new URL(raw);
-  const local = u.hostname === "localhost" || u.hostname === "127.0.0.1";
-  if (u.protocol !== "https:" && !(u.protocol === "http:" && local && process.env.NODE_ENV !== "production")) throw new ProviderError("permanent", "AI endpoint must use https");
+  if (u.protocol !== "https:") throw new ProviderError("permanent", "AI endpoint must use https");
   if (u.username || u.password) throw new ProviderError("permanent", "AI endpoint must not contain credentials");
   return u.toString().replace(/\/+$/, "");
 }
@@ -26,6 +26,7 @@ function safeBase(raw: string): string {
 async function post(url: string, headers: Record<string, string>, body: unknown, signal: AbortSignal): Promise<Record<string, unknown>> {
   let res: Response;
   try {
+    if (!url.startsWith("https://generativelanguage.googleapis.com")) await assertPublicEndpoint(url);
     res = await fetch(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body), signal, redirect: "error" });
   } catch {
     throw new ProviderError(signal.aborted ? "timeout" : "transient", "AI request did not complete");
@@ -33,7 +34,7 @@ async function post(url: string, headers: Record<string, string>, body: unknown,
   // Provider response bodies may echo prompts: only the status reaches our errors and logs.
   if (!res.ok) throw new ProviderError(category(res.status), `AI provider answered ${res.status}`);
   try {
-    return (await res.json()) as Record<string, unknown>;
+    return (await readJsonCapped(res, 2_000_000)) as Record<string, unknown>;
   } catch {
     throw new ProviderError("malformed", "AI provider sent an unreadable answer");
   }

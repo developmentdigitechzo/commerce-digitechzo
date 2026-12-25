@@ -399,10 +399,22 @@ async function resolveConfirmation(
   else {
     const idempotencyKey = `pending:${pending.id}`;
     outcome = await runAction(action, { db, ctx, activeStoreId: pending.storeId ?? env.activeStoreId, now, idempotencyKey, onStoreCreated: env.onStoreCreated }, parsed.data);
-    if (outcome.status === "done") await audit(db, ctx, action, outcome, { idempotencyKey, conversationId, confirmed: true, engine: "confirmation" });
+    if (outcome.status === "done") {
+      // The change has already happened. A failing log write must not turn it into a 500 "nothing changed"
+      // and leave the confirmation stuck in "executing": say so plainly and still close the confirmation.
+      try {
+        await audit(db, ctx, action, outcome, { idempotencyKey, conversationId, confirmed: true, engine: "confirmation" });
+      } catch {
+        outcome = { ...outcome, summary: `${outcome.summary} (The change is done, but the activity log entry could not be saved.)` };
+      }
+    }
   }
-  await finishPending(db, ctx, pending.id, outcome.status === "done" ? "executed" : "failed");
-  await saveConversationState(db, ctx, conversationId, { memory: null });
+  try {
+    await finishPending(db, ctx, pending.id, outcome.status === "done" ? "executed" : "failed");
+    await saveConversationState(db, ctx, conversationId, { memory: null });
+  } catch {
+    // Closing bookkeeping failed; the outcome above is still the truth and is what the merchant must see.
+  }
   return say(
     outcome.summary,
     outcome.status as TurnStatus,
