@@ -114,7 +114,7 @@ export function ProductPhotos({ storeId, productId, images, variants, canEdit, m
             { label: "Choose a photo", icon: "preview" as const, camera: false },
           ].map((o) => (
             <label
-              key={o.label}
+              key={o.camera ? "camera" : "file"}
               className={cx(
                 "relative flex min-h-24 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[1.25rem] border-2 border-dashed px-3 text-center text-sm font-semibold transition-transform duration-200 ease-spring focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-600 hover:-translate-y-0.5 active:scale-[0.97]",
                 o.camera ? "border-transparent bg-navy-900 text-white" : "border-hue bg-hue-soft text-hue-ink",
