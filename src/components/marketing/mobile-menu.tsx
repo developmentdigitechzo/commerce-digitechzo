@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { Icon } from "@/components/icons";
+import { tileHue } from "./look";
 import { HEADER_ACTIONS, HEADER_NAV, PRIMARY_CTAS } from "@/content/marketing/site";
 
 /**
@@ -30,7 +31,7 @@ export function MobileMenu() {
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
-  const item = "flex min-h-12 items-center rounded-md px-3 text-base text-graphite-900 hover:bg-graphite-100";
+  const item = "flex min-h-12 items-center justify-between rounded-2xl px-4 text-xl font-bold tracking-[-0.02em] text-navy-900 transition-transform duration-200 ease-spring hover:bg-hue-soft active:scale-[0.97] aria-[current=page]:bg-hue-soft aria-[current=page]:text-hue-ink";
 
   return (
     <details ref={ref} className="group lg:hidden" data-testid="mobile-menu">
@@ -43,11 +44,12 @@ export function MobileMenu() {
       </summary>
       <div className="absolute inset-x-0 top-full max-h-[calc(100dvh-4rem)] overflow-y-auto border-b border-graphite-200 bg-white px-5 pb-6 pt-2 shadow-lg">
         <nav aria-label={HEADER_ACTIONS.mobileNavLabel}>
-          <ul className="flex flex-col">
-            {HEADER_NAV.map((l) => (
-              <li key={l.href}>
+          <ul className="stagger flex flex-col">
+            {HEADER_NAV.map((l, i) => (
+              <li key={l.href} className={tileHue(i)}>
                 <Link href={l.href} className={item} aria-current={pathname === l.href ? "page" : undefined}>
                   {l.label}
+                  <span aria-hidden="true" className="h-3 w-3 rounded-full bg-hue" />
                 </Link>
               </li>
             ))}
@@ -61,13 +63,13 @@ export function MobileMenu() {
         <div className="mt-3 flex flex-col gap-2">
           <Link
             href={PRIMARY_CTAS.create.href}
-            className="inline-flex min-h-12 items-center justify-center rounded-md bg-navy-900 px-4 text-base font-medium text-white hover:bg-navy-800"
+            className="inline-flex min-h-12 items-center justify-center rounded-2xl bg-navy-900 px-4 text-base font-semibold text-white hover:bg-navy-800"
           >
             {PRIMARY_CTAS.create.label}
           </Link>
           <Link
             href={PRIMARY_CTAS.connect.href}
-            className="inline-flex min-h-12 items-center justify-center rounded-md border border-graphite-300 bg-white px-4 text-base font-medium text-navy-900 hover:bg-graphite-100"
+            className="inline-flex min-h-12 items-center justify-center rounded-2xl border-2 border-navy-900 bg-white px-4 text-base font-semibold text-navy-900 hover:bg-graphite-100"
           >
             {PRIMARY_CTAS.connect.label}
           </Link>

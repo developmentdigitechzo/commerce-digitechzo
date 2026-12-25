@@ -4,7 +4,7 @@ import { HEADER_ACTIONS, HEADER_NAV } from "@/content/marketing/site";
 import { MobileMenu } from "./mobile-menu";
 
 const navLink =
-  "inline-flex min-h-11 items-center whitespace-nowrap rounded-md px-2.5 text-sm text-graphite-700 transition-colors hover:bg-graphite-100 hover:text-navy-900 xl:px-3";
+  "inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-2.5 text-sm font-medium text-graphite-700 transition-[background-color,color,transform] duration-200 ease-spring hover:bg-accent-50 hover:text-navy-900 active:scale-95 xl:px-3";
 
 /** Skip link; its target is `#main`. MarketingShell renders both. */
 export function SkipLink() {
@@ -21,7 +21,7 @@ export function SkipLink() {
 /** Public site header: desktop navigation from `lg`, a disclosure menu that needs no JavaScript below it. Usage: `<SiteHeader />`. */
 export function SiteHeader() {
   return (
-    <header className="sticky top-0 z-40 border-b border-graphite-200/80 bg-white/85 backdrop-blur-xl backdrop-saturate-150">
+    <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-xl backdrop-saturate-150">
       <div className="relative mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-5">
         <Link href="/" aria-label={HEADER_ACTIONS.homeLabel} className="inline-flex min-h-11 items-center rounded-md">
           <Logo className="text-navy-900" />
@@ -45,7 +45,7 @@ export function SiteHeader() {
           </Link>
           <Link
             href={HEADER_ACTIONS.start.href}
-            className="inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-md bg-navy-900 px-4 text-sm font-medium text-white transition-colors hover:bg-navy-800"
+            className="inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-full bg-navy-900 px-5 text-sm font-semibold text-white transition-[background-color,transform] duration-200 ease-spring hover:bg-navy-800 active:scale-95"
           >
             {HEADER_ACTIONS.start.label}
           </Link>

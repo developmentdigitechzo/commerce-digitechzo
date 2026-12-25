@@ -36,7 +36,7 @@ export function VerifyForm() {
       <button
         type="button"
         onClick={() => setMode(mode === "app" ? "recovery" : "app")}
-        className="inline-flex min-h-11 items-center justify-center rounded-md px-2 text-sm font-medium text-accent-700 underline hover:bg-graphite-100"
+        className="inline-flex min-h-11 items-center justify-center rounded-full px-2 text-sm font-medium text-accent-700 underline hover:bg-graphite-100"
       >
         {mode === "app" ? "Lost your phone? Use a recovery code" : "Use the code from my app instead"}
       </button>

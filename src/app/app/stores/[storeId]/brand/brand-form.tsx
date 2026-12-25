@@ -2,14 +2,18 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { saveBrandAction, type BrandFormState } from "@/server/actions/brand";
-import { Alert, Card, Disclosure, Field, Input, Select, SectionTitle, inputClass } from "@/components/ui";
+import { Alert, Disclosure, Field, Input, Select, StickyActions, inputClass } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 import { StatusGlyph } from "@/components/icons";
 import { BRAND_VOICES, CONTENT_LANGUAGES, LIMITS, type BrandProfileContent } from "@/lib/brand-profile";
+import { Panel, PickTick, pickClass } from "@/components/studio/panel";
+import { VoiceFace } from "@/components/studio/scenes";
+import { BrandPreview } from "./brand-preview";
 import { ChipInput } from "./chip-input";
 import { ColourList } from "./colour-list";
 import { S } from "./strings";
 
+const VOICE_HUES: Record<string, string> = { friendly: "hue-coral", professional: "hue-sky", luxury: "hue-violet", playful: "hue-pink", simple: "hue-green" };
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 export function BrandForm({
@@ -67,13 +71,16 @@ export function BrandForm({
   const status = dirty ? S.statusUnsaved : wasSaved ? S.statusSaved : S.statusNever;
 
   return (
-    <form action={action} className="flex flex-col gap-5" noValidate>
+    <form action={action} className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]" noValidate>
+      <div className="min-w-0 lg:sticky lg:top-20 lg:order-last">
+        <BrandPreview draft={draft} />
+      </div>
+      <div className="flex min-w-0 flex-col gap-6">
       <input type="hidden" name="storeId" value={storeId} />
       <input type="hidden" name="expectedVersion" value={baseVersion} />
 
-      <Card>
-        <div className="flex flex-col gap-4 px-4 py-4">
-          <SectionTitle icon="storefront">{S.basics}</SectionTitle>
+      <Panel hue="pink" scene="shop" title={S.basics}>
+        <div className="flex flex-col gap-5">
           <Field label={S.brandName} name="brandName" error={fe.brandName}>
             <Input name="brandName" value={draft.brandName} maxLength={LIMITS.brandName} disabled={ro} invalid={!!fe.brandName} onChange={(e) => set("brandName", e.target.value)} />
           </Field>
@@ -84,21 +91,23 @@ export function BrandForm({
             <Input name="industry" value={draft.industry ?? ""} maxLength={LIMITS.industry} disabled={ro} invalid={!!fe.industry} onChange={(e) => set("industry", e.target.value || null)} />
           </Field>
         </div>
-      </Card>
+      </Panel>
 
-      <Card>
-        <div className="flex flex-col gap-4 px-4 py-4">
+      <Panel hue="marigold" scene="customers" title={S.voiceTitle}>
+        <div className="flex flex-col gap-6">
           <fieldset disabled={ro}>
-            <legend className="mb-2 text-sm font-semibold text-navy-900">{S.voiceTitle}</legend>
-            <div className="grid gap-2 sm:grid-cols-2">
+            <legend className="sr-only">{S.voiceTitle}</legend>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {BRAND_VOICES.map((v) => (
                 <label
                   key={v}
-                  className="relative flex min-h-14 cursor-pointer flex-col justify-center rounded-md border border-graphite-300 bg-white px-3 py-2 has-[:checked]:border-accent-600 has-[:checked]:ring-2 has-[:checked]:ring-accent-600 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent-600"
+                  className={`${VOICE_HUES[v]} ${pickClass} flex flex-col p-4`}
                 >
                   <input type="radio" name="voice" value={v} checked={draft.voice === v} onChange={() => set("voice", v)} className="sr-only" />
-                  <span className="text-sm font-medium text-graphite-900">{S.voiceNames[v]}</span>
-                  <span className="text-xs text-graphite-500">{S.voiceHints[v]}</span>
+                  <PickTick />
+                  <VoiceFace voice={v} className="mb-3 h-16 w-16 transition-transform duration-300 ease-spring group-hover/pick:-rotate-6 group-has-[:checked]/pick:scale-110" />
+                  <span className="text-lg font-bold leading-6 tracking-[-0.02em] text-navy-900">{S.voiceNames[v]}</span>
+                  <span className="mt-0.5 text-[0.8125rem] leading-[1.125rem] text-graphite-700">{S.voiceHints[v]}</span>
                 </label>
               ))}
             </div>
@@ -108,11 +117,10 @@ export function BrandForm({
             {textarea("toneNote", LIMITS.toneNote, 2)}
           </Field>
         </div>
-      </Card>
+      </Panel>
 
-      <Card>
-        <div className="flex flex-col gap-4 px-4 py-4">
-          <SectionTitle icon="customers">{S.audienceTitle}</SectionTitle>
+      <Panel hue="sky" scene="money" title={S.audienceTitle}>
+        <div className="flex flex-col gap-5">
           <Field label={S.targetAudience} name="targetAudience" error={fe.targetAudience} hint={S.targetAudienceHint}>
             {textarea("targetAudience", LIMITS.targetAudience)}
           </Field>
@@ -129,24 +137,23 @@ export function BrandForm({
             </Select>
           </Field>
         </div>
-      </Card>
+      </Panel>
 
-      <Card>
-        <div className="flex flex-col gap-4 px-4 py-4">
-          <SectionTitle icon="info">{S.claimsTitle}</SectionTitle>
+      <Panel hue="green" scene="count" title={S.claimsTitle}>
+        <div className="flex flex-col gap-6">
           <ChipInput label={S.approvedClaims} hint={S.approvedHint} name="approvedClaims" values={draft.approvedClaims} onChange={(v) => set("approvedClaims", v)} max={LIMITS.claims} maxLength={LIMITS.claimMax} error={fe.approvedClaims} disabled={ro} />
           <ChipInput label={S.prohibitedClaims} hint={S.prohibitedHint} name="prohibitedClaims" values={draft.prohibitedClaims} onChange={(v) => set("prohibitedClaims", v)} max={LIMITS.claims} maxLength={LIMITS.claimMax} error={fe.prohibitedClaims} disabled={ro} />
           <label className="flex min-h-11 items-start gap-3 text-sm">
-            <input type="checkbox" name="regulatedCategory" checked={draft.regulatedCategory} disabled={ro} onChange={(e) => set("regulatedCategory", e.target.checked)} className="mt-0.5 h-5 w-5 accent-accent-600" />
+            <input type="checkbox" name="regulatedCategory" checked={draft.regulatedCategory} disabled={ro} onChange={(e) => set("regulatedCategory", e.target.checked)} className="mt-0.5 h-6 w-6 shrink-0 accent-navy-900" />
             <span>
               <span className="font-medium text-graphite-900">{S.regulated}</span>
               <span className="block text-xs text-graphite-500">{S.regulatedHint}</span>
             </span>
           </label>
         </div>
-      </Card>
+      </Panel>
 
-      <Disclosure summary={S.advancedTitle}>
+      <Disclosure summary={S.advancedTitle} className="!rounded-[var(--radius-card)] shadow-e1">
         <div className="flex flex-col gap-4">
           <ColourList values={draft.brandColours} onChange={(v) => set("brandColours", v)} max={LIMITS.colours} error={fe.brandColours} disabled={ro} />
           <Field label={S.visualStyle} name="visualStyle" error={fe.visualStyle} hint={S.visualStyleHint}>
@@ -171,14 +178,15 @@ export function BrandForm({
       {ro ? (
         <Alert tone="info">{S.readOnly}</Alert>
       ) : (
-        <div className="sticky bottom-0 -mx-1 flex flex-wrap items-center gap-3 border-t border-graphite-200 bg-white/95 px-1 py-3">
-          <SubmitButton pendingLabel={S.saving}>{S.save}</SubmitButton>
+        <StickyActions className="max-md:!-mx-4 max-md:!px-4 md:!sticky md:!bottom-4 md:z-20 md:items-center md:rounded-[var(--radius-card)] md:!bg-white/95 md:!px-4 md:!py-3 md:shadow-e3">
           <span data-testid="save-status" role="status" className={`flex items-center gap-1.5 text-sm ${dirty ? "text-warning-700" : "text-graphite-700"}`}>
             <StatusGlyph icon={dirty ? "alert" : wasSaved ? "check" : "circle"} size="sm" />
             {status}
           </span>
-        </div>
+          <SubmitButton pendingLabel={S.saving}>{S.save}</SubmitButton>
+        </StickyActions>
       )}
+      </div>
     </form>
   );
 }

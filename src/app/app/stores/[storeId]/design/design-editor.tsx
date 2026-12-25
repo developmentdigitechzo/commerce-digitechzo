@@ -2,7 +2,9 @@
 
 import { useActionState, useEffect, useMemo, useState } from "react";
 import { publishAction, rollbackAction, saveDraftAction } from "@/server/actions/design";
-import { Alert, Card, cx, inputClass, SectionTitle } from "@/components/ui";
+import { MiniStore, SectionWire } from "@/components/studio/mini-store";
+import { Panel, PickTick, pickClass } from "@/components/studio/panel";
+import { Alert, cx, inputClass } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 import { Icon } from "@/components/icons";
 import { SECTION_LIBRARY, UNAVAILABLE_SECTIONS } from "@/lib/design/sections";
@@ -44,6 +46,18 @@ interface Props {
   storeIsLive: boolean;
 }
 
+const SECTION_HUES: Record<string, string> = {
+  hero: "hue-coral",
+  category_nav: "hue-marigold",
+  featured_products: "hue-pink",
+  collection_grid: "hue-violet",
+  new_arrivals: "hue-sky",
+  best_sellers: "hue-green",
+  promo_banner: "hue-coral",
+  brand_story: "hue-violet",
+  trust: "hue-green",
+};
+
 const norm = (c: HomeConfig) => canonicalJson(c);
 
 export function DesignEditor(p: Props) {
@@ -83,8 +97,10 @@ export function DesignEditor(p: Props) {
     });
 
   const visByKey = new Map(p.states.map((s) => [s.key, s]));
+  const tokens = (p.pack.palettes.find((x) => x.id === config.paletteId) ?? p.pack.palettes[0]!).tokens;
+  const shown = config.sections.filter((s) => s.visible && (visByKey.get(s.key)?.show ?? true)).map((s) => ({ key: s.key, variant: s.variant }));
   return (
-    <div className="flex flex-col gap-5" data-testid="design-editor">
+    <div className="flex flex-col gap-6" data-testid="design-editor">
       <StatusBar dirty={dirty} liveVersion={p.liveVersion} unpublishedChanges={p.unpublishedChanges} />
       {dirty && (
         <Alert tone="warning">
@@ -102,23 +118,37 @@ export function DesignEditor(p: Props) {
         <input type="hidden" name="storeId" value={p.storeId} />
         <input type="hidden" name="config" value={JSON.stringify(config)} />
 
-        <Card>
-          <div className="border-b border-graphite-200 px-4 py-3">
-            <SectionTitle icon="storefront">{S.lookTitle}</SectionTitle>
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_17rem]">
+        <aside aria-label={S.sketchTitle} className="hue-violet min-w-0 rounded-[var(--radius-panel)] bg-hue-soft p-4 lg:sticky lg:top-20 lg:order-last">
+          <div className="flex items-center gap-4 lg:flex-col lg:items-stretch">
+            <div className="min-w-0 flex-1 lg:order-last">
+              <h2 className="text-lg font-bold leading-6 tracking-[-0.02em] text-navy-900">{S.sketchTitle}</h2>
+              <p className="mt-1 text-[0.8125rem] leading-[1.125rem] text-graphite-700">{S.sketchNote}</p>
+            </div>
+            {/* phone */}
+            <div aria-hidden="true" className="w-36 shrink-0 rounded-[1.6rem] bg-navy-900 p-1.5 shadow-e4 lg:mx-auto lg:w-56 lg:rounded-[2.1rem] lg:p-2">
+              <div className="h-52 overflow-y-auto rounded-[1.3rem] [scrollbar-width:none] lg:h-[26rem] lg:rounded-[1.65rem]" style={{ background: tokens.bg }}>
+                {shown.length > 0 ? (
+                  <MiniStore t={tokens} name={p.pack.name} font={p.pack.typography.display} sections={shown} size="clamp(0.42rem, 0.2rem + 0.4vw, 0.58rem)" />
+                ) : (
+                  <p className="p-4 text-xs" style={{ color: tokens.text }}>{S.sketchEmpty}</p>
+                )}
+              </div>
+            </div>
           </div>
-          <div className="grid gap-5 px-4 py-4 lg:grid-cols-2">
-            <fieldset>
-              <legend className="mb-2 text-sm font-medium text-graphite-900">{S.palette}</legend>
-              <div className="grid gap-2 sm:grid-cols-3">
+        </aside>
+        <div className="flex min-w-0 flex-col gap-6">
+        <Panel hue="pink" scene="settings" title={S.lookTitle}>
+          <div className="grid gap-5">
+            <fieldset className="min-w-0">
+              <legend className="mb-3 text-sm font-semibold text-navy-900">{S.palette}</legend>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {p.pack.palettes.map((pal) => (
-                  <label key={pal.id} className="flex min-h-11 cursor-pointer flex-col gap-2 rounded-md border border-graphite-300 bg-white p-2.5 has-[:checked]:border-accent-600 has-[:checked]:ring-2 has-[:checked]:ring-accent-600 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent-600">
-                    <input type="radio" name="paletteChoice" value={pal.id} checked={config.paletteId === pal.id} onChange={() => setConfig((c) => ({ ...c, paletteId: pal.id }))} className="sr-only" data-testid={`palette-${pal.id}`} />
-                    <span className="flex h-8 overflow-hidden rounded border border-graphite-200" aria-hidden="true">
-                      {[pal.tokens.bg, pal.tokens.surface, pal.tokens.primary, pal.tokens.accent].map((c, i) => (
-                        <span key={i} className="flex-1" style={{ background: c }} />
-                      ))}
-                    </span>
-                    <span className="text-sm font-medium text-graphite-900">{pal.label}</span>
+                  <label key={pal.id} className={cx(pickClass, "flex min-h-11 flex-col gap-2.5 p-2.5")}>
+                    <input type="radio" name="paletteChoice" value={pal.id} checked={config.paletteId === pal.id} onChange={() => setConfig((c) => ({ ...c, paletteId: pal.id }))} className="absolute inset-0 z-[1] h-full w-full cursor-pointer opacity-0" data-testid={`palette-${pal.id}`} />
+                    <PickTick />
+                    <MiniStore t={pal.tokens} sections={[{ key: "hero", variant: "split" }]} size="0.46rem" className="rounded-xl ring-1 ring-navy-900/10" />
+                    <span className="px-1 pb-0.5 text-sm font-bold text-navy-900">{pal.label}</span>
                   </label>
                 ))}
               </div>
@@ -133,7 +163,7 @@ export function DesignEditor(p: Props) {
               </select>
             </div>
           </div>
-          <div className="border-t border-graphite-200 px-4 py-3">
+          <div className="mt-5 border-t border-graphite-200 pt-2">
             <details>
               <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-graphite-900">{S.imageryTitle}</summary>
               <dl className="mt-1 grid gap-2 text-sm text-graphite-700 sm:grid-cols-3">
@@ -144,14 +174,14 @@ export function DesignEditor(p: Props) {
               <p className="mt-2 text-sm text-graphite-700" data-testid="image-unavailable">{S.imageNotAvailable}</p>
             </details>
           </div>
-        </Card>
+        </Panel>
 
         <div>
-          <h2 className="text-sm font-semibold text-navy-900">{S.sectionsTitle}</h2>
-          <p className="mt-1 text-sm text-graphite-700">{S.sectionsIntro}</p>
+          <h2 className="text-headline text-navy-900">{S.sectionsTitle}</h2>
+          <p className="mt-1.5 text-sm leading-6 text-graphite-700">{S.sectionsIntro}</p>
         </div>
 
-        <ol className="flex flex-col gap-3" data-testid="section-list">
+        <ol className="flex flex-col gap-4" data-testid="section-list">
           {config.sections.map((s, i) => {
             const def = SECTION_LIBRARY[s.key];
             const rule = p.pack.sections.find((r) => r.type === s.key);
@@ -160,41 +190,55 @@ export function DesignEditor(p: Props) {
             const err = (field: string) => errors[`sections.${i}.${field}`];
             const willShow = s.visible && (vis ? vis.show : true);
             return (
-              <li key={s.key} className="rounded-[var(--radius-card)] border border-graphite-200 bg-white" data-testid={`section-${s.key}`} data-visible={s.visible ? "true" : "false"}>
-                <div className="flex flex-wrap items-center gap-2 border-b border-graphite-200 px-3 py-2 sm:px-4">
-                  <div className="min-w-0 flex-1">
-                    <h3 className="text-sm font-semibold text-navy-900">{def.label}</h3>
-                    <p className="text-xs text-graphite-500">{def.description}</p>
-                  </div>
-                  <span className={cx("inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium", willShow ? "border-success-700/20 bg-success-50 text-success-700" : "border-graphite-200 bg-graphite-100 text-graphite-700")} data-testid={`state-${s.key}`}>
-                    {willShow ? S.showing : S.willNotShow}
+              <li key={s.key} className={cx(SECTION_HUES[s.key], "overflow-hidden rounded-[var(--radius-panel)] shadow-e2 transition-colors duration-300", s.visible ? "bg-white" : "bg-graphite-100")} data-testid={`section-${s.key}`} data-visible={s.visible ? "true" : "false"}>
+                <div className={cx("flex flex-wrap items-center gap-x-4 gap-y-3 p-3 sm:p-4", s.visible && "bg-hue-soft")}>
+                  <span aria-hidden="true" className={cx("flex h-20 w-24 shrink-0 sm:w-28 items-center overflow-hidden rounded-2xl px-2.5 shadow-e2 transition-opacity duration-300", !s.visible && "opacity-40")} style={{ background: tokens.bg, fontSize: "0.42rem" }}>
+                    <span key={s.variant} className="block w-full animate-pop"><SectionWire type={s.key} variant={s.variant} t={tokens} /></span>
                   </span>
+                  <div className="min-w-0 flex-1 basis-44">
+                    <h3 className="text-lg font-bold leading-6 tracking-[-0.02em] text-navy-900">{def.label}</h3>
+                    <p className="text-[0.8125rem] leading-[1.125rem] text-graphite-700">{def.description}</p>
+                    <span className={cx("mt-1.5 inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold", willShow ? "bg-success-700 text-white" : "bg-white text-graphite-700 ring-1 ring-inset ring-graphite-300")} data-testid={`state-${s.key}`}>
+                      {willShow ? S.showing : S.willNotShow}
+                    </span>
+                  </div>
                   <div className="flex gap-1">
-                    <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label={S.moveUp(def.label)} data-testid={`up-${s.key}`} className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-graphite-300 bg-white text-graphite-700 hover:bg-graphite-50 disabled:opacity-40">
+                    <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label={S.moveUp(def.label)} data-testid={`up-${s.key}`} className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-white text-navy-900 shadow-e1 transition-transform duration-200 ease-spring hover:scale-110 active:scale-90 disabled:opacity-40 disabled:hover:scale-100">
                       <Icon name="expand" size="sm" className="rotate-180" />
                     </button>
-                    <button type="button" onClick={() => move(i, 1)} disabled={i === config.sections.length - 1} aria-label={S.moveDown(def.label)} data-testid={`down-${s.key}`} className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-graphite-300 bg-white text-graphite-700 hover:bg-graphite-50 disabled:opacity-40">
+                    <button type="button" onClick={() => move(i, 1)} disabled={i === config.sections.length - 1} aria-label={S.moveDown(def.label)} data-testid={`down-${s.key}`} className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-white text-navy-900 shadow-e1 transition-transform duration-200 ease-spring hover:scale-110 active:scale-90 disabled:opacity-40 disabled:hover:scale-100">
                       <Icon name="expand" size="sm" />
                     </button>
                   </div>
                 </div>
-                {!willShow && s.visible && vis?.reason && <p className="border-b border-graphite-200 bg-graphite-50 px-4 py-2 text-xs text-graphite-700" data-testid={`reason-${s.key}`}>{vis.reason}</p>}
-                {s.visible && willShow && vis?.reason && <p className="border-b border-graphite-200 bg-graphite-50 px-4 py-2 text-xs text-graphite-700">{vis.reason}</p>}
-                <div className="flex flex-col gap-4 px-3 py-4 sm:px-4">
-                  <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium text-graphite-900">
-                    <input type="checkbox" checked={s.visible} onChange={(e) => patch(i, (x) => ({ ...x, visible: e.target.checked }))} className="h-5 w-5 accent-[var(--color-accent-600)]" data-testid={`toggle-${s.key}`} />
+                {!willShow && s.visible && vis?.reason && <p className="px-5 pt-3 text-[0.8125rem] font-medium text-graphite-700" data-testid={`reason-${s.key}`}>{vis.reason}</p>}
+                {s.visible && willShow && vis?.reason && <p className="px-5 pt-3 text-[0.8125rem] font-medium text-graphite-700">{vis.reason}</p>}
+                <div className="px-4 pt-2 sm:px-5">
+                  <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-semibold text-navy-900">
+                    <input type="checkbox" checked={s.visible} onChange={(e) => patch(i, (x) => ({ ...x, visible: e.target.checked }))} className="h-6 w-6 accent-navy-900" data-testid={`toggle-${s.key}`} />
                     {S.show}
                   </label>
+                </div>
+                <details open={s.visible} className="group/edit px-4 pb-3 sm:px-5">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between rounded-xl text-sm font-semibold text-hue-ink [&::-webkit-details-marker]:hidden">
+                    {S.sectionEdit}
+                    <Icon name="expand" size="sm" className="transition-transform duration-300 ease-spring group-open/edit:rotate-180" />
+                  </summary>
+                  <div className="flex flex-col gap-5 pb-3 pt-2">
 
                   <fieldset>
                     <legend className="mb-2 text-sm font-medium text-graphite-900">{S.layout}</legend>
-                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                       {def.variants.filter((v) => rule?.allowedVariants.includes(v.id)).map((v) => (
-                        <label key={v.id} className="flex min-h-11 cursor-pointer gap-2 rounded-md border border-graphite-300 bg-white p-2.5 has-[:checked]:border-accent-600 has-[:checked]:ring-2 has-[:checked]:ring-accent-600 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent-600">
-                          <input type="radio" name={`variant-${s.key}`} value={v.id} checked={s.variant === v.id} onChange={() => patch(i, (x) => ({ ...x, variant: v.id }))} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent-600)]" data-testid={`variant-${s.key}-${v.id}`} />
-                          <span className="min-w-0">
-                            <span className="block text-sm font-medium text-graphite-900">{v.label}</span>
-                            <span className="block text-xs text-graphite-500">{v.description}</span>
+                        <label key={v.id} className={cx(pickClass, "flex min-h-11 flex-col gap-2.5 p-2.5")}>
+                          <PickTick />
+                          <span aria-hidden="true" className="flex h-24 items-center overflow-hidden rounded-xl px-3 ring-1 ring-navy-900/10" style={{ background: tokens.bg, fontSize: "0.48rem" }}>
+                            <span className="block w-full"><SectionWire type={s.key} variant={v.id} t={tokens} /></span>
+                          </span>
+                          <input type="radio" name={`variant-${s.key}`} value={v.id} checked={s.variant === v.id} onChange={() => patch(i, (x) => ({ ...x, variant: v.id }))} className="absolute inset-0 z-[1] h-full w-full cursor-pointer opacity-0" data-testid={`variant-${s.key}-${v.id}`} />
+                          <span className="min-w-0 px-1 pb-1">
+                            <span className="block text-sm font-bold text-navy-900">{v.label}</span>
+                            <span className="mt-0.5 block text-xs leading-4 text-graphite-700">{v.description}</span>
                           </span>
                         </label>
                       ))}
@@ -251,17 +295,16 @@ export function DesignEditor(p: Props) {
                       onChange={(v) => content(i, { categorySlugs: v })}
                     />
                   )}
-                </div>
+                  </div>
+                </details>
               </li>
             );
           })}
         </ol>
 
-        <Card>
-          <div className="border-b border-graphite-200 px-4 py-3">
-            <SectionTitle>{S.unavailableTitle}</SectionTitle>
-          </div>
-          <div className="px-4 py-3">
+        <section className="rounded-[var(--radius-panel)] border-2 border-dashed border-graphite-300 p-5">
+          <h2 className="text-lg font-bold tracking-[-0.02em] text-navy-900">{S.unavailableTitle}</h2>
+          <div>
             <p className="text-sm text-graphite-700">{S.unavailableNote}</p>
             <ul className="mt-2 flex flex-col gap-1 text-sm text-graphite-900" data-testid="unavailable-sections">
               {UNAVAILABLE_SECTIONS.map((u) => (
@@ -269,21 +312,20 @@ export function DesignEditor(p: Props) {
               ))}
             </ul>
           </div>
-        </Card>
+        </section>
+        </div>
+        </div>
 
-        <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-3 border-t border-graphite-200 bg-white/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-md sm:border">
-          <SubmitButton pendingLabel={S.saving} disabled={!dirty}>{S.save}</SubmitButton>
-          <span className="text-sm text-graphite-700" aria-live="polite" data-testid="dirty-state">{dirty ? S.statusDraftUnsaved : S.statusDraftSaved}</span>
+        <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] bg-navy-900 px-4 py-3 text-white shadow-e4 md:bottom-4 md:mr-48">
+          <SubmitButton variant="secondary" pendingLabel={S.saving} disabled={!dirty}>{S.save}</SubmitButton>
+          <span className="order-first text-sm font-semibold text-white" aria-live="polite" data-testid="dirty-state">{dirty ? S.statusDraftUnsaved : S.statusDraftSaved}</span>
         </div>
       </form>
 
       <PreviewPanel storeId={p.storeId} dirty={dirty} savedKey={p.initial} categories={p.categories} products={p.products} />
 
-      <Card>
-        <div className="border-b border-graphite-200 px-4 py-3">
-          <SectionTitle>{S.publishTitle}</SectionTitle>
-        </div>
-        <div className="flex flex-col gap-3 px-4 py-4">
+      <Panel hue="green" scene="shop" side title={S.publishTitle}>
+        <div className="flex flex-col gap-3">
           <p className="text-sm text-graphite-700">{S.publishBody}</p>
           {!p.storeIsLive && <Alert tone="info">{S.storeNotPublished}</Alert>}
           {dirty && <p className="text-sm text-warning-700" data-testid="publish-needs-save">{S.publishNeedsSave}</p>}
@@ -297,7 +339,7 @@ export function DesignEditor(p: Props) {
             </SubmitButton>
           </form>
         </div>
-      </Card>
+      </Panel>
 
       <VersionHistory storeId={p.storeId} versions={p.versions} canPublish={p.canPublish} />
     </div>
@@ -305,7 +347,7 @@ export function DesignEditor(p: Props) {
 }
 
 function StatusBar({ dirty, liveVersion, unpublishedChanges }: { dirty: boolean; liveVersion: number | null; unpublishedChanges: boolean }) {
-  const chip = "inline-flex min-h-8 items-center rounded-md border px-2.5 text-xs font-medium";
+  const chip = "inline-flex min-h-9 items-center rounded-full border px-3.5 text-[0.8125rem] font-semibold";
   return (
     <ul className="flex flex-wrap gap-2" aria-label="Status" data-testid="design-status">
       <li className={cx(chip, dirty ? "border-warning-700/30 bg-warning-50 text-warning-700" : "border-success-700/20 bg-success-50 text-success-700")} data-testid="status-draft">
@@ -422,20 +464,17 @@ function Picker({ legend, hint, options, empty, selected, max, single, error, te
 function VersionHistory({ storeId, versions, canPublish }: { storeId: string; versions: VersionRow[]; canPublish: boolean }) {
   const [state, action] = useActionState(rollbackAction, { ok: false });
   return (
-    <Card>
-      <div className="border-b border-graphite-200 px-4 py-3">
-        <SectionTitle>{S.historyTitle}</SectionTitle>
-      </div>
-      <div className="flex flex-col gap-3 px-4 py-4">
+    <Panel hue="sky" scene="writing" side title={S.historyTitle}>
+      <div className="flex flex-col gap-3">
         {state.message && <Alert tone={state.ok ? "success" : "danger"}><span data-testid="rollback-message">{state.message}</span></Alert>}
         {versions.length === 0 ? (
           <p className="text-sm text-graphite-700" data-testid="history-empty">{S.historyEmpty}</p>
         ) : (
           <>
             <p className="text-xs text-graphite-500">{S.historyRestoreNote}</p>
-            <ul className="divide-y divide-graphite-200 rounded-md border border-graphite-200" data-testid="version-list">
+            <ul className="grid gap-2" data-testid="version-list">
               {versions.map((v) => (
-                <li key={v.version} className="flex flex-wrap items-center gap-3 px-3 py-2" data-testid={`version-${v.version}`}>
+                <li key={v.version} className={cx("flex min-h-14 flex-wrap items-center gap-3 rounded-2xl px-4 py-2.5", v.isLive ? "bg-hue-soft" : "bg-graphite-50")} data-testid={`version-${v.version}`}>
                   <span className="text-sm font-medium text-graphite-900">Version {v.version}</span>
                   <span className="text-xs text-graphite-500">{v.action === "rollback" ? S.historyRollback(v.restoredFrom) : S.historyPublish} · {new Date(v.createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</span>
                   {v.isLive && <span className="rounded-md border border-success-700/20 bg-success-50 px-2 py-0.5 text-xs font-medium text-success-700">{S.historyLive}</span>}
@@ -454,6 +493,6 @@ function VersionHistory({ storeId, versions, canPublish }: { storeId: string; ve
           </>
         )}
       </div>
-    </Card>
+    </Panel>
   );
 }

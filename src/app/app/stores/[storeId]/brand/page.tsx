@@ -5,8 +5,9 @@ import { can } from "@/server/tenancy/permissions";
 import { getStore } from "@/server/modules/stores";
 import { brandProfileCompleteness, getBrandProfile, listBrandVersions } from "@/server/modules/brand-profile";
 import { isDomainError } from "@/server/modules/errors";
-import { Alert, ButtonLink, Card, EmptyState, PageHeader, SectionTitle } from "@/components/ui";
-import { Icon } from "@/components/icons";
+import { ButtonLink, EmptyState, PageHeader } from "@/components/ui";
+import { Scene } from "@/components/art";
+import { Panel } from "@/components/studio/panel";
 import { formatDateTime } from "@/lib/format";
 import { BrandForm } from "./brand-form";
 import { RestoreForm } from "./restore-form";
@@ -38,45 +39,46 @@ export default async function BrandPage({ params }: { params: Promise<{ storeId:
   return (
     <>
       <PageHeader breadcrumb={crumbs} title={S.title} />
-      <div className="flex flex-col gap-5">
-        <p className="max-w-2xl text-sm text-graphite-700">{S.intro}</p>
-        <div className="flex flex-col gap-2" data-testid="brand-notes">
-          <Alert tone="info">
-            <span data-testid="privacy-note">{S.privacyNote}</span>
-          </Alert>
-          <p className="text-xs text-graphite-500">{S.notBuiltNote}</p>
-        </div>
-
-        <Card>
-          <div className="flex flex-col gap-2 px-4 py-4">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-sm font-semibold text-navy-900" data-testid="completeness">{S.completeness(completeness.percent)}</span>
-              <span className="text-xs text-graphite-500">{completeness.filled} of {completeness.total}</span>
+      <div className="flex flex-col gap-6">
+        <section className="hue-violet overflow-hidden rounded-[var(--radius-panel)] bg-white shadow-e2 lg:grid lg:grid-cols-[1fr_1.1fr]">
+          <div className="p-5 sm:p-7">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="text-[2.5rem] font-bold leading-none tracking-[-0.05em] text-navy-900" data-testid="completeness">{S.completeness(completeness.percent)}</span>
+              <span className="shrink-0 text-sm font-medium text-graphite-600 tabular">{completeness.filled} of {completeness.total}</span>
             </div>
-            <div className="h-2 overflow-hidden rounded-full bg-graphite-200" role="progressbar" aria-valuenow={completeness.percent} aria-valuemin={0} aria-valuemax={100} aria-label={S.completeness(completeness.percent)}>
-              <div className="h-full bg-accent-600" style={{ width: `${completeness.percent}%` }} />
+            <div className="stagger mt-5 flex h-9 gap-1.5" role="progressbar" aria-valuenow={completeness.percent} aria-valuemin={0} aria-valuemax={100} aria-label={S.completeness(completeness.percent)}>
+              {Array.from({ length: completeness.total }, (_, i) => (
+                <span key={i} className={`flex-1 rounded-lg ${i < completeness.filled ? "bg-hue" : "border-2 border-dashed border-graphite-300"}`} />
+              ))}
             </div>
-            <p className="text-xs text-graphite-700">
+            <p className="mt-4 text-sm leading-6 text-graphite-700">
               {completeness.missing.length === 0 ? S.allDone : `${S.missingTitle}: ${completeness.missing.join(", ")}.`}
             </p>
           </div>
-        </Card>
+          <div className="flex items-center gap-5 bg-hue-soft p-5 sm:p-7" data-testid="brand-notes">
+            <Scene name="ai" className="h-24 shrink-0 max-sm:hidden" />
+            <div>
+              <p className="text-base font-bold leading-6 tracking-[-0.01em] text-navy-900">{S.intro}</p>
+              <p className="mt-2 text-[0.8125rem] leading-5 text-graphite-700" data-testid="privacy-note">{S.privacyNote}</p>
+              <p className="mt-2 text-[0.8125rem] leading-5 text-graphite-700">{S.notBuiltNote}</p>
+            </div>
+          </div>
+        </section>
 
         <BrandForm storeId={store.id} initial={profile.content} version={profile.version} saved={profile.saved} canManage={canManage} />
 
-        <Card>
-          <div className="flex flex-col gap-3 px-4 py-4" data-testid="version-history">
-            <SectionTitle icon="settings">{S.historyTitle}</SectionTitle>
+        <Panel hue="sky" scene="count" title={S.historyTitle}>
+          <div className="flex flex-col gap-3" data-testid="version-history">
             {versions.length === 0 ? (
               <p className="text-sm text-graphite-700">{S.historyEmpty}</p>
             ) : (
               <>
                 {canManage && <p className="text-xs text-graphite-500">{S.restoreHint}</p>}
-                <ul className="divide-y divide-graphite-200">
+                <ul className="relative grid gap-5 before:absolute before:bottom-4 before:left-[0.4375rem] before:top-4 before:border-l-[3px] before:border-dotted before:border-hue">
                   {versions.map((v) => (
-                    <li key={v.version} className="flex flex-col gap-2 py-3" data-testid={`brand-version-${v.version}`}>
+                    <li key={v.version} className={`relative flex flex-col gap-2 pl-8 before:absolute before:left-0 before:top-1 before:h-[1.0625rem] before:w-[1.0625rem] before:rounded-full before:ring-4 before:ring-white ${v.version === profile.version ? "before:bg-hue" : "before:bg-graphite-300"}`} data-testid={`brand-version-${v.version}`}>
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <span className="text-sm font-medium text-graphite-900">{S.versionLabel(v.version)}</span>
+                        <span className="text-base font-bold text-navy-900">{S.versionLabel(v.version)}</span>
                         {v.version === profile.version && <span className="rounded-full bg-success-50 px-2 py-0.5 text-xs font-medium text-success-700">{S.current}</span>}
                         <span className="text-xs text-graphite-500">{formatDateTime(v.createdAt, store.timezone)}</span>
                       </div>
@@ -91,10 +93,7 @@ export default async function BrandPage({ params }: { params: Promise<{ storeId:
               </>
             )}
           </div>
-        </Card>
-        <p className="flex items-center gap-2 text-xs text-graphite-500">
-          <Icon name="info" size="sm" /> {S.privacyNote}
-        </p>
+        </Panel>
       </div>
     </>
   );

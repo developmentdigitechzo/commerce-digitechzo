@@ -16,15 +16,15 @@ export default async function PortalLayout({ children }: { children: React.React
       >
         Skip to content
       </a>
-      <header className="on-dark sticky top-0 z-20 border-b border-white/10 bg-navy-950 text-white">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-5 gap-y-0 px-4 sm:px-6">
+      <header className="on-dark sticky top-0 z-20 bg-navy-950 text-white">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-2.5 gap-y-0 sm:gap-x-5 px-4 sm:px-6 md:min-h-16">
           <Link href="/platform" className="inline-flex min-h-14 items-center gap-2.5" aria-label="Platform overview">
             <LogoMark className="h-6 w-6" />
             <span className="text-[0.9375rem] font-semibold tracking-[-0.01em]">
               DigiTechzo <span className="font-normal text-graphite-300">Platform</span>
             </span>
           </Link>
-          <span className="rounded-full border border-accent-500/40 bg-accent-500/10 px-2 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-accent-100">
+          <span className="rounded-full border border-accent-500/40 bg-accent-500/10 px-2 py-0.5 text-[0.6875rem] font-semibold text-accent-100">
             Staff
           </span>
           <PlatformNav />
@@ -35,9 +35,9 @@ export default async function PortalLayout({ children }: { children: React.React
             <form action={platformSignOutAction}>
               <button
                 type="submit"
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg px-2.5 text-sm text-graphite-300 transition-colors duration-150 hover:bg-white/10 hover:text-white md:min-h-9"
+                className="inline-flex min-h-11 items-center gap-2 rounded-full px-2 text-sm text-graphite-300 sm:px-3 transition-colors duration-150 hover:bg-white/10 hover:text-white"
               >
-                <Icon name="signOut" />
+                <Icon name="signOut" className="hidden min-[24rem]:block" />
                 Sign out
               </button>
             </form>

@@ -5,7 +5,7 @@ import { can } from "@/server/tenancy/permissions";
 import { getStore } from "@/server/modules/stores";
 import { getHomeDesignAdminView } from "@/server/modules/home-design";
 import { isDomainError } from "@/server/modules/errors";
-import { ButtonLink, Card, Disclosure, EmptyState, PageHeader, SectionTitle } from "@/components/ui";
+import { ButtonLink, Disclosure, EmptyState, PageHeader } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { DesignEditor } from "./design-editor";
 import { PackChooser } from "./pack-chooser";
@@ -56,18 +56,14 @@ export default async function HomeDesignPage({ params }: { params: Promise<{ sto
         }
       />
       {!view.draft || !view.pack ? (
-        <Card>
-          <div className="border-b border-graphite-200 px-4 py-3">
-            <SectionTitle icon="storefront">{S.packTitle}</SectionTitle>
-          </div>
-          <div className="flex flex-col gap-3 px-4 py-4">
-            <p className="text-sm text-graphite-700">{S.packIntro}</p>
-            <PackChooser storeId={store.id} packs={cards} suggestedId={view.suggestedPackId} replacing={false} />
-          </div>
-        </Card>
+        <section>
+          <h2 className="text-headline text-navy-900">{S.packTitle}</h2>
+          <p className="mb-5 mt-1.5 max-w-2xl text-sm leading-6 text-graphite-700">{S.packIntro}</p>
+          <PackChooser storeId={store.id} packs={cards} suggestedId={view.suggestedPackId} replacing={false} />
+        </section>
       ) : (
         <div className="flex flex-col gap-5">
-          <Disclosure summary={`${S.packChange} (current: ${view.pack.name})`}>
+          <Disclosure className="!rounded-[var(--radius-card)] shadow-e1" summary={`${S.packChange} (current: ${view.pack.name})`}>
             <PackChooser storeId={store.id} packs={cards} suggestedId={view.suggestedPackId} replacing />
           </Disclosure>
           <DesignEditor

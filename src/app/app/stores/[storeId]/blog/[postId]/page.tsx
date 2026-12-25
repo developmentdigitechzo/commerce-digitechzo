@@ -4,7 +4,8 @@ import { listCoverChoices } from "@/server/modules/media";
 import { canonicalOriginForStore } from "@/server/modules/domains";
 import { isDomainError } from "@/server/modules/errors";
 import { can } from "@/server/tenancy/permissions";
-import { Badge, Card, CardBody, PageHeader } from "@/components/ui";
+import { Badge, PageHeader } from "@/components/ui";
+import { ShopFront } from "@/components/studio/scenes";
 import { formatDateTime } from "@/lib/format";
 import { PostEditor } from "../post-editor";
 import { StatusPanel } from "../status-panel";
@@ -29,10 +30,10 @@ export default async function EditPostPage({ params, searchParams }: { params: P
   return (
     <>
       <PageHeader breadcrumb={crumbs} title={post.title || "Untitled post"} description={`Last edited ${formatDateTime(post.updatedAt, store.timezone)}.`} />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="hue-violet grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 max-w-3xl">
           {post.status === "archived" ? (
-            <p className="rounded-md border border-graphite-200 bg-graphite-50 p-3 text-sm text-graphite-700">This post is archived. Restore it as a draft to edit it.</p>
+            <p className="rounded-[var(--radius-card)] bg-hue-soft p-5 text-base text-graphite-700">This post is archived. Restore it as a draft to edit it.</p>
           ) : (
             <PostEditor
               storeId={store.id}
@@ -47,17 +48,20 @@ export default async function EditPostPage({ params, searchParams }: { params: P
           )}
         </div>
         <aside aria-label="Status">
-          <Card>
-            <CardBody className="flex flex-col gap-3">
+          <div className={`${post.status === "published" ? "hue-green" : "hue-marigold"} overflow-hidden rounded-[var(--radius-panel)] bg-white shadow-e2 lg:sticky lg:top-20`}>
+            <div className="flex justify-center bg-hue-soft pt-4">
+              <ShopFront state={post.status === "published" ? "open" : "closed"} className="h-32" />
+            </div>
+            <div className="flex flex-col gap-4 p-5">
               <div>
                 <Badge tone={post.status === "published" ? "success" : post.status === "draft" ? "neutral" : "outline"}>{post.status === "published" ? "Published" : post.status === "draft" ? "Draft" : "Archived"}</Badge>
-                <p className="mt-2 text-sm text-graphite-700" data-testid="blog-status-text">{statusText}</p>
+                <p className="mt-2 text-lg font-bold leading-6 tracking-[-0.02em] text-navy-900" data-testid="blog-status-text">{statusText}</p>
                 {post.publishedAt && <p className="text-xs text-graphite-500">First published {formatDateTime(post.publishedAt, store.timezone)}.</p>}
               </div>
               {allowed.length > 0 ? <StatusPanel storeId={store.id} postId={post.id} ops={[...allowed]} /> : <p className="text-xs text-graphite-500">Only owners and admins can publish, unpublish or archive posts.</p>}
               {post.status !== "published" && <p className="text-xs text-graphite-500">Remember to save your changes before you publish.</p>}
-            </CardBody>
-          </Card>
+            </div>
+          </div>
         </aside>
       </div>
     </>

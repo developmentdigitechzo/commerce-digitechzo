@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Card, cx, inputClass, SectionTitle } from "@/components/ui";
+import { Panel } from "@/components/studio/panel";
+import { cx, inputClass } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import type { Choice } from "./design-editor";
 import { S } from "./strings";
@@ -24,17 +25,13 @@ export function PreviewPanel({ storeId, dirty, savedKey, categories, products }:
     { value: "/cart", label: S.previewCart },
   ];
   const tab = (d: "desktop" | "mobile", label: string) => (
-    <button type="button" role="radio" aria-checked={device === d} onClick={() => setDevice(d)} data-testid={`device-${d}`} className={cx("inline-flex min-h-11 items-center rounded-md border px-3 text-sm font-medium md:min-h-10", device === d ? "border-navy-900 bg-navy-900 text-white" : "border-graphite-300 bg-white text-graphite-900 hover:bg-graphite-50")}>
+    <button type="button" role="radio" aria-checked={device === d} onClick={() => setDevice(d)} data-testid={`device-${d}`} className={cx("inline-flex min-h-11 items-center rounded-full border px-3 text-sm font-medium md:min-h-10", device === d ? "border-navy-900 bg-navy-900 text-white" : "border-graphite-300 bg-white text-graphite-900 hover:bg-graphite-50")}>
       {label}
     </button>
   );
   return (
-    <Card>
-      <div className="border-b border-graphite-200 px-4 py-3">
-        <SectionTitle icon="preview">{S.previewTitle}</SectionTitle>
-      </div>
-      <div className="flex flex-col gap-3 px-4 py-4">
-        <p className="text-sm text-graphite-700">{S.previewNote}</p>
+    <Panel hue="violet" scene="globe" title={S.previewTitle} note={S.previewNote}>
+      <div className="flex flex-col gap-4">
         {dirty && <p className="text-sm text-warning-700" data-testid="preview-stale">{S.publishNeedsSave}</p>}
         <div className="flex flex-wrap items-end gap-3">
           <div role="radiogroup" aria-label="Device" className="flex gap-2">
@@ -49,25 +46,27 @@ export function PreviewPanel({ storeId, dirty, savedKey, categories, products }:
               ))}
             </select>
           </div>
-          <button type="button" onClick={() => setNonce((n) => n + 1)} className="inline-flex min-h-11 items-center gap-2 rounded-md border border-graphite-300 bg-white px-3 text-sm font-medium text-graphite-900 hover:bg-graphite-50 md:min-h-10">
+          <button type="button" onClick={() => setNonce((n) => n + 1)} className="inline-flex min-h-11 items-center gap-2 rounded-full border border-graphite-300 bg-white px-3 text-sm font-medium text-graphite-900 hover:bg-graphite-50 md:min-h-10">
             {S.previewReload}
           </button>
-          <a href={src} target="_blank" rel="noopener" data-testid="preview-open" className="inline-flex min-h-11 items-center gap-2 rounded-md border border-graphite-300 bg-white px-3 text-sm font-medium text-graphite-900 hover:bg-graphite-50 md:min-h-10">
+          <a href={src} target="_blank" rel="noopener" data-testid="preview-open" className="inline-flex min-h-11 items-center gap-2 rounded-full border border-graphite-300 bg-white px-3 text-sm font-medium text-graphite-900 hover:bg-graphite-50 md:min-h-10">
             <Icon name="external" size="sm" /> {S.previewOpen}
           </a>
         </div>
-        <div className="overflow-x-auto rounded-md border border-graphite-200 bg-graphite-100 p-2 sm:p-4">
-          <iframe
-            key={`${JSON.stringify(savedKey)}-${nonce}-${device}`}
-            title={S.previewFrameTitle}
-            src={src}
-            data-testid="preview-frame"
-            data-device={device}
-            className="mx-auto block max-w-full rounded border border-graphite-300 bg-white"
-            style={{ width: device === "mobile" ? 390 : "100%", height: device === "mobile" ? 720 : 640 }}
-          />
+        <div className="overflow-x-auto rounded-[1.5rem] bg-hue-soft p-3 sm:p-6">
+          <div className={cx("mx-auto w-fit max-w-full overflow-hidden bg-navy-900 shadow-e4", device === "mobile" ? "rounded-[2.25rem] p-2.5" : "rounded-2xl p-1.5 !w-full")}>
+            <iframe
+              key={`${JSON.stringify(savedKey)}-${nonce}-${device}`}
+              title={S.previewFrameTitle}
+              src={src}
+              data-testid="preview-frame"
+              data-device={device}
+              className={cx("block max-w-full bg-white", device === "mobile" ? "rounded-[1.65rem]" : "rounded-xl")}
+              style={{ width: device === "mobile" ? 390 : "100%", height: device === "mobile" ? 720 : 640 }}
+            />
+          </div>
         </div>
       </div>
-    </Card>
+    </Panel>
   );
 }

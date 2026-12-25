@@ -36,6 +36,11 @@ export const S = {
   imageryCategory: "Categories",
   imageNotAvailable: "Picture upload is not available yet. Sections use lettered panels instead of photos. Nothing is shown that you did not provide.",
 
+  sketchTitle: "Your page, sketched",
+  sketchNote: "Follows every change you make, saved or not. It shows order and layout only; the preview below shows the saved draft with your real products.",
+  sketchEmpty: "Every section is off.",
+  sectionEdit: "Layout and words",
+
   sectionsTitle: "Sections, in order",
   sectionsIntro: "Use the arrows to move a section up or down. Turn a section off to hide it. A section with nothing to show is left out automatically.",
   moveUp: (name: string) => `Move ${name} up`,

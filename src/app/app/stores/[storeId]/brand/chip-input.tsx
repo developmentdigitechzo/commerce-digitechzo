@@ -50,14 +50,14 @@ export function ChipInput({
       <ul className="flex flex-wrap gap-2" aria-label={label}>
         {values.length === 0 && <li className="text-xs text-graphite-500">{S.noneYet}</li>}
         {values.map((v) => (
-          <li key={v} className="flex min-h-11 items-center gap-1 rounded-full border border-graphite-300 bg-graphite-50 py-1 pl-3 pr-1 text-sm text-graphite-900">
+          <li key={v} className="flex min-h-11 items-center gap-1 rounded-full animate-pop bg-hue-soft py-0 pl-4 pr-0 text-sm font-semibold text-hue-ink">
             <span className="break-words">{v}</span>
             <button
               type="button"
               disabled={disabled}
               onClick={() => onChange(values.filter((x) => x !== v))}
               aria-label={S.removeClaim(v)}
-              className="flex h-11 w-11 items-center justify-center rounded-full text-graphite-700 hover:bg-graphite-200 disabled:opacity-50"
+              className="flex h-11 w-11 items-center justify-center rounded-full text-graphite-700 hover:bg-white disabled:opacity-50"
             >
               <Icon name="close" size="sm" />
             </button>

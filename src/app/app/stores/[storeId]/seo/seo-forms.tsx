@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { createRedirectAction, deleteRedirectAction, saveSeoAction } from "@/server/actions/seo";
 import { Alert, Disclosure, Field, Input, Select, inputClass } from "@/components/ui";
+import { Icon } from "@/components/icons";
 import { SubmitButton } from "@/components/submit-button";
 import { buildSeoPreview, DESCRIPTION_DISPLAY_MAX, META_DESCRIPTION_MAX, META_TITLE_MAX, TITLE_DISPLAY_MAX } from "@/lib/seo-preview";
 
@@ -44,10 +45,15 @@ export function SeoEditor({
       <input type="hidden" name="entityType" value={entityType} />
       <input type="hidden" name="entityId" value={entityId ?? ""} />
 
-      <section aria-label="Search result preview" className="rounded-md border border-graphite-200 bg-white p-3" data-testid="seo-preview">
-        <div className="mb-1 text-xs font-medium text-graphite-500">How this page may look in search results (an approximation; search engines decide)</div>
+      <section aria-label="Search result preview" className="overflow-hidden rounded-[1.5rem] bg-hue-soft p-3 sm:p-5" data-testid="seo-preview">
+        <div aria-hidden="true" className="flex items-center gap-2 rounded-full bg-white px-4 py-2.5 text-hue-ink shadow-e1">
+          <Icon name="search" size="sm" />
+          <span className="h-2 w-28 rounded-full bg-graphite-200" />
+          <span className="h-5 w-0.5 animate-twinkle bg-hue-ink" />
+        </div>
+        <div className="mt-3 rounded-[1.25rem] bg-white p-4 shadow-e2 sm:p-5">
         <div className="truncate text-xs text-graphite-700" data-testid="seo-preview-url">{preview.displayUrl}</div>
-        <div className="break-words text-lg leading-snug text-info-700" data-testid="seo-preview-title">{preview.title}</div>
+        <div className="break-words text-xl font-medium leading-snug text-info-700" data-testid="seo-preview-title">{preview.title}</div>
         <div className="break-words text-sm text-graphite-700" data-testid="seo-preview-desc">{preview.description}</div>
         {preview.notes.length > 0 && (
           <ul className="mt-2 list-disc pl-5 text-xs text-graphite-500">
@@ -56,6 +62,12 @@ export function SeoEditor({
             ))}
           </ul>
         )}
+        </div>
+        <p className="mt-3 px-1 text-xs font-medium text-graphite-700">How this page may look in search results (an approximation; search engines decide)</p>
+        <div aria-hidden="true" className="mt-3 grid gap-2 px-4 opacity-60">
+          <span className="h-2.5 w-2/3 rounded-full bg-white" />
+          <span className="h-2.5 w-5/6 rounded-full bg-white" />
+        </div>
       </section>
 
       <Field label="Page title" name="metaTitle" error={fe.metaTitle} hint={`${title.length} of ${META_TITLE_MAX} characters. Around ${TITLE_DISPLAY_MAX} usually fit in search results. Leave empty to use the automatic title.`}>
@@ -113,6 +125,7 @@ export function RedirectForm({ storeId }: { storeId: string }) {
   return (
     <form action={action} className="flex flex-col gap-3" noValidate data-testid="redirect-form">
       <input type="hidden" name="storeId" value={storeId} />
+      <div className="grid gap-3 sm:grid-cols-[1fr_1fr_11rem]">
       <Field label="Old path" name="fromPath" error={fe.fromPath} hint="For example /old-scarf">
         <Input name="fromPath" defaultValue={state.ok ? "" : (state.values?.fromPath ?? "")} invalid={!!fe.fromPath} autoComplete="off" autoCapitalize="none" spellCheck={false} />
       </Field>
@@ -125,6 +138,7 @@ export function RedirectForm({ storeId }: { storeId: string }) {
           <option value="302">Temporary (302)</option>
         </Select>
       </Field>
+      </div>
       {state.message && !fe.fromPath && !fe.toPath && <Alert tone={state.ok ? "success" : "danger"}>{state.message}</Alert>}
       <div>
         <SubmitButton variant="secondary" pendingLabel="Adding…">Add redirect</SubmitButton>

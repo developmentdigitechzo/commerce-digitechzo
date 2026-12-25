@@ -3,6 +3,9 @@ import { Icon } from "@/components/icons";
 import { COMPANY } from "@/content/marketing/company";
 import { COMMON } from "@/content/marketing/site";
 import type { Block, MarketingPageContent } from "@/content/marketing/types";
+import { hueClass } from "@/lib/page-look";
+import { marketingLook, tileHue } from "./look";
+import { Scene } from "@/components/art";
 import { jsonLdString, pageJsonLd, siteBaseUrl } from "./metadata";
 import { CapabilityGroups, CodeSample, ComparisonTable, CtaBand, Faq, FeatureGrid, Hero, Notice, Section, SectionHeading, SplitFeature, StatusLegend, Steps, container, textLink } from "./sections";
 import { Visual } from "./visuals";
@@ -30,19 +33,21 @@ function Breadcrumb({ content }: { content: MarketingPageContent }) {
 }
 
 function ContactDetails({ block }: { block: Extract<Block, { kind: "contactDetails" }> }) {
-  const tile = "rounded-xl border border-graphite-200 bg-white p-6";
-  const link = "inline-flex min-h-11 items-center text-base font-medium text-accent-700 hover:underline";
+  const tile = "relative overflow-hidden rounded-[var(--radius-panel)] bg-hue-soft p-6";
+  const link = "inline-flex min-h-11 items-center text-lg font-bold text-hue-ink underline-offset-4 hover:underline";
   return (
     <>
       <SectionHeading title={block.title} intro={block.intro} className="mb-10" />
       <div className="grid gap-5 lg:grid-cols-3">
-        <div className={tile}>
+        <div className={`${tile} hue-coral`}>
+          <Scene name="writing" className="mb-3 h-24" />
           <h3 className="text-sm font-semibold text-graphite-700">{block.emailLabel}</h3>
           <a href={`mailto:${COMPANY.email}`} className={link}>
             {COMPANY.email}
           </a>
         </div>
-        <div className={tile}>
+        <div className={`${tile} hue-violet`}>
+          <Scene name="customers" className="mb-3 h-24" />
           <h3 className="text-sm font-semibold text-graphite-700">{block.phoneLabel}</h3>
           <ul>
             {COMPANY.phones.map((p) => (
@@ -54,7 +59,8 @@ function ContactDetails({ block }: { block: Extract<Block, { kind: "contactDetai
             ))}
           </ul>
         </div>
-        <div className={tile}>
+        <div className={`${tile} hue-sky`}>
+          <Scene name="globe" className="mb-3 h-24" />
           <h3 className="text-sm font-semibold text-graphite-700">{block.websiteLabel}</h3>
           <a href={COMPANY.website.href} rel="noopener" className={link}>
             {COMPANY.website.label}
@@ -62,10 +68,11 @@ function ContactDetails({ block }: { block: Extract<Block, { kind: "contactDetai
           </a>
         </div>
       </div>
-      <h3 className="mb-4 mt-10 text-lg font-semibold text-navy-900">{block.officesLabel}</h3>
+      <h3 className="mb-4 mt-12 text-2xl font-bold tracking-[-0.02em] text-navy-900">{block.officesLabel}</h3>
       <div className="grid gap-5 sm:grid-cols-2">
-        {COMPANY.addresses.map((a) => (
-          <div key={a.label} className={tile}>
+        {COMPANY.addresses.map((a, i) => (
+          <div key={a.label} className={`${tile} ${tileHue(i + 4)}`}>
+            <Icon name="address" size="xl" className="mb-3 animate-bob text-hue-ink" />
             <h4 className="text-base font-semibold text-navy-900">{a.label}</h4>
             <address className="mt-2 text-base not-italic text-graphite-700">
               {a.lines.map((l) => (
@@ -133,17 +140,17 @@ function renderBlock(block: Block, i: number) {
       return (
         <Section key={i} tone={block.tone}>
           <div className="max-w-3xl">
-            <h2 className="text-balance text-3xl font-semibold tracking-tight text-navy-900 sm:text-4xl">{block.title}</h2>
+            <h2 className="text-balance text-[clamp(2rem,1.3rem+2.6vw,3.25rem)] font-bold leading-[1.04] tracking-[-0.035em] text-navy-900">{block.title}</h2>
             {block.paragraphs?.map((p) => (
               <p key={p} className="mt-4 text-pretty text-lg text-graphite-700">
                 {p}
               </p>
             ))}
             {block.bullets ? (
-              <ul className="mt-6 divide-y divide-graphite-200 border-y border-graphite-200">
+              <ul className="mt-6 grid gap-2">
                 {block.bullets.map((b) => (
-                  <li key={b} className="flex items-start gap-3 py-3 text-base text-graphite-900">
-                    <span aria-hidden="true" className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-graphite-500" />
+                  <li key={b} className="flex items-start gap-3 rounded-2xl bg-white px-4 py-3 text-base text-graphite-900 shadow-e1 ring-1 ring-graphite-200/70">
+                    <span aria-hidden="true" className="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-hue" />
                     {b}
                   </li>
                 ))}
@@ -155,7 +162,7 @@ function renderBlock(block: Block, i: number) {
       );
     case "notice":
       return (
-        <div key={i} className={`${container} pb-10`}>
+        <div key={i} className={`${container} pt-10`}>
           <div className="max-w-3xl">
             <Notice title={block.title} body={block.body} />
           </div>
@@ -224,14 +231,16 @@ function renderBlock(block: Block, i: number) {
 /** Renders one marketing page from its content module: hero, blocks, structured data and the closing call to action. */
 export function MarketingPage({ content }: { content: MarketingPageContent }) {
   const base = siteBaseUrl();
+  const look = marketingLook(content.meta.path);
   return (
-    <>
+    <div className={hueClass[look.hue]}>
       {pageJsonLd(content, base).map((d, i) => (
         <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(d) }} />
       ))}
       <Hero
         eyebrow={content.hero.eyebrow}
         title={content.hero.title}
+        scene={look.scene}
         lead={content.hero.lead}
         note={content.hero.note}
         showCtas={!content.hero.hideCtas}
@@ -240,6 +249,6 @@ export function MarketingPage({ content }: { content: MarketingPageContent }) {
       />
       {content.blocks.map(renderBlock)}
       <CtaBand />
-    </>
+    </div>
   );
 }

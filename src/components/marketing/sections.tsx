@@ -1,18 +1,23 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Scene } from "@/components/art";
 import { Icon, type IconName } from "@/components/icons";
 import { CTA_BAND, PRIMARY_CTAS } from "@/content/marketing/site";
 import { STATUS_LABEL, STATUS_MEANING, STATUS_ORDER } from "@/content/marketing/status";
 import type { CapabilityGroup, CapabilityStatus, ComparisonCell, FeatureItem } from "@/content/marketing/types";
+import type { SceneName } from "@/lib/page-look";
+import { IndustryArt, hasIndustryArt, industryHue } from "./industry-art";
+import { bento, sceneForIcon, tileHue } from "./look";
+import css from "./marketing.module.css";
+import { Awning, StageBand } from "./stage";
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
 
 export const container = "mx-auto w-full max-w-6xl px-5";
-const primaryBtn =
-  "inline-flex min-h-12 items-center justify-center gap-2 rounded-md bg-navy-900 px-5 text-base font-medium text-white transition-colors hover:bg-navy-800";
-const secondaryBtn =
-  "inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-graphite-300 bg-white px-5 text-base font-medium text-navy-900 transition-colors hover:bg-graphite-100";
-const textLink = "inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-accent-700 hover:underline";
+const press = "transition-[transform,background-color] duration-200 ease-spring active:scale-95";
+const primaryBtn = `inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-navy-900 px-6 text-base font-semibold text-white hover:bg-navy-800 ${press}`;
+const secondaryBtn = `inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl border-2 border-navy-900 bg-white px-6 text-base font-semibold text-navy-900 hover:bg-graphite-50 ${press}`;
+const textLink = "inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-accent-700 underline-offset-4 hover:underline";
 
 /* ---------- Status chip ---------- */
 
@@ -41,9 +46,9 @@ export function StatusChip({ status, className }: { status: CapabilityStatus; cl
 
 export function StatusLegend({ title }: { title: string }) {
   return (
-    <div className="rounded-xl border border-graphite-200 bg-white p-4 sm:p-5">
-      <p className="text-sm font-semibold text-navy-900">{title}</p>
-      <dl className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="rounded-[var(--radius-card)] bg-white p-5 shadow-e1">
+      <p className="text-sm font-bold text-navy-900">{title}</p>
+      <dl className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {STATUS_ORDER.map((s) => (
           <div key={s}>
             <dt>
@@ -59,9 +64,10 @@ export function StatusLegend({ title }: { title: string }) {
 
 /* ---------- Section scaffolding ---------- */
 
+/** `muted` paints the section in the soft hue of the page. */
 export function Section({ tone = "plain", id, children, className }: { tone?: "plain" | "muted"; id?: string; children: ReactNode; className?: string }) {
   return (
-    <section id={id} className={cx("scroll-mt-16 border-t border-graphite-200 py-16 sm:py-24", tone === "muted" ? "bg-graphite-50" : "bg-white", className)}>
+    <section id={id} className={cx("scroll-mt-16 py-16 sm:py-24", tone === "muted" ? "bg-hue-soft" : "bg-white", className)}>
       <div className={container}>{children}</div>
     </section>
   );
@@ -70,9 +76,9 @@ export function Section({ tone = "plain", id, children, className }: { tone?: "p
 export function SectionHeading({ eyebrow, title, intro, className }: { eyebrow?: string; title: string; intro?: string; className?: string }) {
   return (
     <div className={cx("max-w-3xl", className)}>
-      {eyebrow ? <p className="text-sm font-semibold text-accent-700">{eyebrow}</p> : null}
-      <h2 className={cx("text-balance text-3xl font-semibold tracking-tight text-navy-900 sm:text-4xl", eyebrow && "mt-2")}>{title}</h2>
-      {intro ? <p className="mt-4 text-pretty text-base text-graphite-700 sm:text-lg">{intro}</p> : null}
+      {eyebrow ? <p className="text-sm font-bold text-hue-ink">{eyebrow}</p> : null}
+      <h2 className={cx("text-balance text-[clamp(2rem,1.3rem+2.6vw,3.25rem)] font-bold leading-[1.04] tracking-[-0.035em] text-navy-900", eyebrow && "mt-2")}>{title}</h2>
+      {intro ? <p className="mt-4 text-pretty text-base leading-7 text-graphite-700 sm:text-lg">{intro}</p> : null}
     </div>
   );
 }
@@ -80,17 +86,17 @@ export function SectionHeading({ eyebrow, title, intro, className }: { eyebrow?:
 /** The two equal primary actions. Every marketing page ends with them. */
 export function PrimaryCtas({ onDark = false, className }: { onDark?: boolean; className?: string }) {
   return (
-    <div className={cx("flex flex-col gap-3 sm:flex-row", className)}>
+    <div className={cx("flex flex-col gap-3 sm:flex-row sm:flex-wrap", className)}>
       <Link
         href={PRIMARY_CTAS.create.href}
-        className={onDark ? "inline-flex min-h-12 items-center justify-center gap-2 rounded-md bg-white px-5 text-base font-medium text-navy-900 transition-colors hover:bg-graphite-100" : primaryBtn}
+        className={onDark ? `inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-white px-6 text-base font-semibold text-navy-900 hover:bg-graphite-100 focus-visible:!outline-offset-4 ${press}` : primaryBtn}
       >
         {PRIMARY_CTAS.create.label}
         <Icon name="next" size="sm" />
       </Link>
       <Link
         href={PRIMARY_CTAS.connect.href}
-        className={onDark ? "inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-white/40 px-5 text-base font-medium text-white transition-colors hover:bg-white/10" : secondaryBtn}
+        className={onDark ? `inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl border-2 border-white px-6 text-base font-semibold text-white hover:bg-white/10 ${press}` : secondaryBtn}
       >
         {PRIMARY_CTAS.connect.label}
         <Icon name="next" size="sm" />
@@ -101,12 +107,14 @@ export function PrimaryCtas({ onDark = false, className }: { onDark?: boolean; c
 
 /* ---------- Hero ---------- */
 
+/** Page hero in the page's own hue: awning on top, oversized title, and the page's scene as a sticker on the product frame. */
 export function Hero({
   eyebrow,
   title,
   lead,
   note,
   visual,
+  scene,
   showCtas = true,
   breadcrumb,
 }: {
@@ -115,27 +123,39 @@ export function Hero({
   lead: string;
   note?: string;
   visual?: ReactNode;
+  scene: SceneName;
   showCtas?: boolean;
   breadcrumb?: ReactNode;
 }) {
   return (
-    <section className="bg-white">
-      <div className={cx(container, "pb-16 pt-10 sm:pb-24 sm:pt-16")}>
+    <section className="relative overflow-hidden bg-hue-soft">
+      <Awning />
+      <span aria-hidden="true" className="absolute -right-24 top-10 h-[26rem] w-[26rem] rounded-full bg-hue opacity-25 sm:h-[40rem] sm:w-[40rem]" />
+      <div className={cx(container, "relative pb-14 pt-6 sm:pb-20 sm:pt-10")}>
         {breadcrumb}
-        <div className={cx("grid items-center gap-12", visual ? "lg:grid-cols-[1.05fr_1fr]" : "")}>
-          <div className={visual ? "" : "max-w-3xl"}>
-            <p className="text-sm font-semibold text-accent-700">{eyebrow}</p>
-            <h1 className="mt-3 text-balance text-4xl font-semibold tracking-tight text-navy-900 sm:text-5xl lg:text-[3.5rem] lg:leading-[1.05]">{title}</h1>
-            <p className="mt-5 max-w-2xl text-pretty text-lg text-graphite-700 sm:text-xl">{lead}</p>
+        <div className="grid items-center gap-10 lg:grid-cols-[1.1fr_1fr]">
+          <div>
+            <p className="text-sm font-bold text-hue-ink">{eyebrow}</p>
+            <h1 className="mt-3 text-balance text-[clamp(2.75rem,1.6rem+4.6vw,5rem)] font-bold leading-[0.98] tracking-[-0.045em] text-navy-900">{title}</h1>
+            <p className="mt-5 max-w-xl text-pretty text-lg leading-8 text-graphite-700">{lead}</p>
             {showCtas ? <PrimaryCtas className="mt-8" /> : null}
             {note ? (
               <p className="mt-5 flex max-w-xl items-start gap-2 text-sm text-graphite-700">
-                <Icon name="info" size="sm" className="mt-0.5 shrink-0 text-graphite-500" />
+                <Icon name="info" size="sm" className="mt-0.5 shrink-0" />
                 <span>{note}</span>
               </p>
             ) : null}
           </div>
-          {visual ? <div className="min-w-0">{visual}</div> : null}
+          {visual ? (
+            <div className="relative min-w-0 pt-16 lg:pt-10">
+              <span aria-hidden="true" className="absolute -top-2 right-2 z-10 animate-float rounded-3xl bg-white p-2 shadow-e3 lg:-top-10 lg:right-[-1rem]">
+                <Scene name={scene} className="h-24 lg:h-32" />
+              </span>
+              <div className="animate-rise-in lg:-rotate-1">{visual}</div>
+            </div>
+          ) : (
+            <Scene name={scene} className="mx-auto h-52 animate-pop sm:h-72 lg:h-96" />
+          )}
         </div>
       </div>
     </section>
@@ -144,34 +164,67 @@ export function Hero({
 
 /* ---------- Feature grid ---------- */
 
-function IconTile({ name }: { name: IconName }) {
+/** Icon as a tilted sticker, for ideas without their own scene. */
+function Sticker({ name, className }: { name: IconName; className?: string }) {
   return (
-    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-navy-900 text-white">
-      <Icon name={name} />
+    <span aria-hidden="true" className={cx(css.sticker, "flex h-20 w-20 items-center justify-center rounded-[1.6rem] bg-hue text-navy-900 shadow-e2 sm:h-24 sm:w-24", className)}>
+      <Icon name={name} size="xl" className="scale-150" />
     </span>
   );
 }
 
-export function FeatureGrid({ items, columns = 3, headingLevel = "h3" }: { items: FeatureItem[]; columns?: 2 | 3; headingLevel?: "h2" | "h3" }) {
+/** Picks the drawing of each tile once, so a grid never repeats a scene. */
+function tileArt(items: FeatureItem[]) {
+  const used = new Set<SceneName>();
+  return items.map((it) => {
+    const scene = it.icon ? sceneForIcon[it.icon] : undefined;
+    if (!scene || used.has(scene)) return { scene: undefined, icon: it.icon ?? ("star" as IconName) };
+    used.add(scene);
+    return { scene, icon: undefined };
+  });
+}
+
+/** Bento of coloured tiles: one hue and one moving drawing per idea, widths that vary. */
+export function FeatureGrid({ items, headingLevel = "h3" }: { items: FeatureItem[]; columns?: 2 | 3; headingLevel?: "h2" | "h3" }) {
   const H = headingLevel;
+  const industries = items.every((it) => hasIndustryArt(it.title));
+  const art = tileArt(items);
   return (
-    <ul className={cx("grid gap-5", columns === 2 ? "sm:grid-cols-2" : "sm:grid-cols-2 lg:grid-cols-3")}>
-      {items.map((it) => (
-        <li key={it.title} className="flex flex-col rounded-xl border border-graphite-200 bg-white p-6">
-          <div className="flex items-start justify-between gap-3">
-            {it.icon ? <IconTile name={it.icon} /> : <span />}
-            {it.status ? <StatusChip status={it.status} /> : null}
-          </div>
-          <H className="mt-4 text-lg font-semibold text-navy-900">{it.title}</H>
-          <p className="mt-2 text-base text-graphite-700">{it.body}</p>
-          {it.href && it.linkLabel ? (
-            <Link href={it.href} className={cx(textLink, "mt-auto pt-3")}>
-              {it.linkLabel}
-              <Icon name="next" size="sm" />
-            </Link>
-          ) : null}
-        </li>
-      ))}
+    <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
+      {items.map((it, i) => {
+        const { span, wide } = industries ? { span: "lg:col-span-2", wide: false } : bento(items.length, i);
+        const picture = industries ? (
+          <IndustryArt name={it.title} className="h-32 sm:h-36" />
+        ) : art[i]!.scene ? (
+          <Scene name={art[i]!.scene!} className={cx("h-28", wide ? "sm:h-44" : "sm:h-36")} />
+        ) : (
+          <Sticker name={art[i]!.icon!} className="m-3" />
+        );
+        return (
+          <li
+            key={it.title}
+            className={cx(
+              industries ? industryHue(it.title) : tileHue(i),
+              span,
+              "reveal group/tile relative flex min-h-64 flex-col overflow-hidden rounded-[var(--radius-panel)] bg-hue-soft p-6 transition-transform duration-300 ease-spring hover:-translate-y-1",
+            )}
+          >
+            <span aria-hidden="true" className="absolute -bottom-16 -right-12 h-52 w-52 rounded-full bg-hue opacity-25 transition-transform duration-500 ease-spring group-hover/tile:scale-125" />
+            <div className="relative">
+              {it.status ? <StatusChip status={it.status} className="mb-3" /> : null}
+              <H className={cx("font-bold leading-tight tracking-[-0.02em] text-navy-900", wide ? "text-2xl sm:text-[1.75rem]" : "text-xl")}>{it.title}</H>
+              <p className={cx("mt-2 text-[0.9375rem] leading-6 text-graphite-700", wide && "lg:max-w-[60%]")}>{it.body}</p>
+              {it.href && it.linkLabel ? (
+                <Link href={it.href} aria-label={`${it.linkLabel}: ${it.title}`} className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-hue-ink underline-offset-4 hover:underline">
+                  {it.linkLabel}
+                  <Icon name="next" size="sm" className="transition-transform duration-200 group-hover/tile:translate-x-1" />
+                </Link>
+              ) : null}
+            </div>
+            <div className={cx("relative mt-auto self-end", wide && "lg:-mt-24")}>{picture}</div>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -200,16 +253,16 @@ export function SplitFeature({
       <div className={reverse ? "lg:order-2" : ""}>
         <SectionHeading eyebrow={eyebrow} title={title} intro={body} />
         {bullets && bullets.length > 0 ? (
-          <ul className="mt-6 divide-y divide-graphite-200 border-y border-graphite-200">
+          <ul className="mt-6 grid gap-2">
             {bullets.map((b) => (
-              <li key={b.text} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
+              <li key={b.text} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl bg-white px-4 py-3 shadow-e1 ring-1 ring-graphite-200/70">
                 <span className="flex min-w-0 flex-1 basis-56 items-start gap-2 text-base text-graphite-900">
                   {b.status === "planned" || b.status === "in_development" ? (
                     <span aria-hidden="true" className="mt-2 flex h-3.5 w-3.5 shrink-0 items-center justify-center">
                       <span className="h-1.5 w-1.5 rounded-full bg-graphite-400" />
                     </span>
                   ) : (
-                    <Icon name="check" size="sm" className="mt-1 shrink-0 text-accent-700" />
+                    <Icon name="check" size="sm" className="mt-1 shrink-0 text-hue-ink" />
                   )}
                   {b.text}
                 </span>
@@ -232,22 +285,26 @@ export function SplitFeature({
 
 /* ---------- Steps ---------- */
 
+/** Stops on one thread: numbered, coloured, joined by the moving dashes. */
 export function Steps({ items }: { items: { title: string; body: string; status?: CapabilityStatus }[] }) {
   return (
-    <ol className={cx("grid gap-5", items.length === 4 ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-2 lg:grid-cols-3")}>
+    <ol className={cx("relative grid gap-4 sm:grid-cols-2", items.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
       {items.map((s, i) => (
-        <li key={s.title} className="flex flex-col rounded-xl border border-graphite-200 bg-white p-6">
-          <div className="flex items-center justify-between gap-3">
-            <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-full border border-navy-900 text-sm font-semibold text-navy-900">
+        <li key={s.title} className={cx(tileHue(i), "reveal relative flex flex-col rounded-[var(--radius-panel)] bg-white p-6 pt-5 shadow-e1")}>
+          <div className="flex items-center gap-3">
+            <span aria-hidden="true" className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-hue-soft text-[1.75rem] font-bold tracking-[-0.04em] text-hue-ink">
               {i + 1}
             </span>
+            <svg aria-hidden="true" viewBox="0 0 200 12" preserveAspectRatio="none" className="h-3 w-0 flex-1">
+              <path d="M2 6h196" stroke="var(--h)" strokeWidth="4" strokeLinecap="round" strokeDasharray="2 18" className="animate-dash" vectorEffect="non-scaling-stroke" />
+            </svg>
             {s.status ? <StatusChip status={s.status} /> : null}
           </div>
-          <h3 className="mt-4 text-lg font-semibold text-navy-900">
+          <h3 className="mt-4 text-xl font-bold tracking-[-0.02em] text-navy-900">
             <span className="sr-only">Step {i + 1}: </span>
             {s.title}
           </h3>
-          <p className="mt-2 text-base text-graphite-700">{s.body}</p>
+          <p className="mt-2 text-[0.9375rem] leading-6 text-graphite-700">{s.body}</p>
         </li>
       ))}
     </ol>
@@ -256,31 +313,38 @@ export function Steps({ items }: { items: { title: string; body: string; status?
 
 /* ---------- Capability list ---------- */
 
+/** One shelf per group: coloured label with its scene on the left, the honest rows on the right. */
 export function CapabilityGroups({ groups }: { groups: CapabilityGroup[] }) {
   return (
-    <div className="flex flex-col gap-6">
-      {groups.map((g) => (
-        <div key={g.title} id={g.id} className="scroll-mt-24 overflow-hidden rounded-xl border border-graphite-200 bg-white">
-          <div className="flex items-start gap-3 border-b border-graphite-200 px-5 py-4 sm:px-6">
-            {g.icon ? <Icon name={g.icon} className="mt-1 shrink-0 text-accent-700" /> : null}
-            <div>
-              <h3 className="text-lg font-semibold text-navy-900">{g.title}</h3>
-              {g.summary ? <p className="mt-0.5 text-sm text-graphite-700">{g.summary}</p> : null}
+    <div className="flex flex-col gap-5">
+      {groups.map((g, gi) => {
+        const scene = g.icon ? sceneForIcon[g.icon] : undefined;
+        return (
+          <div key={g.title} id={g.id} className={cx(tileHue(gi), "reveal grid scroll-mt-24 overflow-hidden rounded-[var(--radius-panel)] bg-white shadow-e1 lg:grid-cols-[19rem_1fr]")}>
+            <div className="relative flex items-center justify-between gap-4 overflow-hidden bg-hue-soft p-5 sm:p-6 lg:flex-col lg:items-start lg:justify-start">
+              <span aria-hidden="true" className="absolute -bottom-14 -right-10 h-40 w-40 rounded-full bg-hue opacity-25" />
+              <div className="relative">
+                <h3 className="text-xl font-bold leading-tight tracking-[-0.02em] text-navy-900">{g.title}</h3>
+                {g.summary ? <p className="mt-1.5 text-sm leading-6 text-graphite-700">{g.summary}</p> : null}
+              </div>
+              <span className="relative shrink-0 lg:mt-auto lg:self-end">
+                {scene ? <Scene name={scene} className="h-20 sm:h-24 lg:h-32" /> : <Sticker name={g.icon ?? "star"} className="!h-16 !w-16 lg:!h-20 lg:!w-20" />}
+              </span>
             </div>
+            <ul className="divide-y divide-graphite-150 px-5 sm:px-6">
+              {g.rows.map((r) => (
+                <li key={r.name} className="flex flex-col gap-2 py-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+                  <div className="min-w-0">
+                    <p className="text-base font-semibold text-graphite-900">{r.name}</p>
+                    <p className="mt-0.5 text-sm leading-6 text-graphite-700">{r.detail}</p>
+                  </div>
+                  <StatusChip status={r.status} className="self-start" />
+                </li>
+              ))}
+            </ul>
           </div>
-          <ul className="divide-y divide-graphite-200">
-            {g.rows.map((r) => (
-              <li key={r.name} className="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6 sm:px-6">
-                <div className="min-w-0">
-                  <p className="text-base font-medium text-graphite-900">{r.name}</p>
-                  <p className="mt-0.5 text-sm text-graphite-700">{r.detail}</p>
-                </div>
-                <StatusChip status={r.status} className="self-start" />
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -295,13 +359,13 @@ function Cell({ cell }: { cell: ComparisonCell }) {
 export function ComparisonTable({ caption, columns, rows }: { caption: string; columns: string[]; rows: { label: string; cells: ComparisonCell[] }[] }) {
   return (
     <>
-      <div className="hidden overflow-hidden rounded-xl border border-graphite-200 bg-white sm:block">
+      <div className="hidden overflow-hidden rounded-[var(--radius-panel)] bg-white shadow-e2 ring-1 ring-graphite-200/70 sm:block">
         <table className="w-full text-left">
           <caption className="sr-only">{caption}</caption>
-          <thead className="border-b border-graphite-200 bg-graphite-50 text-sm text-graphite-700">
+          <thead className="bg-navy-900 text-sm text-white">
             <tr>
               {columns.map((c) => (
-                <th key={c} scope="col" className="px-6 py-3 font-medium">
+                <th key={c} scope="col" className="px-6 py-4 font-semibold">
                   {c}
                 </th>
               ))}
@@ -325,7 +389,7 @@ export function ComparisonTable({ caption, columns, rows }: { caption: string; c
       </div>
       <ul className="flex flex-col gap-3 sm:hidden" aria-label={caption}>
         {rows.map((r) => (
-          <li key={r.label} className="rounded-xl border border-graphite-200 bg-white p-4">
+          <li key={r.label} className="rounded-[var(--radius-card)] bg-white p-4 shadow-e1 ring-1 ring-graphite-200/70">
             <p className="text-base font-medium text-graphite-900">{r.label}</p>
             <dl className="mt-2 flex flex-col gap-2">
               {r.cells.map((c, i) => (
@@ -346,16 +410,19 @@ export function ComparisonTable({ caption, columns, rows }: { caption: string; c
 
 /* ---------- FAQ ---------- */
 
+/** Questions as speech bubbles; native details, no script. */
 export function Faq({ items }: { items: { q: string; a: string }[] }) {
   return (
-    <div className="max-w-3xl divide-y divide-graphite-200 border-y border-graphite-200">
-      {items.map((f) => (
-        <details key={f.q} className="group">
-          <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-3 text-base font-medium text-navy-900 [&::-webkit-details-marker]:hidden">
+    <div className="grid items-start gap-3 lg:grid-cols-2">
+      {items.map((f, i) => (
+        <details key={f.q} className={cx(tileHue(i), "group rounded-[1.5rem] rounded-bl-md bg-white shadow-e1 ring-1 ring-graphite-200/70 open:bg-hue-soft open:ring-transparent")}>
+          <summary className="flex min-h-16 cursor-pointer list-none items-center justify-between gap-4 rounded-[1.5rem] px-5 py-3 text-base font-bold text-navy-900 [&::-webkit-details-marker]:hidden">
             {f.q}
-            <Icon name="expand" className="shrink-0 text-graphite-500 transition-transform group-open:rotate-180" />
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-hue-soft text-hue-ink transition-transform duration-300 ease-spring group-open:rotate-180 group-open:bg-white">
+              <Icon name="expand" />
+            </span>
           </summary>
-          <p className="pb-5 pr-8 text-base text-graphite-700">{f.a}</p>
+          <p className="px-5 pb-5 text-base leading-7 text-graphite-700">{f.a}</p>
         </details>
       ))}
     </div>
@@ -366,7 +433,7 @@ export function Faq({ items }: { items: { q: string; a: string }[] }) {
 
 export function Notice({ title, body }: { title: string; body: string }) {
   return (
-    <div role="note" className="flex items-start gap-3 rounded-xl border border-warning-700/30 bg-warning-50 p-5">
+    <div role="note" className="flex items-start gap-3 rounded-[var(--radius-card)] border border-warning-700/30 bg-warning-50 p-5">
       <Icon name="info" className="mt-0.5 shrink-0 text-warning-700" />
       <div>
         <p className="text-base font-semibold text-graphite-900">{title}</p>
@@ -378,7 +445,7 @@ export function Notice({ title, body }: { title: string; body: string }) {
 
 export function CodeSample({ label, code }: { label: string; code: string }) {
   return (
-    <figure className="overflow-hidden rounded-xl border border-navy-800 bg-navy-950 shadow-lg">
+    <figure className="overflow-hidden rounded-[1.5rem] border border-navy-800 bg-navy-950 shadow-e4">
       <figcaption className="border-b border-white/10 px-4 py-2.5 font-mono text-xs text-graphite-300">{label}</figcaption>
       <pre tabIndex={0} aria-label={label} className="on-dark overflow-x-auto p-4 font-mono text-xs leading-relaxed text-graphite-100 sm:text-sm">
         {code}
@@ -389,18 +456,14 @@ export function CodeSample({ label, code }: { label: string; code: string }) {
 
 export function CtaBand() {
   return (
-    <section className="on-dark bg-navy-900 py-16 sm:py-24" aria-labelledby="cta-band-title">
-      <div className={container}>
-        <div className="max-w-3xl">
-          <h2 id="cta-band-title" className="text-balance text-3xl font-semibold tracking-tight text-white sm:text-4xl">
-            {CTA_BAND.title}
-          </h2>
-          <p className="mt-4 text-lg text-graphite-300">{CTA_BAND.body}</p>
-          <PrimaryCtas onDark className="mt-8" />
-          <p className="mt-5 text-sm text-graphite-300">{CTA_BAND.note}</p>
-        </div>
-      </div>
-    </section>
+    <StageBand titleId="cta-band-title">
+      <h2 id="cta-band-title" className="text-balance text-[clamp(2.25rem,1.4rem+3.4vw,4rem)] font-bold leading-[1] tracking-[-0.04em] text-white">
+        {CTA_BAND.title}
+      </h2>
+      <p className="mt-5 max-w-xl text-lg leading-8 text-graphite-200">{CTA_BAND.body}</p>
+      <PrimaryCtas onDark className="mt-8" />
+      <p className="mt-5 max-w-xl text-sm text-graphite-300">{CTA_BAND.note}</p>
+    </StageBand>
   );
 }
 

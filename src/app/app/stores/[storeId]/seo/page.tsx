@@ -8,7 +8,8 @@ import { canonicalOriginForStore } from "@/server/modules/domains";
 import { getSeoEntityContext, getSeoMeta, listRedirects, listSeoStatus, type SeoEntityStatus } from "@/server/modules/seo";
 import { SEO_ENTITY_TYPES, type SeoEntityType } from "@/server/db/schema-seo";
 import { isDomainError } from "@/server/modules/errors";
-import { Alert, ButtonLink, Card, EmptyState, PageHeader, SectionTitle } from "@/components/ui";
+import { Alert, ButtonLink, EmptyState, PageHeader } from "@/components/ui";
+import { Panel } from "@/components/studio/panel";
 import { MAX_REDIRECTS_PER_STORE } from "@/lib/redirect-rules";
 import { DeleteRedirectForm, RedirectForm, SeoEditor } from "./seo-forms";
 
@@ -60,11 +61,8 @@ export default async function SeoPage({ params, searchParams }: { params: Promis
   if (selected && selectedRow) {
     const [meta, ectx] = await Promise.all([getSeoMeta(db, ctx, store.id, selected.type, selected.id), getSeoEntityContext(db, ctx, store.id, selected.type, selected.id)]);
     editor = (
-      <Card>
-        <div className="border-b border-graphite-200 px-4 py-3">
-          <SectionTitle icon="search">{`${TYPE_LABEL[selected.type]}: ${ectx.name}`}</SectionTitle>
-        </div>
-        <div className="px-4 py-4">
+      <Panel hue="violet" scene="writing" title={ectx.name} note={`${TYPE_LABEL[selected.type]}: how it introduces itself in search results.`}>
+        <div>
           <SeoEditor
             key={key(selectedRow)}
             storeId={store.id}
@@ -84,7 +82,7 @@ export default async function SeoPage({ params, searchParams }: { params: Promis
             }}
           />
         </div>
-      </Card>
+      </Panel>
     );
   }
 
@@ -95,30 +93,32 @@ export default async function SeoPage({ params, searchParams }: { params: Promis
         title="Search settings"
         description="Titles, descriptions and redirects that decide how your pages appear in search results and when shared. No ranking or traffic numbers are shown because none are measured."
       />
-      <div className="flex flex-col gap-5">
-        <Card>
-          <div className="border-b border-graphite-200 px-4 py-3">
-            <SectionTitle icon="search">Pages</SectionTitle>
-          </div>
-          <div className="flex flex-col gap-3 px-4 py-4">
+      <div className="flex flex-col gap-6">
+        <Panel hue="sky" scene="globe" title="Pages" note="Two dots per page: title and description. Fill both.">
+          <div className="flex flex-col gap-4">
             <p className="text-sm text-graphite-700" data-testid="seo-summary">
               {status.missingTitles} of {status.entities.length} pages have no page title and {status.missingDescriptions} have no description. Pages without one use an automatic title and description.
             </p>
             {status.truncated && <Alert tone="info">Only the most recently changed products are listed.</Alert>}
-            <ul className="divide-y divide-graphite-200 rounded-md border border-graphite-200" data-testid="seo-list">
+            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="seo-list">
               {status.entities.map((e) => (
                 <li key={key(e)}>
                   <Link
                     href={`/app/stores/${store.id}/seo?entity=${e.entityType}${e.entityId ? `:${e.entityId}` : ""}#editor`}
-                    className="flex min-h-14 flex-col justify-center gap-0.5 px-3 py-2 hover:bg-graphite-50 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
+                    className="flex h-full min-h-28 flex-col justify-between gap-3 rounded-[var(--radius-card)] bg-graphite-50 p-4 ring-1 ring-inset ring-graphite-200 transition-[transform,background-color] duration-200 ease-spring hover:-translate-y-1 hover:bg-hue-soft active:scale-[0.98] aria-[current=true]:bg-hue-soft aria-[current=true]:ring-[3px] aria-[current=true]:ring-hue-ink"
                     data-testid="seo-entity"
                     aria-current={selectedRow && key(selectedRow) === key(e) ? "true" : undefined}
                   >
                     <span className="min-w-0">
-                      <span className="block break-words text-sm font-medium text-graphite-900">{e.name}</span>
-                      <span className="block text-xs text-graphite-500">{TYPE_LABEL[e.entityType]}{!e.public ? " · not visible to shoppers yet" : ""}{e.robots === "noindex" ? " · hidden from search" : ""}</span>
+                      <span className="block break-words text-base font-bold leading-5 tracking-[-0.015em] text-navy-900">{e.name}</span>
+                      <span className="mt-1 block text-xs text-graphite-600">{TYPE_LABEL[e.entityType]}{!e.public ? " · not visible to shoppers yet" : ""}{e.robots === "noindex" ? " · hidden from search" : ""}</span>
                     </span>
-                    <span className="text-xs font-medium text-graphite-700">
+                    <span className="flex items-center gap-2 text-xs font-semibold text-graphite-700">
+                      <span aria-hidden="true" className="flex shrink-0 gap-1">
+                        {[e.hasTitle, e.hasDescription].map((on, i) => (
+                          <span key={i} className={`h-3.5 w-3.5 rounded-full ${on ? "bg-success-700" : "border-2 border-dashed border-graphite-400"}`} />
+                        ))}
+                      </span>
                       {e.hasTitle && e.hasDescription ? "Title and description set" : !e.hasTitle && !e.hasDescription ? "Missing title and description" : !e.hasTitle ? "Missing title" : "Missing description"}
                     </span>
                   </Link>
@@ -126,26 +126,27 @@ export default async function SeoPage({ params, searchParams }: { params: Promis
               ))}
             </ul>
           </div>
-        </Card>
+        </Panel>
 
         <div id="editor" className="scroll-mt-4">
           {editor ?? <Alert tone="info">Choose a page above to edit how it appears in search results.</Alert>}
         </div>
 
-        <Card>
-          <div className="border-b border-graphite-200 px-4 py-3">
-            <SectionTitle icon="next">Redirects</SectionTitle>
-          </div>
-          <div className="flex flex-col gap-4 px-4 py-4">
-            <p className="text-sm text-graphite-700">Send visitors from an old address to a new one on your own store. Redirects only apply to addresses that do not already show a page. Up to {MAX_REDIRECTS_PER_STORE} per store; loops and long chains are refused.</p>
+        <Panel hue="marigold" scene="delivery" title="Redirects" note="Send visitors from an old address to a new one on your own store.">
+          <div className="flex flex-col gap-5">
+            <p className="text-sm text-graphite-700">Redirects only apply to addresses that do not already show a page. Up to {MAX_REDIRECTS_PER_STORE} per store; loops and long chains are refused.</p>
             {redirects.length === 0 ? (
               <EmptyState title="No redirects yet" body="Add one if you moved or renamed a page." />
             ) : (
-              <ul className="divide-y divide-graphite-200 rounded-md border border-graphite-200" data-testid="redirect-list">
+              <ul className="grid gap-3" data-testid="redirect-list">
                 {redirects.map((r) => (
-                  <li key={r.id} className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center sm:justify-between" data-testid="redirect-row">
-                    <span className="min-w-0 break-all font-mono text-xs">
-                      {r.fromPath} → {r.toPath} <span className="text-graphite-500">({r.status === 301 ? "permanent" : "temporary"})</span>
+                  <li key={r.id} className="flex flex-col gap-3 rounded-[var(--radius-card)] bg-hue-soft p-4 sm:flex-row sm:items-center sm:justify-between" data-testid="redirect-row">
+                    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2 font-mono text-[0.8125rem] font-semibold text-navy-900">
+                      <span className="break-all rounded-full bg-white px-3 py-1.5 text-graphite-700 line-through decoration-graphite-400">{r.fromPath}</span>
+                      <span aria-hidden="true" className="animate-slide text-hue-ink">→</span>
+                      <span className="sr-only">to</span>
+                      <span className="break-all rounded-full bg-navy-900 px-3 py-1.5 text-white">{r.toPath}</span>
+                      <span className="font-sans text-xs font-medium text-graphite-700">{r.status === 301 ? "permanent" : "temporary"}</span>
                     </span>
                     <DeleteRedirectForm storeId={store.id} redirectId={r.id} label={r.fromPath} />
                   </li>
@@ -154,7 +155,7 @@ export default async function SeoPage({ params, searchParams }: { params: Promis
             )}
             <RedirectForm storeId={store.id} />
           </div>
-        </Card>
+        </Panel>
       </div>
     </>
   );

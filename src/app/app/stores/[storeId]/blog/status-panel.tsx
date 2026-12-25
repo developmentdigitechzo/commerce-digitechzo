@@ -30,7 +30,7 @@ function OneOp({ storeId, postId, op }: { storeId: string; postId: string; op: O
     );
   }
   return (
-    <form action={action} className="flex flex-col gap-2 rounded-md border border-graphite-300 bg-graphite-50 p-3" data-testid={`blog-${op}-confirm`}>
+    <form action={action} className="flex flex-col gap-2 rounded-2xl bg-hue-soft p-4" data-testid={`blog-${op}-confirm`}>
       <input type="hidden" name="storeId" value={storeId} />
       <input type="hidden" name="postId" value={postId} />
       <input type="hidden" name="op" value={op} />

@@ -14,7 +14,7 @@ export default async function NewPostPage({ params }: { params: Promise<{ storeI
   return (
     <>
       <PageHeader breadcrumb={crumbs} title="New post" description="It is saved as a draft. Nothing is visible to shoppers until you publish it." />
-      <div className="max-w-3xl">
+      <div className="hue-violet mx-auto max-w-3xl">
         <PostEditor storeId={store.id} postId={null} covers={covers} slugLocked={false} previewHref={null} publicUrlBase={origin ?? ""} initial={{ title: "", slug: "", excerpt: "", body: "", seoTitle: "", seoDescription: "", coverMediaId: "" }} />
       </div>
     </>
