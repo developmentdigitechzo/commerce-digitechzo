@@ -68,7 +68,7 @@ export default async function DayClosePage({ params, searchParams }: { params: P
         <div className={`${life.receipt} relative rounded-t-[var(--radius-card)] bg-white`}>
           <div className="flex items-start justify-between gap-3 px-5 pt-5">
             <div>
-              <h2 className="text-xl font-bold tracking-[-0.025em] text-navy-900">{status.date}{status.date === status.today ? " (today)" : ""}</h2>
+              <h2 className="text-xl font-bold tracking-[-0.025em] text-navy-900"><span className="whitespace-nowrap">{status.date}</span>{status.date === status.today ? " (today)" : ""}</h2>
               <p className="text-sm text-graphite-600">{store.name}</p>
             </div>
             {closed ? (

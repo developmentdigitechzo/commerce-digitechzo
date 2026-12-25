@@ -4,14 +4,43 @@ import { getDb } from "@/server/db/client";
 import { isDomainError } from "@/server/modules/errors";
 import { AUDIT_PAGE_SIZE, listAuditLog, type AuditPage } from "@/server/modules/audit-log";
 import { can } from "@/server/tenancy/permissions";
-import { Alert, ButtonLink, Card, DataTable, EmptyState, PageHeader, Select, Input, type DataColumn } from "@/components/ui";
-import { formatDateTime } from "@/lib/format";
+import { Alert, ButtonLink, Card, EmptyState, PageHeader, Select, Input, buttonClass } from "@/components/ui";
+import { Icon, type IconName } from "@/components/icons";
+import { hueClass, type Hue } from "@/lib/page-look";
+import { formatDateTime, formatDayKey } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Activity" };
 export const dynamic = "force-dynamic";
 
 type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => ((Array.isArray(v) ? v[0] : v) ?? "").slice(0, 200);
+
+const LOOKS: [RegExp, Hue, IconName][] = [
+  [/^(order|refund|invoice|return)/, "coral", "orders"],
+  [/^(product|variant|category|collection|media|inventory|stock)/, "marigold", "products"],
+  [/^(store_?front|theme|page|design|brand|template|home)/, "pink", "storefront"],
+  [/^(team|member|invit|user|customer|review)/, "violet", "team"],
+  [/^(report|day|counter|usage)/, "green", "analytics"],
+  [/^(integration|api_key|connector|woo|event)/, "violet", "integrations"],
+  [/^(ai|assistant|studio)/, "teal", "ai"],
+  [/^store/, "pink", "stores"],
+];
+/** Icon and colour by the area an action belongs to (decoration; the sentence says what happened). */
+function lookFor(action: string): { hue: Hue; icon: IconName } {
+  const hit = LOOKS.find(([re]) => re.test(action));
+  return hit ? { hue: hit[1], icon: hit[2] } : { hue: "sky", icon: "settings" };
+}
+
+function byDay(rows: AuditPage["rows"]) {
+  const groups: { day: string; rows: AuditPage["rows"] }[] = [];
+  for (const r of rows) {
+    const day = r.at.toISOString().slice(0, 10);
+    const last = groups.at(-1);
+    if (last?.day === day) last.rows.push(r);
+    else groups.push({ day, rows: [r] });
+  }
+  return groups;
+}
 
 export default async function ActivityPage({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
@@ -44,12 +73,6 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
     return s ? `?${s}` : "";
   };
   const filtered = Boolean(page.filters.storeId || page.filters.actor || page.filters.actionPrefix || page.filters.from || page.filters.to);
-  const cols: DataColumn<AuditPage["rows"][number]>[] = [
-    { key: "what", header: "What happened", mobile: "title", cell: (r) => (r.known ? r.text : <span className="font-mono text-xs">{r.text}</span>) },
-    { key: "who", header: "Who", cell: (r) => r.actorLabel },
-    { key: "store", header: "Store", cell: (r) => r.storeName ?? "Whole workspace" },
-    { key: "when", header: "When (UTC)", mobile: "end", cell: (r) => formatDateTime(r.at) },
-  ];
   const field = "flex min-w-0 flex-col gap-1 text-sm font-medium text-graphite-900";
 
   return (
@@ -66,8 +89,8 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
           </Alert>
         </div>
       )}
-      <Card className="mb-5">
-        <form method="get" className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5" aria-label="Filter activity">
+      <Card className="mb-6">
+        <form method="get" className="grid grid-cols-2 gap-3 p-4 lg:grid-cols-5 [&>label:nth-child(3)]:col-span-2 lg:[&>label:nth-child(3)]:col-span-1" aria-label="Filter activity">
           <label className={field}>
             Store
             <Select name="store" defaultValue={page.filters.storeId ?? ""}>
@@ -104,8 +127,8 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
             To (UTC date)
             <Input name="to" type="date" defaultValue={page.filters.to ?? ""} />
           </label>
-          <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-5">
-            <button type="submit" className="inline-flex min-h-11 items-center rounded-lg bg-navy-900 px-4 text-sm font-medium text-white hover:bg-navy-800 md:min-h-10">
+          <div className="col-span-2 flex flex-wrap gap-2 lg:col-span-5">
+            <button type="submit" className={buttonClass("primary", "flex-1 sm:flex-none")}>
               Apply filters
             </button>
             {filtered && (
@@ -116,20 +139,36 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
           </div>
         </form>
       </Card>
-      <Card>
-        <DataTable
-          testId="activity-table"
-          caption="Workspace activity"
-          columns={cols}
-          rows={page.rows}
-          rowKey={(r) => r.id}
-          empty={
-            <div className="p-4">
-              <EmptyState title={filtered ? "Nothing matches these filters" : "No activity yet"} body={filtered ? "Try fewer filters or a wider date range." : "Changes made in this workspace will appear here."} />
-            </div>
-          }
-        />
-      </Card>
+      {page.rows.length === 0 ? (
+        <EmptyState icon="docs" title={filtered ? "Nothing matches these filters" : "No activity yet"} body={filtered ? "Try fewer filters or a wider date range." : "Changes made in this workspace will appear here."} />
+      ) : (
+        <div data-testid="activity-table">
+          <h2 className="sr-only">Workspace activity</h2>
+          {byDay(page.rows).map((g) => (
+            <section key={g.day} className="mb-6">
+              <h3 className="sticky top-16 z-10 mb-3 inline-block rounded-full bg-navy-900 px-3.5 py-1 text-[0.8125rem] font-semibold text-white sm:top-20">{formatDayKey(g.day)}</h3>
+              <ol className="stagger relative flex flex-col gap-2.5 before:absolute before:bottom-6 before:left-[1.3125rem] before:top-6 before:w-0.5 before:bg-graphite-200 before:content-['']">
+                {g.rows.map((r) => {
+                  const look = lookFor(r.action);
+                  return (
+                    <li key={r.id} className={`${hueClass[look.hue]} relative flex items-start gap-3`}>
+                      <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border-4 border-canvas bg-hue-soft text-hue-ink">
+                        <Icon name={look.icon} size="sm" />
+                      </span>
+                      <div className="min-w-0 flex-1 rounded-2xl border border-graphite-200 bg-white px-4 py-2.5 shadow-e1">
+                        <p className={r.known ? "break-words text-sm font-semibold leading-6 text-navy-900" : "break-words font-mono text-xs leading-6 text-navy-900"}>{r.text}</p>
+                        <p className="text-xs leading-5 text-graphite-600">
+                          {r.actorLabel} · {r.storeName ?? "Whole workspace"} · <time dateTime={r.at.toISOString()} title={formatDateTime(r.at)}>{r.at.toISOString().slice(11, 16)} UTC</time>
+                        </p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+          ))}
+        </div>
+      )}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-graphite-600">
         <span>
           Showing up to {AUDIT_PAGE_SIZE} per page{sp.cursor ? "" : ", newest first"}.
