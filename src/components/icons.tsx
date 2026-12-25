@@ -51,6 +51,25 @@ import {
   MapPin,
   Star,
   User,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Ellipsis,
+  Globe,
+  Layers,
+  Lock,
+  Activity,
+  BookOpen,
+  LayoutTemplate,
+  ShoppingCart,
+  ArrowUpRight,
+  Zap,
+  ChevronLeft,
+  ChevronsUpDown,
+  Building2,
+  Server,
+  FileText,
+  Webhook,
+  ListChecks,
   type LucideIcon,
 } from "lucide-react";
 import type { StatusIcon } from "@/lib/status";
@@ -97,13 +116,37 @@ const registry = {
   separator: ChevronRight,
   signOut: LogOut,
   info: Info,
+  // Shell / marketing (added with the 2026-12 visual system)
+  home: House,
+  collapse: PanelLeftClose,
+  uncollapse: PanelLeftOpen,
+  more: Ellipsis,
+  globe: Globe,
+  layers: Layers,
+  lock: Lock,
+  activity: Activity,
+  docs: BookOpen,
+  template: LayoutTemplate,
+  cart: ShoppingCart,
+  arrowUpRight: ArrowUpRight,
+  bolt: Zap,
+  back: ChevronLeft,
+  chevronsUpDown: ChevronsUpDown,
+  organization: Building2,
+  server: Server,
+  page: FileText,
+  webhook: Webhook,
+  checklist: ListChecks,
+  warning: TriangleAlert,
+  success: CircleCheck,
+  error: CircleX,
+  pending: Clock,
   // Assistant
   mic: Mic,
   stop: Square,
   retry: RotateCw,
   speaker: Volume2,
   // Storefront (buyer side)
-  home: House,
   wishlist: Heart,
   account: User,
   address: MapPin,
@@ -124,9 +167,9 @@ const statusRegistry: Record<StatusIcon, LucideIcon> = {
   clock: Clock,
 };
 
-/** One stroke weight everywhere; sizes: sm (badges, inline), md (default), lg (feature tiles). */
+/** One stroke weight everywhere; sizes: sm (badges, inline), md (default), lg (feature tiles), xl (empty states, marketing). */
 const STROKE = 1.75;
-const sizes = { sm: 14, md: 18, lg: 22 } as const;
+const sizes = { sm: 14, md: 18, lg: 22, xl: 28 } as const;
 export type IconSize = keyof typeof sizes;
 
 export function Icon({ name, size = "md", className }: { name: IconName; size?: IconSize; className?: string }) {

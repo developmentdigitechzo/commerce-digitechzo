@@ -8,16 +8,16 @@
 /* Self-contained: no external requests, no JS, system fonts only. Values mirror docs/DESIGN.md.
    EXISTING = present in src/app/globals.css or src/components/ui.tsx. PROPOSED = defined here only. */
 :root{
-  --font-sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --font-sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable Text","Segoe UI",system-ui,Roboto,"Helvetica Neue",Inter,Arial,sans-serif;
   --font-serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif;
   --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   --navy-950:#070f1f;--navy-900:#0b1b33;--navy-800:#12284a;--navy-700:#1b3762;
-  --g-900:#1f2328;--g-700:#3d444d;--g-500:#656d76;--g-400:#848c95;--g-300:#c9ced6;--g-200:#dfe3e8;--g-100:#eef1f4;--g-50:#f7f8fa;
+  --g-900:#1f2328;--g-700:#3d444d;--g-600:#4f5761;--g-500:#656d76;--g-400:#848c95;--g-300:#c9ced6;--g-200:#e3e6eb;--g-150:#eaedf1;--g-100:#f0f2f5;--g-50:#f6f7f9;
   --a-700:#0b6e66;--a-600:#0f8277;--a-500:#14a394;--a-100:#d6f3ef;--a-50:#eefaf8;
   --s-700:#1a7f37;--s-50:#e9f7ee;--w-700:#8a5a00;--w-50:#fff6e0;--d-700:#b42318;--d-50:#fdecea;--i-700:#1f5fae;--i-50:#eaf2fd;
-  --radius-md:6px;--radius-card:8px;--radius-xl:12px;
-  --shadow-pop:0 4px 12px rgba(11,27,51,.12);--shadow-modal:0 12px 32px rgba(11,27,51,.20);
-  --dur-fast:120ms;--dur-base:200ms;--ease:cubic-bezier(.2,0,0,1);
+  --radius-md:8px;--radius-card:12px;--radius-xl:16px;--radius-panel:24px;
+  --shadow-e1:0 1px 2px rgba(11,27,51,.04),0 1px 3px rgba(11,27,51,.05);--shadow-e2:0 1px 2px rgba(11,27,51,.04),0 4px 12px -2px rgba(11,27,51,.08);--shadow-pop:0 2px 4px -1px rgba(11,27,51,.06),0 12px 28px -6px rgba(11,27,51,.16);--shadow-modal:0 4px 8px -2px rgba(11,27,51,.08),0 28px 56px -12px rgba(11,27,51,.28);
+  --dur-fast:150ms;--dur-base:200ms;--dur-slow:250ms;--ease:cubic-bezier(.2,0,0,1);
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
@@ -26,7 +26,7 @@ body{margin:0;background:var(--g-50);color:var(--g-900);font:14px/20px var(--fon
 .on-dark :focus-visible{outline-color:#fff;outline-offset:-2px}
 .wrap{max-width:72rem;margin:0 auto;padding:16px}
 @media(min-width:640px){.wrap{padding:24px}}
-h1{font-size:20px;line-height:28px;font-weight:600;letter-spacing:-.01em;color:var(--navy-900);margin:0}
+h1{font-size:28px;line-height:36px;font-weight:650;letter-spacing:-.02em;color:var(--navy-900);margin:0}
 h2{font-size:16px;line-height:24px;font-weight:600;color:var(--navy-900);margin:0 0 4px}
 h3{font-size:14px;line-height:20px;font-weight:600;color:var(--navy-900);margin:0 0 8px}
 p{margin:0}
@@ -544,5 +544,35 @@ textarea.ctl{padding:8px 12px;min-height:88px;resize:vertical}
 
   <footer class="meta" style="margin-top:32px;padding-bottom:24px">Reference only. Do not copy third-party assets or text. Brand line: Commerce, Connected.</footer>
 </div>
+
+<section class="sg" id="v2">
+<header><h2>Visual system v2 (2026-12) <span class="tag new">EXISTING</span></h2><p class="meta">Mirrors docs/DESIGN.md section l. Type scale, elevation, radius and the shell pattern.</p></header>
+<div class="grid g2">
+  <div style="background:#fff;border:1px solid var(--g-200);border-radius:var(--radius-card);box-shadow:var(--shadow-e1);padding:20px">
+    <div style="font-size:44px;line-height:1.04;letter-spacing:-.035em;font-weight:650;color:var(--navy-900)">Display</div>
+    <div style="font-size:32px;line-height:1.12;letter-spacing:-.025em;font-weight:650;color:var(--navy-900);margin-top:8px">Headline</div>
+    <div style="font-size:24px;line-height:32px;letter-spacing:-.02em;font-weight:650;color:var(--navy-900);margin-top:8px">Title large (page title)</div>
+    <div style="font-size:17px;line-height:24px;letter-spacing:-.01em;font-weight:600;margin-top:8px">Title (card, dialog)</div>
+    <div style="margin-top:8px">Body 14/20 · <span class="meta">Label 12/16</span> · <span style="font-variant-numeric:tabular-nums">₹1,299.00 tabular</span></div>
+  </div>
+  <div style="display:grid;gap:12px">
+    <div style="background:#fff;border-radius:var(--radius-card);box-shadow:var(--shadow-e1);border:1px solid var(--g-200);padding:12px">e1 resting card · radius 12</div>
+    <div style="background:#fff;border-radius:var(--radius-card);box-shadow:var(--shadow-e2);padding:12px">e2 raised / hover</div>
+    <div style="background:#fff;border-radius:var(--radius-xl);box-shadow:var(--shadow-pop);padding:12px">e3 popover · radius 16</div>
+    <div style="background:#fff;border-radius:var(--radius-panel);box-shadow:var(--shadow-modal);padding:12px">e4 dialog / sheet · radius 24 panel</div>
+  </div>
+  <div style="background:#fff;border:1px solid var(--g-200);border-radius:var(--radius-card);padding:16px">
+    <h3>Mobile tab bar</h3>
+    <div style="display:grid;grid-template-columns:repeat(5,1fr);align-items:end;text-align:center;font-size:11px;color:var(--g-500);border-top:1px solid var(--g-200);padding-top:8px">
+      <div><div style="background:var(--a-50);color:var(--a-700);border-radius:999px;margin:0 8px;padding:4px 0">⌂</div><b style="color:var(--navy-900)">Home</b></div>
+      <div><div style="padding:4px 0">▢</div>Orders</div>
+      <div><div style="width:48px;height:48px;margin:-20px auto 2px;border-radius:999px;background:var(--navy-900);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:var(--shadow-pop)">✦</div>Assistant</div>
+      <div><div style="padding:4px 0">▣</div>Products</div>
+      <div><div style="padding:4px 0">···</div>More</div>
+    </div>
+    <p class="meta" style="margin-top:8px">64 px + safe-area inset; labels always visible; More opens a bottom sheet.</p>
+  </div>
+</div>
+</section>
 </body>
 </html>

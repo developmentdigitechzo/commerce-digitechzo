@@ -1,13 +1,39 @@
 @import "tailwindcss";
 
 /*
- * DigiTechzo Commerce design tokens (Brand directive §5):
- * deep navy + white + graphite foundation, one restrained accent (signal teal),
- * accessible semantic colours for status. See docs/DESIGN.md.
+ * DigiTechzo Commerce design tokens (Brand directive §5, docs/DESIGN.md §c).
+ * Foundation: deep navy + white + graphite, one restrained accent (signal teal), AA semantic colours.
+ * Token NAMES are a public contract (storefront and other modules use them): add, never rename.
  */
 @theme {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* Type: system stacks only (SF Pro via -apple-system, Segoe UI Variable, Roboto). No webfont download. */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, Roboto,
+    "Helvetica Neue", Inter, Arial, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", system-ui,
+    Roboto, "Helvetica Neue", Inter, Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Roboto Mono", monospace;
+
+  /* Type scale (role names, see DESIGN.md c2). Large sizes get tighter tracking. */
+  --text-display: clamp(2.5rem, 1.6rem + 4.2vw, 4.75rem);
+  --text-display--line-height: 1.04;
+  --text-display--letter-spacing: -0.035em;
+  --text-display--font-weight: 650;
+  --text-headline: clamp(1.75rem, 1.3rem + 1.6vw, 2.625rem);
+  --text-headline--line-height: 1.12;
+  --text-headline--letter-spacing: -0.025em;
+  --text-headline--font-weight: 650;
+  --text-title-lg: 1.5rem;
+  --text-title-lg--line-height: 2rem;
+  --text-title-lg--letter-spacing: -0.02em;
+  --text-title-lg--font-weight: 650;
+  --text-title: 1.0625rem;
+  --text-title--line-height: 1.5rem;
+  --text-title--letter-spacing: -0.01em;
+  --text-title--font-weight: 600;
+  --text-label: 0.75rem;
+  --text-label--line-height: 1rem;
+  --text-label--letter-spacing: 0.01em;
+  --text-label--font-weight: 500;
 
   --color-navy-950: #070f1f;
   --color-navy-900: #0b1b33;
@@ -16,12 +42,18 @@
 
   --color-graphite-900: #1f2328;
   --color-graphite-700: #3d444d;
+  --color-graphite-600: #4f5761;
   --color-graphite-500: #656d76;
   --color-graphite-400: #848c95;
   --color-graphite-300: #c9ced6;
-  --color-graphite-200: #dfe3e8;
-  --color-graphite-100: #eef1f4;
-  --color-graphite-50: #f7f8fa;
+  --color-graphite-200: #e3e6eb;
+  --color-graphite-150: #eaedf1;
+  --color-graphite-100: #f0f2f5;
+  --color-graphite-50: #f6f7f9;
+
+  /* App canvas (behind cards) and raised surface. */
+  --color-canvas: #f6f7f9;
+  --color-surface: #ffffff;
 
   --color-accent-700: #0b6e66;
   --color-accent-600: #0f8277;
@@ -30,15 +62,59 @@
   --color-accent-50: #eefaf8;
 
   --color-success-700: #1a7f37;
+  --color-success-100: #cfeedb;
   --color-success-50: #e9f7ee;
   --color-warning-700: #8a5a00;
+  --color-warning-100: #fbe7b5;
   --color-warning-50: #fff6e0;
   --color-danger-700: #b42318;
+  --color-danger-600: #c9281c;
+  --color-danger-100: #fad4d0;
   --color-danger-50: #fdecea;
   --color-info-700: #1f5fae;
+  --color-info-100: #d3e4fa;
   --color-info-50: #eaf2fd;
 
-  --radius-card: 0.5rem;
+  /* Radius scale 8 / 12 / 16 / 24 (controls / cards / dialogs / hero panels). */
+  --radius-control: 0.5rem;
+  --radius-card: 0.75rem;
+  --radius-dialog: 1rem;
+  --radius-panel: 1.5rem;
+
+  /* Elevation: layered, low-opacity navy shadows (e1 resting card, e2 raised/hover, e3 popover, e4 dialog). */
+  --shadow-e1: 0 1px 2px 0 rgb(11 27 51 / 0.04), 0 1px 3px 0 rgb(11 27 51 / 0.05);
+  --shadow-e2: 0 1px 2px 0 rgb(11 27 51 / 0.04), 0 4px 12px -2px rgb(11 27 51 / 0.08);
+  --shadow-e3: 0 2px 4px -1px rgb(11 27 51 / 0.06), 0 12px 28px -6px rgb(11 27 51 / 0.16);
+  --shadow-e4: 0 4px 8px -2px rgb(11 27 51 / 0.08), 0 28px 56px -12px rgb(11 27 51 / 0.28);
+
+  /* Motion: 150 ms fast, 200 ms base, 250 ms slow; standard easing. Reduced motion handled in base. */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --duration-fast: 150ms;
+  --duration-base: 200ms;
+  --duration-slow: 250ms;
+
+  --animate-fade-in: fade-in var(--duration-base) var(--ease-standard);
+  --animate-rise-in: rise-in var(--duration-slow) var(--ease-standard);
+  --animate-slide-in: slide-in var(--duration-slow) var(--ease-standard);
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes rise-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.98);
+    }
+  }
+  @keyframes slide-in {
+    from {
+      transform: translateX(-16px);
+      opacity: 0;
+    }
+  }
 }
 
 /*
@@ -75,11 +151,25 @@
     -webkit-text-size-adjust: 100%;
   }
   body {
-    @apply bg-graphite-50 text-graphite-900 font-sans antialiased;
+    @apply bg-canvas text-graphite-900 font-sans antialiased;
+    font-feature-settings: "cv11", "ss01";
+    text-rendering: optimizeLegibility;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  ::selection {
+    background: var(--color-accent-100);
   }
   :focus-visible {
     outline: 2px solid var(--color-accent-600);
     outline-offset: 2px;
+  }
+  dialog::backdrop {
+    background: rgb(7 15 31 / 0.45);
+    backdrop-filter: blur(2px);
   }
   /* Dark surfaces (sidebar / drawer) need a light focus ring to stay visible. */
   .on-dark :focus-visible {
@@ -94,5 +184,19 @@
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
     }
+  }
+}
+
+/* Tabular figures for money, counts and metrics. */
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+/* Hide scrollbars on horizontally scrolling chip/tab rows while keeping them scrollable. */
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
   }
 }

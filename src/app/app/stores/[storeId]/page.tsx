@@ -237,6 +237,10 @@ async function ConnectedStoreView({ store, ctx }: { store: Store; ctx: TenantCon
   );
 }
 
+/** Quiet list-style link for the store rail (replaces a wrap of outline buttons). */
+const railLink =
+  "flex min-h-11 items-center gap-2.5 rounded-lg px-2 text-sm font-medium text-graphite-700 transition-colors duration-150 hover:bg-graphite-100 hover:text-graphite-900 md:min-h-9 [&>svg]:text-graphite-500";
+
 function NativeStoreView({
   store,
   canPublish,
@@ -316,49 +320,49 @@ function NativeStoreView({
         </div>
         <div className="flex flex-col gap-2 border-t border-graphite-200 px-4 py-4">
           <SectionTitle icon="storefront">Storefront</SectionTitle>
-          <div className="flex flex-wrap gap-2">
-            <Link href={`/app/stores/${store.id}/storefront`} data-testid="storefront-link" className={buttonClass("secondary", undefined, "sm")}>
+          <div className="-mx-2 flex flex-col">
+            <Link href={`/app/stores/${store.id}/storefront`} data-testid="storefront-link" className={railLink}>
               Storefront settings
             </Link>
             {store.mode === "native" && (
-              <Link href={`/app/stores/${store.id}/design`} data-testid="design-link" className={buttonClass("secondary", undefined, "sm")}>
+              <Link href={`/app/stores/${store.id}/design`} data-testid="design-link" className={railLink}>
                 <Icon name="storefront" size="sm" /> Homepage design
               </Link>
             )}
-            <Link href={`/app/stores/${store.id}/orders`} data-testid="orders-link" className={buttonClass("secondary", undefined, "sm")}>
+            <Link href={`/app/stores/${store.id}/orders`} data-testid="orders-link" className={railLink}>
               <Icon name="orders" size="sm" /> Orders
             </Link>
             {canCustomers && (
-              <Link href={`/app/stores/${store.id}/customers`} data-testid="customers-link" className={buttonClass("secondary", undefined, "sm")}>
+              <Link href={`/app/stores/${store.id}/customers`} data-testid="customers-link" className={railLink}>
                 <Icon name="account" size="sm" /> Customers
               </Link>
             )}
             {canReviews && (
-              <Link href={`/app/stores/${store.id}/reviews`} data-testid="reviews-link" className={buttonClass("secondary", undefined, "sm")}>
+              <Link href={`/app/stores/${store.id}/reviews`} data-testid="reviews-link" className={railLink}>
                 <Icon name="star" size="sm" /> Reviews
               </Link>
             )}
-            <Link href={`/app/stores/${store.id}/settings`} data-testid="settings-link" className={buttonClass("secondary", undefined, "sm")}>
+            <Link href={`/app/stores/${store.id}/settings`} data-testid="settings-link" className={railLink}>
               Checkout settings
             </Link>
-            <a href={`/app/stores/${store.id}/preview`} target="_blank" rel="noopener" data-testid="preview-link" className={buttonClass("secondary", undefined, "sm")}>
+            <a href={`/app/stores/${store.id}/preview`} target="_blank" rel="noopener" data-testid="preview-link" className={railLink}>
               <Icon name="preview" size="sm" /> Preview store
             </a>
-            <Link href={`/app/stores/${store.id}/brand`} data-testid="brand-link" className={buttonClass("secondary", undefined, "sm")}>
+            <Link href={`/app/stores/${store.id}/brand`} data-testid="brand-link" className={railLink}>
               <Icon name="ai" size="sm" /> Brand profile
             </Link>
             {store.mode === "native" && (
-              <Link href={`/app/stores/${store.id}/domains`} data-testid="domains-link" className={buttonClass("secondary", undefined, "sm")}>
+              <Link href={`/app/stores/${store.id}/domains`} data-testid="domains-link" className={railLink}>
                 <Icon name="integrations" size="sm" /> Domains and publishing
               </Link>
             )}
             {store.mode === "native" && (
-              <Link href={`/app/stores/${store.id}/seo`} data-testid="seo-link" className={buttonClass("secondary", undefined, "sm")}>
+              <Link href={`/app/stores/${store.id}/seo`} data-testid="seo-link" className={railLink}>
                 <Icon name="search" size="sm" /> Search settings
               </Link>
             )}
             {store.mode === "native" && (
-              <Link href={`/app/stores/${store.id}/template`} data-testid="template-link" className={buttonClass("secondary", undefined, "sm")}>
+              <Link href={`/app/stores/${store.id}/template`} data-testid="template-link" className={railLink}>
                 Template and capabilities
               </Link>
             )}

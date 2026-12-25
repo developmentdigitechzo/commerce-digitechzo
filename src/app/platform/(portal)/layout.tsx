@@ -1,38 +1,52 @@
 import Link from "next/link";
 import { requirePlatformAdmin } from "@/server/auth/platform-session";
 import { platformSignOutAction } from "@/server/actions/platform";
-import { Logo } from "@/components/ui";
+import { LogoMark } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { PlatformNav } from "./nav";
 
+/** Operator console: same tokens as the merchant app, denser and darker chrome so staff always know where they are. */
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
   const admin = await requirePlatformAdmin();
   return (
-    <div className="min-h-dvh bg-graphite-50">
-      <header className="on-dark bg-navy-900 text-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 sm:px-6">
-          <Link href="/platform" className="inline-flex min-h-11 items-center" aria-label="Platform overview">
-            <Logo className="text-white [&_span_span]:text-graphite-300" />
+    <div className="min-h-dvh bg-canvas">
+      <a
+        href="#main"
+        className="sr-only z-50 rounded-lg bg-white px-4 py-2 text-sm font-medium text-navy-900 focus:not-sr-only focus:fixed focus:left-4 focus:top-3"
+      >
+        Skip to content
+      </a>
+      <header className="on-dark sticky top-0 z-20 border-b border-white/10 bg-navy-950 text-white">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-5 gap-y-0 px-4 sm:px-6">
+          <Link href="/platform" className="inline-flex min-h-14 items-center gap-2.5" aria-label="Platform overview">
+            <LogoMark className="h-6 w-6" />
+            <span className="text-[0.9375rem] font-semibold tracking-[-0.01em]">
+              DigiTechzo <span className="font-normal text-graphite-300">Platform</span>
+            </span>
           </Link>
-          <span className="rounded border border-white/20 px-1.5 py-0.5 text-xs text-graphite-300">Staff</span>
-          <div className="ml-auto flex items-center gap-2">
+          <span className="rounded-full border border-accent-500/40 bg-accent-500/10 px-2 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-accent-100">
+            Staff
+          </span>
+          <PlatformNav />
+          <div className="ml-auto flex items-center gap-1">
             <span className="hidden max-w-[16rem] truncate text-xs text-graphite-300 sm:inline" data-testid="platform-admin-email">
               {admin.email}
             </span>
             <form action={platformSignOutAction}>
               <button
                 type="submit"
-                className="inline-flex min-h-11 items-center gap-2 rounded-md px-2 text-sm text-graphite-300 hover:bg-white/10 hover:text-white md:min-h-9"
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg px-2.5 text-sm text-graphite-300 transition-colors duration-150 hover:bg-white/10 hover:text-white md:min-h-9"
               >
                 <Icon name="signOut" />
                 Sign out
               </button>
             </form>
           </div>
-          <PlatformNav />
         </div>
       </header>
-      <main className="mx-auto w-full max-w-6xl px-4 py-5 sm:px-6 sm:py-6">{children}</main>
+      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-7xl px-4 py-6 outline-none sm:px-6 sm:py-8">
+        {children}
+      </main>
     </div>
   );
 }

@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { saveProductAction } from "@/server/actions/catalogue";
-import { Alert, Field, Input, Select, inputClass } from "@/components/ui";
+import { Alert, Field, Input, Select, inputClass, StickyActions } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 
 export interface ProductFormDefaults {
@@ -88,9 +88,9 @@ export function ProductForm({
         </Field>
       </fieldset>
       {!readOnly && (
-        <div className="flex justify-end">
+        <StickyActions>
           <SubmitButton pendingLabel="Saving…">{editing ? "Save changes" : "Create product"}</SubmitButton>
-        </div>
+        </StickyActions>
       )}
     </form>
   );

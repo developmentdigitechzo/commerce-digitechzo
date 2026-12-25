@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { cookies, headers } from "next/headers";
-import { ButtonLink, Card, EmptyState, Logo, Select, Button } from "@/components/ui";
+import { ButtonLink, Card, EmptyState, Select, Button, Alert } from "@/components/ui";
+import { MarketingShell } from "@/components/marketing";
 import { CURRENCY_COOKIE, resolveVisitorCurrency, selectableCurrencies } from "@/lib/locale/currency";
 import { getDb } from "@/server/db/client";
 import { getPricingView } from "@/server/modules/pricing";
@@ -25,72 +25,83 @@ export default async function PricingPage() {
   const periodLabel = (p: string) => (p === "year" ? "year" : "month");
 
   return (
-    <div className="min-h-dvh bg-white">
-      <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
-        <Link href="/" aria-label="DigiTechzo Commerce home">
-          <Logo className="text-navy-900 max-[480px]:[&_span_span]:hidden" />
-        </Link>
-        <ButtonLink href="/signup">Get started</ButtonLink>
-      </header>
+    <MarketingShell>
 
-      <main className="mx-auto max-w-6xl px-5 pb-16 pt-8">
-        <h1 className="text-3xl font-semibold tracking-tight text-navy-900">Pricing</h1>
-        <p className="mt-2 max-w-2xl text-sm text-graphite-700">
-          Prices are shown in your local currency where we have published one. {SOURCE_NOTE[visitor.source]}
-        </p>
+        <section className="relative overflow-hidden border-b border-graphite-200 bg-canvas">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-80 bg-[radial-gradient(48rem_20rem_at_50%_-6rem,var(--color-accent-50),transparent_70%)]"
+          />
+          <div className="relative mx-auto max-w-6xl px-5 pb-12 pt-14 text-center sm:px-6 sm:pb-16 sm:pt-20">
+            <p className="text-sm font-semibold text-accent-700">Plans and prices</p>
+            <h1 className="mx-auto mt-2 max-w-3xl text-headline text-navy-900">Pricing</h1>
+            <p className="mx-auto mt-4 max-w-2xl text-base leading-7 text-graphite-600 sm:text-lg">
+              Prices are shown in your local currency where we have published one. {SOURCE_NOTE[visitor.source]}
+            </p>
 
-        <form action={setCurrencyAction} className="mt-5 flex max-w-xs items-end gap-2">
-          <div className="flex-1">
-            <label htmlFor="currency" className="mb-1 block text-xs font-medium text-graphite-700">
-              Currency
-            </label>
-            <Select id="currency" name="currency" defaultValue={view.currency}>
-              {selectableCurrencies.map((code) => (
-                <option key={code} value={code}>
-                  {code}
-                </option>
-              ))}
-            </Select>
+            <form action={setCurrencyAction} className="mx-auto mt-8 flex max-w-xs items-end gap-2 text-left">
+              <div className="flex-1">
+                <label htmlFor="currency" className="mb-1.5 block text-[0.8125rem] font-medium text-graphite-700">
+                  Currency
+                </label>
+                <Select id="currency" name="currency" defaultValue={view.currency}>
+                  {selectableCurrencies.map((code) => (
+                    <option key={code} value={code}>
+                      {code}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <Button type="submit" variant="secondary">
+                Apply
+              </Button>
+            </form>
           </div>
-          <Button type="submit" variant="secondary">
-            Apply
-          </Button>
-        </form>
+        </section>
 
-        {view.usedFallback ? (
-          <p role="status" className="mt-4 max-w-2xl rounded-md border border-graphite-200 bg-graphite-50 px-3 py-2 text-sm text-graphite-700">
-            Prices in {view.requestedCurrency} are not published yet, so these are shown in {view.currency}. Nothing is converted for you.
-          </p>
-        ) : null}
+        <section className="mx-auto max-w-6xl px-5 py-12 sm:px-6 sm:py-16">
+          {view.usedFallback ? (
+            <div className="mx-auto mb-6 max-w-2xl">
+              <Alert tone="info">
+                Prices in {view.requestedCurrency} are not published yet, so these are shown in {view.currency}. Nothing is converted for you.
+              </Alert>
+            </div>
+          ) : null}
 
-        {!view.usedFallback && view.missingPlans.length > 0 ? (
-          <p role="status" className="mt-4 max-w-2xl rounded-md border border-graphite-200 bg-graphite-50 px-3 py-2 text-sm text-graphite-700">
-            {view.missingPlans.join(", ")} {view.missingPlans.length === 1 ? "is" : "are"} not priced in {view.currency} yet. Nothing is converted for you.
-          </p>
-        ) : null}
+          {!view.usedFallback && view.missingPlans.length > 0 ? (
+            <div className="mx-auto mb-6 max-w-2xl">
+              <Alert tone="info">
+                {view.missingPlans.join(", ")} {view.missingPlans.length === 1 ? "is" : "are"} not priced in {view.currency} yet. Nothing is converted for you.
+              </Alert>
+            </div>
+          ) : null}
 
-        <div className="mt-8">
           {view.prices.length === 0 ? (
-            <EmptyState
-              title="Pricing will be published soon"
-              body="Plans and prices are not final yet. Early access is available now; we will publish prices here before anything is charged."
-              action={<ButtonLink href="/signup">Start early access</ButtonLink>}
-            />
+            <div className="mx-auto max-w-2xl">
+              <EmptyState
+                icon="billing"
+                title="Pricing will be published soon"
+                body="Plans and prices are not final yet. Early access is available now; we will publish prices here before anything is charged."
+                action={<ButtonLink href="/signup">Start early access</ButtonLink>}
+              />
+            </div>
           ) : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {view.prices.map((p) => (
-                <Card key={`${p.planKey}-${p.billingPeriod}`} className="p-5">
-                  <h2 className="text-base font-semibold text-navy-900">{p.planName}</h2>
-                  <p className="mt-3 text-3xl font-semibold text-navy-900">
+                <Card key={`${p.planKey}-${p.billingPeriod}`} className="flex flex-col p-7">
+                  <h2 className="text-title text-navy-900">{p.planName}</h2>
+                  <p className="mt-4 text-[2.5rem] font-semibold leading-none tracking-[-0.03em] text-navy-900 tabular">
                     {p.display}
-                    <span className="ml-1 text-sm font-normal text-graphite-500">/ {periodLabel(p.billingPeriod)}</span>
+                    <span className="ml-1.5 text-sm font-normal tracking-normal text-graphite-500">/ {periodLabel(p.billingPeriod)}</span>
                   </p>
+                  <ButtonLink href="/signup" variant="secondary" className="mt-8">
+                    Get started
+                  </ButtonLink>
                 </Card>
               ))}
             </div>
           )}
-        </div>
-      </main>
-    </div>
+        </section>
+    </MarketingShell>
   );
 }

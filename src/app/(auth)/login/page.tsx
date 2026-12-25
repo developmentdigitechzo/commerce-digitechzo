@@ -12,7 +12,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const { reason } = await searchParams;
   return (
     <Card className="p-6 sm:p-8">
-      <h1 className="text-xl font-semibold text-navy-900">Sign in</h1>
+      <h1 className="text-title-lg text-navy-900">Sign in</h1>
+      <p className="mt-1 text-sm text-graphite-600">Welcome back. Sign in to your workspace.</p>
       {reason === "no-workspace" && session && (
         <div className="mt-4">
           <Alert tone="warning">Your access to this workspace has ended. Contact the workspace owner.</Alert>
@@ -26,12 +27,12 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <div className="mt-6">
         <LoginForm />
       </div>
-      <p className="mt-4 text-sm">
+      <p className="mt-4 text-center text-sm">
         <Link href="/forgot-password" className="inline-flex min-h-11 items-center font-medium text-accent-700 hover:underline">
           Forgot your password?
         </Link>
       </p>
-      <p className="mt-2 text-sm text-graphite-700">
+      <p className="mt-4 border-t border-graphite-200 pt-5 text-center text-sm text-graphite-600">
         New to DigiTechzo Commerce?{" "}
         <Link href="/signup" className="font-medium text-accent-700 hover:underline">
           Create an account
