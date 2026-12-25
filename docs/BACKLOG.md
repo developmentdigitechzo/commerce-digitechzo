@@ -400,7 +400,7 @@ Details: [ASSISTANT.md](ASSISTANT.md).
 |---|---|---|---|---|---|---|
 | BL-WEB-01 | Homepage: "Commerce, Connected.", category statement, two equal CTAs, four pillars | R-WEB-01, R-WEB-02 | P0 | — | done | No invented claims. E |
 | BL-WEB-02 | Sign-up and sign-in pages (CTA query `?path=create|connect`) | R-WEB-02 | P0 | — | done | E |
-| BL-WEB-03 | Marketing pages: platform, integrations (honest availability), use cases, security/trust, company/contact | R-WEB-05 | P2 | — | not started | Only factual content; no fabricated logos or numbers |
+| BL-WEB-03 | Marketing pages: /features, /create-store, /connect-store, /ai, /industries (+/apparel), /operations, /developers, /security, /about, /contact, /roadmap, /legal/privacy, /legal/terms, site 404, sitemap, robots | R-WEB-05 | P2 | — | done (review + bug hunt by fresh agents pending) | Copy in `src/content/marketing/`, statuses in `status.ts`, contact details in `company.ts`. Legal pages are unreviewed drafts, `noindex`. Home and pricing still to be wired to `SiteHeader`/`SiteFooter`. U (banned claims, metadata) + E |
 | BL-WEB-04 | Pricing page | R-WEB-05 | P2 | D-07 | not started | No invented prices |
 | BL-WEB-05 | Public documentation site (setup guides, API reference, troubleshooting) | R-WEB-06 | P2 | BL-DEV-05 | not started | Guides verified against a test store |
 
