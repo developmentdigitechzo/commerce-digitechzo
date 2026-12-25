@@ -2,6 +2,8 @@ import { formatDateTime } from "@/lib/format";
 import { indiaStateName } from "@/lib/india-states";
 import { formatMinor } from "@/lib/money";
 import type { InvoiceView } from "@/server/modules/order-invoice";
+import { cx } from "@/components/ui";
+import css from "./commerce.module.css";
 import { PrintButton } from "./print-button";
 
 const pct = (ppm: number) => `${Number((ppm / 10_000).toFixed(3))}%`;
@@ -26,11 +28,13 @@ export function InvoiceDocument({ invoice: v, backHref }: { invoice: InvoiceView
   const counter = v.source === "counter";
   const state = a.country === "IN" ? (indiaStateName(a.stateCode) ?? a.state) : a.state;
   return (
-    <div className="mx-auto max-w-3xl bg-white p-4 text-sm text-black sm:p-8 print:p-0" data-testid="invoice-page">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
-        {backHref ? <a href={backHref} className="inline-flex min-h-11 items-center underline">Back to the order</a> : <span />}
+    <div className="mx-auto max-w-3xl text-sm text-black" data-testid="invoice-page">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
+        {backHref ? <a href={backHref} className="inline-flex min-h-11 items-center gap-1.5 font-semibold underline underline-offset-4">Back to the order</a> : <span />}
         <PrintButton />
       </div>
+      <div className="animate-rise-in drop-shadow-[0_10px_24px_rgb(11_27_51/0.16)] print:animate-none print:drop-shadow-none">
+      <div className={cx(css.receipt, "bg-white p-4 pb-10 sm:p-10 sm:pb-14 print:p-0")}>
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-black pb-4">
         <div>
           <h1 className="text-2xl font-semibold" data-testid="invoice-title">{counter && v.kind !== "tax_invoice" ? "Bill / receipt" : TITLE[v.kind]}</h1>
@@ -130,6 +134,8 @@ export function InvoiceDocument({ invoice: v, backHref }: { invoice: InvoiceView
         </p>
       )}
       <p className="mt-2 text-xs text-neutral-600">Tax rates and seller details are set by the seller, who is responsible for them.</p>
+      </div>
+      </div>
     </div>
   );
 }

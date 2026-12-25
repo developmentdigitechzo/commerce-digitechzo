@@ -6,7 +6,10 @@ import { can } from "@/server/tenancy/permissions";
 import { getStore } from "@/server/modules/stores";
 import { listOrders } from "@/server/modules/orders";
 import { isDomainError } from "@/server/modules/errors";
-import { ButtonLink, Card, EmptyState, PageHeader, TableWrap, buttonClass, cx, tableClass, tdClass, thClass, theadClass } from "@/components/ui";
+import { ButtonLink, EmptyState, PageHeader, buttonClass, cx } from "@/components/ui";
+import { Icon, type IconName } from "@/components/icons";
+import { OrderRoad } from "@/components/commerce/journey";
+import { ChipRow, Face, Pager, SearchField, ViewSwitch } from "@/components/commerce/pieces";
 import { StatusBadge } from "@/components/status-badge";
 import { formatDateTime } from "@/lib/format";
 import { formatMinor } from "@/lib/money";
@@ -14,9 +17,12 @@ import { orderStatusMeta, paymentMethodLabel, paymentStatusMeta } from "@/lib/st
 
 export const metadata = { title: "Orders" };
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 24;
 const FILTERS = ["all", "placed", "confirmed", "packed", "shipped", "delivered", "cancelled"] as const;
 type Filter = (typeof FILTERS)[number];
+const FILTER_ICON: Record<Filter, IconName> = { all: "layers", placed: "orders", confirmed: "check", packed: "products", shipped: "shipping", delivered: "home", cancelled: "error" };
+const TH = "px-4 py-3 font-semibold";
+const TD = "px-4 py-2.5 align-middle";
 
 export default async function OrdersPage({
   params,
@@ -63,13 +69,15 @@ export default async function OrdersPage({
   const page = Math.max(1, Math.min(4000, Number.parseInt(one(sp.page), 10) || 1));
   const result = await listOrders(db, ctx, store.id, { status, q: q || undefined, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
   const pages = Math.max(1, Math.ceil(result.total / PAGE_SIZE));
-  const href = (over: { status?: string; q?: string; page?: number }) => {
+  const table = one(sp.view) === "table";
+  const href = (over: { status?: string; q?: string; page?: number; view?: "table" | "" }) => {
     const p = new URLSearchParams();
     const s = over.status ?? status;
     const query = over.q ?? q;
     if (s !== "all") p.set("status", s);
     if (query) p.set("q", query);
     if ((over.page ?? 1) > 1) p.set("page", String(over.page));
+    if ((over.view ?? (table ? "table" : "")) === "table") p.set("view", "table");
     const qs = p.toString();
     return `/app/stores/${store.id}/orders${qs ? `?${qs}` : ""}`;
   };
@@ -96,106 +104,114 @@ export default async function OrdersPage({
           </>
         }
       />
-      <div className="mb-4 flex flex-col gap-3">
-        <nav aria-label="Filter by status" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
-          {FILTERS.map((f) => (
-            <Link
-              key={f}
-              href={href({ status: f })}
-              aria-current={f === status ? "true" : undefined}
-              data-testid={`filter-${f}`}
-              className={cx(
-                "inline-flex min-h-11 shrink-0 items-center rounded-md border px-3 text-sm md:min-h-9",
-                f === status ? "border-navy-900 bg-navy-900 text-white" : "border-graphite-300 bg-white text-graphite-700 hover:bg-graphite-50",
-              )}
-            >
-              {f === "all" ? "All" : orderStatusMeta[f].label}
-            </Link>
-          ))}
-        </nav>
-        <form method="get" role="search" className="flex flex-wrap gap-2">
-          {status !== "all" && <input type="hidden" name="status" value={status} />}
-          <label htmlFor="order-q" className="sr-only">Search orders</label>
-          <input id="order-q" name="q" defaultValue={q} maxLength={100} placeholder="Order number, name or email" className="min-h-11 w-full max-w-sm rounded-md border border-graphite-400 bg-white px-3 text-base md:text-sm md:min-h-10" />
-          <button type="submit" className={buttonClass("secondary")}>Search</button>
-          {q && <Link href={href({ q: "" })} className={buttonClass("secondary")}>Clear</Link>}
-        </form>
-      </div>
-
-      {result.rows.length === 0 ? (
-        <EmptyState
-          title={status === "all" && !q ? "No orders yet" : "No orders match"}
-          body={status === "all" && !q ? "When a shopper places an order on your storefront it appears here. Nothing is shown until a real order exists." : "Try another status or search."}
-          action={status === "all" && !q ? <ButtonLink href={`/app/stores/${store.id}/settings`} variant="secondary">Review checkout settings</ButtonLink> : undefined}
+      <div className="hue-coral">
+        <ChipRow
+          label="Filter by status"
+          className="mb-4"
+          items={FILTERS.map((f) => ({ href: href({ status: f }), label: f === "all" ? "All" : orderStatusMeta[f].label, active: f === status, icon: FILTER_ICON[f], testId: `filter-${f}` }))}
         />
-      ) : (
-        <Card>
-          <ul className="divide-y divide-graphite-200 md:hidden" data-testid="orders-cards">
-            {result.rows.map((o) => (
-              <li key={o.id}>
-                <Link href={`/app/stores/${store.id}/orders/${o.id}`} className="block px-4 py-3 hover:bg-graphite-50">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-graphite-900">#{o.orderNumber}</span>
-                    <span className="tabular-nums text-sm font-medium">{formatMinor(o.totalMinor, o.currency)}</span>
-                  </div>
-                  <div className="mt-0.5 truncate text-sm text-graphite-700">{o.contactName}</div>
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    <StatusBadge meta={orderStatusMeta[o.status]} />
-                    <StatusBadge meta={paymentStatusMeta[o.paymentStatus]} />
-                    {o.attentionReason && <span className="rounded border border-warning-700/30 bg-warning-50 px-1.5 py-0.5 text-xs font-medium text-warning-700" data-testid="order-attention-badge">Needs attention</span>}
-                  </div>
-                  <div className="mt-1 text-xs text-graphite-500">{formatDateTime(o.placedAt, store.timezone)}</div>
-                </Link>
-              </li>
-            ))}
-          </ul>
-          <TableWrap className="hidden md:block">
-            <table className={tableClass} data-testid="orders-table">
-              <thead className={theadClass}>
-                <tr>
-                  <th scope="col" className={thClass}>Order</th>
-                  <th scope="col" className={thClass}>Placed</th>
-                  <th scope="col" className={thClass}>Customer</th>
-                  <th scope="col" className={thClass}>Items</th>
-                  <th scope="col" className={thClass}>Payment</th>
-                  <th scope="col" className={thClass}>Status</th>
-                  <th scope="col" className={`${thClass} text-right`}>Total</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-graphite-200">
-                {result.rows.map((o) => (
-                  <tr key={o.id} data-testid="order-row">
-                    <td className={tdClass}>
-                      <Link href={`/app/stores/${store.id}/orders/${o.id}`} className="font-medium text-accent-700 hover:underline">#{o.orderNumber}</Link>
-                    </td>
-                    <td className={`${tdClass} whitespace-nowrap text-graphite-700`}>{formatDateTime(o.placedAt, store.timezone)}</td>
-                    <td className={`${tdClass} max-w-[14rem] truncate`}>{o.contactName}</td>
-                    <td className={`${tdClass} tabular-nums`}>{o.itemCount}</td>
-                    <td className={tdClass}>
-                      <div className="flex flex-col gap-1">
-                        <span className="text-xs text-graphite-500">{paymentMethodLabel[o.paymentMethod]}</span>
-                        <StatusBadge meta={paymentStatusMeta[o.paymentStatus]} />
-                        {o.attentionReason && <span className="rounded border border-warning-700/30 bg-warning-50 px-1.5 py-0.5 text-xs font-medium text-warning-700" data-testid="order-attention-badge">Needs attention</span>}
-                      </div>
-                    </td>
-                    <td className={tdClass}><StatusBadge meta={orderStatusMeta[o.status]} /></td>
-                    <td className={`${tdClass} text-right tabular-nums`}>{formatMinor(o.totalMinor, o.currency)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </TableWrap>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-graphite-200 px-4 py-3 text-sm">
-            <span className="text-graphite-700" data-testid="orders-count">
+        <div className="mb-5 flex flex-wrap items-center gap-2.5">
+          <form method="get" role="search" className="flex w-full min-w-0 items-center gap-2 md:max-w-xl md:flex-1">
+            {status !== "all" && <input type="hidden" name="status" value={status} />}
+            {table && <input type="hidden" name="view" value="table" />}
+            <SearchField id="order-q" label="Search orders" defaultValue={q} placeholder="Number, name or email" />
+            <button type="submit" className={buttonClass("primary", "min-h-12 rounded-full")}>Search</button>
+          </form>
+          {q && <Link href={href({ q: "" })} className={buttonClass("ghost", "rounded-full")}>Clear</Link>}
+          {result.rows.length > 0 && <span className="ml-auto"><ViewSwitch table={table} cardsHref={href({ page, view: "" })} tableHref={href({ page, view: "table" })} /></span>}
+        </div>
+
+        {result.rows.length === 0 ? (
+          <EmptyState
+            title={status === "all" && !q ? "No orders yet" : "No orders match"}
+            body={status === "all" && !q ? "When a shopper places an order on your storefront it appears here. Nothing is shown until a real order exists." : "Try another status or search."}
+            action={status === "all" && !q ? <ButtonLink href={`/app/stores/${store.id}/settings`} variant="secondary">Review checkout settings</ButtonLink> : undefined}
+          />
+        ) : (
+          <>
+            <ul className={cx("stagger grid gap-3 sm:gap-4 lg:grid-cols-2", table && "md:hidden")} data-testid="orders-cards">
+              {result.rows.map((o) => (
+                <li key={o.id} className="min-w-0">
+                  <Link
+                    href={`/app/stores/${store.id}/orders/${o.id}`}
+                    className={cx(
+                      "block h-full rounded-[var(--radius-card)] border bg-white p-4 shadow-e1 transition-[transform,box-shadow] duration-300 ease-spring hover:-translate-y-1 hover:shadow-e3 active:scale-[0.98]",
+                      o.attentionReason ? "border-warning-700/50" : "border-graphite-200",
+                    )}
+                  >
+                    <span className="flex items-start gap-3">
+                      <Face name={o.contactName} className="h-12 w-12" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-semibold text-hue-ink">#{o.orderNumber}</span>
+                        <span className="block truncate font-bold text-navy-900">{o.contactName}</span>
+                      </span>
+                      <span className="shrink-0 text-right">
+                        <span className="block text-xl font-extrabold leading-6 tracking-[-0.03em] text-navy-900 tabular">{formatMinor(o.totalMinor, o.currency)}</span>
+                        <span className="text-xs text-graphite-600">{o.itemCount} item{o.itemCount === 1 ? "" : "s"}</span>
+                      </span>
+                    </span>
+                    <span className="my-3 block rounded-2xl bg-graphite-50 px-1 py-2.5"><OrderRoad status={o.status} source={o.source} /></span>
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      <StatusBadge meta={paymentStatusMeta[o.paymentStatus]} />
+                      {o.attentionReason && <Attention />}
+                      <span className="ml-auto text-xs text-graphite-600">{formatDateTime(o.placedAt, store.timezone)}</span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            {table && (
+              <div className="hidden overflow-x-auto rounded-[var(--radius-card)] border border-graphite-200 bg-white shadow-e1 md:block">
+                <table className="w-full text-left text-sm" data-testid="orders-table">
+                  <thead className="bg-hue-soft text-xs text-hue-ink">
+                    <tr>
+                      <th scope="col" className={TH}>Order</th>
+                      <th scope="col" className={TH}>Placed</th>
+                      <th scope="col" className={TH}>Customer</th>
+                      <th scope="col" className={TH}>Items</th>
+                      <th scope="col" className={TH}>Payment</th>
+                      <th scope="col" className={TH}>Status</th>
+                      <th scope="col" className={cx(TH, "text-right")}>Total</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-graphite-200">
+                    {result.rows.map((o) => (
+                      <tr key={o.id} data-testid="order-row" className="transition-colors duration-150 hover:bg-hue-soft/40">
+                        <td className={TD}>
+                          <Link href={`/app/stores/${store.id}/orders/${o.id}`} className="inline-flex min-h-11 items-center font-bold text-hue-ink hover:underline">#{o.orderNumber}</Link>
+                        </td>
+                        <td className={cx(TD, "whitespace-nowrap text-graphite-700")}>{formatDateTime(o.placedAt, store.timezone)}</td>
+                        <td className={cx(TD, "max-w-[14rem] truncate")}>{o.contactName}</td>
+                        <td className={cx(TD, "tabular")}>{o.itemCount}</td>
+                        <td className={TD}>
+                          <span className="flex flex-col items-start gap-1">
+                            <span className="text-xs text-graphite-600">{paymentMethodLabel[o.paymentMethod]}</span>
+                            <StatusBadge meta={paymentStatusMeta[o.paymentStatus]} />
+                            {o.attentionReason && <Attention />}
+                          </span>
+                        </td>
+                        <td className={TD}><StatusBadge meta={orderStatusMeta[o.status]} /></td>
+                        <td className={cx(TD, "text-right font-bold tabular")}>{formatMinor(o.totalMinor, o.currency)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <Pager testId="orders-count" prev={page > 1 ? href({ page: page - 1 }) : null} next={page < pages ? href({ page: page + 1 }) : null}>
               {result.total} {result.total === 1 ? "order" : "orders"} · page {page} of {pages}
-            </span>
-            <div className="flex gap-2">
-              {page > 1 ? <Link href={href({ page: page - 1 })} className={buttonClass("secondary", undefined, "sm")}>Previous</Link> : null}
-              {page < pages ? <Link href={href({ page: page + 1 })} className={buttonClass("secondary", undefined, "sm")}>Next</Link> : null}
-            </div>
-          </div>
-        </Card>
-      )}
+            </Pager>
+          </>
+        )}
+      </div>
     </>
+  );
+}
+
+function Attention() {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-warning-50 px-2 py-0.5 text-xs font-semibold text-warning-700" data-testid="order-attention-badge">
+      <Icon name="warning" size="sm" /> Needs attention
+    </span>
   );
 }

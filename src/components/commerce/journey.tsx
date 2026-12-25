@@ -57,3 +57,23 @@ export function Journey({ stops, current, size = "sm", label }: { stops: Stop[];
     </ol>
   );
 }
+
+/** The road of one order. A counter sale has no road: it was handed over at the counter. */
+export function OrderRoad({ status, source, size = "sm" }: { status: string; source: string; size?: "sm" | "lg" }) {
+  if (status === "cancelled") {
+    return (
+      <span className={cx("flex items-center justify-center gap-2 font-semibold text-graphite-700", size === "lg" ? "min-h-20 text-lg" : "min-h-[3.375rem] text-sm")}>
+        <span className={cx(css.stamp, "inline-flex -rotate-3 items-center gap-1.5 rounded-lg border-2 border-graphite-500 px-3 py-1")}>Cancelled</span>
+      </span>
+    );
+  }
+  if (source === "counter" && status === "delivered") {
+    return (
+      <span className={cx("flex items-center justify-center gap-2 font-semibold text-navy-900", size === "lg" ? "min-h-20 text-lg" : "min-h-[3.375rem] text-sm")}>
+        <span className={cx(css.arrive, "flex h-9 w-9 items-center justify-center rounded-full bg-navy-900 text-white")}><Icon name="stores" /></span>
+        Handed over at the counter
+      </span>
+    );
+  }
+  return <Journey stops={ORDER_STOPS} current={status} size={size} label="Order progress" />;
+}
