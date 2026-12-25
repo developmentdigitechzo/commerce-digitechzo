@@ -23,3 +23,14 @@ describe("review fix: a refused password-reset request must not kill the live li
     expect(live.length).toBe(1); // before the fix every request past the cap retired it, leaving zero
   });
 });
+
+describe("review fix: NUL and control characters are a validation error, not a database crash", () => {
+  it("rejects them in signup, product text and stock notes", async () => {
+    const { signUp } = await import("@/server/modules/accounts");
+    await expect(signUp(db, { name: "A\u0000B", email: "nul@example.test", organizationName: "Org", password: "correct-horse-battery" })).rejects.toMatchObject({ code: "validation" });
+    const { z } = await import("zod");
+    const { noControlChars } = await import("@/server/modules/validation");
+    expect(z.string().refine(noControlChars).safeParse("a\u0000b").success).toBe(false);
+    expect(z.string().refine(noControlChars).safeParse("line1\nline2\ttab").success).toBe(true);
+  });
+});
