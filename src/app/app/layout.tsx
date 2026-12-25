@@ -8,7 +8,7 @@ import { signOutAction } from "@/server/actions/auth";
 import { emailDeliveryState } from "@/server/email/provider";
 import { Logo, LogoMark, cx } from "@/components/ui";
 import { Icon } from "@/components/icons";
-import { ASSISTANT_HREF, BottomNav, MobileNav, NavLinks, SidebarToggle, TopBarTitle, type NavStore } from "./nav";
+import { BottomNav, MobileNav, NavLinks, SidebarToggle, TopBarTitle, type NavStore } from "./nav";
 import { StoreSwitcher } from "./store-switcher";
 import { VerifyBanner } from "./verify-banner";
 import { AssistantLauncher } from "@/components/assistant/launcher";
@@ -103,14 +103,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </div>
           {/* Search slot: intentionally empty until a real search exists (no dead controls). */}
           <div className="ml-auto flex items-center gap-2">
-            <Link
-              prefetch={false}
-              href={ASSISTANT_HREF}
-              className="hidden min-h-10 items-center gap-2 rounded-lg border border-graphite-300 bg-white px-3 text-sm font-medium text-graphite-900 shadow-e1 transition-colors duration-150 hover:border-graphite-400 hover:bg-graphite-50 md:inline-flex"
-            >
-              <Icon name="ai" size="sm" className="text-accent-700" />
-              Ask Assistant
-            </Link>
+            <AssistantLauncher />
             {stores.length > 0 && (
               <StoreSwitcher
                 activeId={active?.id ?? null}
@@ -124,7 +117,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {children}
         </main>
       </div>
-      <AssistantLauncher />
       <BottomNav stores={navStores} activeStoreId={active?.id ?? null} showUsage={showUsage} showTeam={showTeam} showActivity={showActivity} showReports={showReports} />
     </div>
   );
