@@ -78,7 +78,7 @@ export function assertUploadable(bytes: Uint8Array, maxBytes = MAX_UPLOAD_BYTES)
  * Validates, auto-orients, strips metadata and produces bounded WebP renditions.
  * `maxLabel` lets callers that only need a small working copy (try-on) avoid large encodes.
  */
-export async function normaliseImage(input: Uint8Array, opts: { maxBytes?: number; labels?: readonly RenditionLabel[] } = {}): Promise<NormalisedImage> {
+async function normaliseImageNow(input: Uint8Array, opts: { maxBytes?: number; labels?: readonly RenditionLabel[] } = {}): Promise<NormalisedImage> {
   const sourceFormat = assertUploadable(input, opts.maxBytes);
   const sharp = await requireSharp();
   let meta;
@@ -113,6 +113,22 @@ export async function normaliseImage(input: Uint8Array, opts: { maxBytes?: numbe
   }
   const largest = renditions[0]!;
   return { sourceFormat, width: largest.width, height: largest.height, contentHash: sha256Hex(largest.bytes), renditions };
+}
+
+/** At most this many photos are decoded at once in this process: a burst of uploads queues instead of exhausting memory. */
+const MAX_CONCURRENT_DECODES = 2;
+let activeDecodes = 0;
+const decodeQueue: (() => void)[] = [];
+export async function normaliseImage(input: Uint8Array, opts: { maxBytes?: number; labels?: readonly RenditionLabel[] } = {}): Promise<NormalisedImage> {
+  assertUploadable(input, opts.maxBytes); // cheap checks first, before waiting for a slot
+  if (activeDecodes >= MAX_CONCURRENT_DECODES) await new Promise<void>((resolve) => decodeQueue.push(resolve));
+  activeDecodes++;
+  try {
+    return await normaliseImageNow(input, opts);
+  } finally {
+    activeDecodes--;
+    decodeQueue.shift()?.();
+  }
 }
 
 /** Best stored rendition for a wanted width: the smallest one that is at least that wide, else the largest. */

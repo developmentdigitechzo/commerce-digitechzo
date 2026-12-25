@@ -46,7 +46,13 @@ export async function saveTaxRate(db: Db, ctx: TenantContext, storeId: string, i
   await merchantNativeStore(db, ctx, storeId);
   const data = parse(taxRateInput, input);
   const [{ n } = { n: 0 }] = await db.select({ n: sql<number>`count(*)::int` }).from(taxRates).where(and(eq(taxRates.tenantId, ctx.tenantId), eq(taxRates.storeId, storeId)));
-  if (n >= TAX_LIMITS.maxRates) throw new DomainError("limit_reached", `A store can have at most ${TAX_LIMITS.maxRates} regional tax rates.`);
+  const [existing] = await db
+    .select({ id: taxRates.id })
+    .from(taxRates)
+    .where(and(eq(taxRates.tenantId, ctx.tenantId), eq(taxRates.storeId, storeId), eq(taxRates.country, data.country), eq(taxRates.region, data.region ?? "")))
+    .limit(1);
+  // Replacing an existing rate never adds a row, so it is allowed even at the cap.
+  if (!existing && n >= TAX_LIMITS.maxRates) throw new DomainError("limit_reached", `A store can have at most ${TAX_LIMITS.maxRates} regional tax rates.`);
   try {
     const [row] = await db
       .insert(taxRates)
