@@ -511,3 +511,24 @@ Second independent review and bug hunt of the merged domains / SEO / brand pass.
 | RV2-14 | Re-check batch: per-lookup timeout (0.5-5 s, default 4 s) and stop check before each lookup | done | `reverifyDueDomains` |
 | RV2-15 | Document: with custom-domain routing ON only the `APP_URL` host is exempt | done | `docs/DEPLOY_DEMO.md`, `.env.example` |
 | BL-ANL-01 | Merchant dashboard (`/app`, `/app/stores/[id]/dashboard`) and Usage screen (`/app/usage`), real data only | cost plan §5, UI spec | P1 | BL-ORD, BL-PLT-21 | done | Orders today/7d/30d, order value and paid per currency, average order, status counts, COD/awaiting payments, low/out of stock, best sellers, recent orders, connected-store event intake, checklist progress. Actions `analytics.read` (owner/admin/manager/analyst) and `analytics.operational` (adds staff; no amounts). Additive `tenant_limits` (read-only here; no defaults, "No limit set by platform"; warn only). Tests: unit `dashboard-range`, integration `dashboard`, e2e `dashboard.spec.ts`. **NOT VERIFIED:** real Postgres run; query plans on large data; Tamil copy (strings centralised in `src/lib/dashboard-copy.ts`) |
+
+## Commerce essentials (BL-CE-01..)
+
+Decisions: D-R1..R3, D-S1, D-T1, D-I1, D-F1. Migration `0025_commerce_essentials`.
+
+| ID | Item | Status |
+|---|---|---|
+| BL-CE-01 | Coupons: percentage/fixed, minimum order, start/end in store time zone, total and per-customer caps, all/products/categories, enable/disable, usage report; apply/remove in cart and checkout | built and tested |
+| BL-CE-02 | Delivery zones (countries, India states, postal-code prefixes), flat / free-over / weight rates, COD extra, store pickup, merchant-entered estimate; variant weight | built and tested |
+| BL-CE-03 | Tax: inclusive/exclusive, India GST (CGST+SGST / IGST, HSN, product and category rates), rates by country/region, immutable order tax lines | built and tested; statutory review D-14 open |
+| BL-CE-04 | Invoice: gap-free number at "shipped", seller details, printable HTML for merchant and buyer (private link) | built and tested |
+| BL-CE-05 | Returns, exchanges, part refunds; restock or write-off; refund recorded (never "sent") | built and tested |
+| BL-CE-06 | Tracking (carrier, number, https link), delivered; order placed/shipped/delivered/refunded emails queued in the outbox | built and tested; no real email provider, so nothing is delivered |
+| BL-CE-07 | Team notes, tags, staff-entered (phone/WhatsApp) orders, cash on delivery only | built and tested |
+| BL-CE-08 | Partial shipments (more than one parcel per order) | deferred |
+| BL-CE-09 | Exchange creates the replacement order automatically | not started |
+| BL-CE-10 | Per-customer coupon cap by verified contact | not started (needs buyer accounts) |
+| BL-CE-11 | Refund sent through a payment provider | not started (D-02) |
+| BL-CE-12 | Preview of totals on the staff order form before saving; choice of delivery method there (today: cheapest valid method) | not started |
+| BL-CE-13 | Fresh reviewer and bug-hunter passes on BL-CE-01..07 | NOT VERIFIED: not run by the author |
+

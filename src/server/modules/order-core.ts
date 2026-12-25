@@ -24,9 +24,7 @@ import { DomainError } from "./errors";
 import { getStore } from "./stores";
 import { zodFieldErrors } from "./validation";
 
-export const MAX_MINOR = 2_147_483_647; // int4
-export const MAX_LINE_QUANTITY = 20;
-export const MAX_LINES = 30;
+export { MAX_LINE_QUANTITY, MAX_LINES, MAX_MINOR } from "./order-limits";
 
 export const uuidSchema = z.uuid();
 

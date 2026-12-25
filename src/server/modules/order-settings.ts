@@ -11,7 +11,8 @@ import { authorize, type TenantContext } from "@/server/tenancy/permissions";
 import { recordAudit } from "./audit";
 import { DomainError } from "./errors";
 import { isIndiaStateCode } from "@/lib/india-states";
-import { MAX_MINOR, merchantNativeStore, parse } from "./order-core";
+import { merchantNativeStore, parse } from "./order-core";
+import { MAX_MINOR } from "./order-limits";
 
 /** How long an online order may wait for payment before it is cancelled and its stock released. */
 export const PAYMENT_EXPIRY = { defaultMinutes: 30, minMinutes: 5, maxMinutes: 10_080 } as const;
