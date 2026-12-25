@@ -49,6 +49,9 @@ Bounds: 6 tool calls per message, 4 model rounds, 2,048 output tokens per round,
 | `brand.update` | write | `brand.manage` |
 | `storefront.read` | read | `storefront.manage` |
 | `storefront.update` | write | `storefront.manage` |
+| `blog.list` | read | `blog.write` |
+| `blog.draft` | write (draft only) | `blog.write` |
+| `blog.publish` | write (confirm) | `blog.publish` |
 | `seo.read` | read | `seo.manage` |
 | `seo.update` | write (confirm) | `seo.manage` |
 | `settings.read` | read | `orders.read` |

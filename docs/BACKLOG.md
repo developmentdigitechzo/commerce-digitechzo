@@ -255,7 +255,7 @@ Spec phases: 1 foundation, 2 workflow primitives, 3 pilot, 4 first 5 templates, 
 | BL-PRM-01 | Coupons and discounts (expiry, scope, caps, eligibility, stacking), validated server-side | R-PRM-01 | P1 | BL-CRT-01 | not started | Cap and expiry enforced under concurrency |
 | BL-PRM-02 | Bundles, gift cards, advanced promotions | R-PRM-02 | P2 | BL-PRM-01 | not started | — |
 | BL-CMS-01 | Pages and policies (returns, privacy, terms) with draft/publish/version/preview | R-CMS-01 | P1 | — | not started | Publish verified; wired to publish checklist |
-| BL-CMS-02 | Navigation, banners, FAQs, blog | R-CMS-01 | P2 | BL-CMS-01 | not started | — |
+| BL-CMS-02 | Navigation, banners, FAQs, blog | R-CMS-01 | P2 | BL-CMS-01 | partly built: blog done (W2-5, `blog_posts`, `blog.write`/`blog.publish`, storefront /blog, sitemap, assistant); navigation, banners, FAQs not started | tests/integration/blog.test.ts, tests/e2e/blog.spec.ts |
 
 ## EP-FUL — Fulfilment and returns
 

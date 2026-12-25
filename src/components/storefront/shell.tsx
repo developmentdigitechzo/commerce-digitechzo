@@ -15,6 +15,7 @@ export function StorefrontShell({
   ctx,
   theme,
   pages,
+  hasBlog,
   design,
   banner,
   headerActions,
@@ -24,6 +25,8 @@ export function StorefrontShell({
   ctx: SfContext;
   theme: Pick<PublicThemeConfig, "preset" | "announcement">;
   pages: PublicPageLink[];
+  /** Show a Blog link (only when there is something to read). */
+  hasBlog?: boolean;
   /** When a homepage design is in effect its pack tokens (colours, type, radius) style the whole store. */
   design?: { pack: DesignPack; config: HomeConfig };
   banner?: ReactNode;
@@ -51,6 +54,11 @@ export function StorefrontShell({
             <Link href={ctx.href("/shop")} className="inline-flex min-h-11 items-center rounded-sf px-3 text-sm font-medium text-sf-text hover:underline">
               Shop
             </Link>
+            {hasBlog && (
+              <Link href={ctx.href("/blog")} className="inline-flex min-h-11 items-center rounded-sf px-3 text-sm font-medium text-sf-text hover:underline" data-testid="nav-blog">
+                Blog
+              </Link>
+            )}
             <form action={ctx.href("/shop")} method="get" role="search" className="hidden md:block">
               <label htmlFor="sf-search" className="sr-only">Search products</label>
               <div className="relative">

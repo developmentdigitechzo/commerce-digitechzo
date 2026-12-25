@@ -10,6 +10,7 @@
  */
 import { z } from "zod";
 import type { ActionModule, AnyAction, ToolSpec } from "../types";
+import { blogActions } from "./blog";
 import { brandActions } from "./brand";
 import { catalogueActions } from "./catalogue";
 import { designActions } from "./design";
@@ -22,7 +23,7 @@ import { storefrontActions } from "./storefront";
 import { storeActions } from "./stores";
 import { wooActions } from "./woocommerce";
 
-const MODULES: ActionModule[] = [ordersActions, catalogueActions, brandActions, storefrontActions, seoActions, settingsActions, storeActions, domainActions, designActions, wooActions];
+const MODULES: ActionModule[] = [ordersActions, catalogueActions, brandActions, storefrontActions, seoActions, settingsActions, storeActions, domainActions, designActions, wooActions, blogActions];
 
 export class ActionRegistry {
   private readonly byName = new Map<string, AnyAction>();

@@ -77,6 +77,7 @@ function buildGroups(store: NavStore | null, vis: NavVisibility = {}): { label: 
         { href: `${base}/template`, label: "Template", icon: "template" },
         { href: `${base}/brand`, label: "Brand profile", icon: "ai" },
         { href: `${base}/domains`, label: "Domains", icon: "globe" },
+        { href: `${base}/blog`, label: "Blog", icon: "docs" },
         { href: `${base}/seo`, label: "Search settings", icon: "search" },
         { href: `${base}/settings`, label: "Checkout settings", icon: "settings" },
       );

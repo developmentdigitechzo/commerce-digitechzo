@@ -21,6 +21,8 @@ import { ProductExtras } from "./account/product-extras";
 import { getBuyer } from "@/server/auth/buyer-session";
 import { getDb } from "@/server/db/client";
 import { listBuyerAddresses } from "@/server/modules/buyer-account";
+import { BlogListView, BlogPostView, articleJsonLd } from "./blog-views";
+import { blogPlainText } from "@/lib/blog-body";
 import { ClosedView, ContentPageView, HomeView, ProductView, ShopView, jsonLdString, productJsonLd } from "./views";
 
 export interface StorefrontTarget {
@@ -98,6 +100,22 @@ export async function storefrontMetadata(t: StorefrontTarget, segments: string[]
   const seo = ref ? await loadPublicSeo(t.store, ref) : null;
   const fallbackDesc = theme.tagline || `Shop ${name}.`;
   const build = (draft: MetaDraft) => toMetadata(draft, seo, base, name);
+  if (view.kind === "post") {
+    const post = view.post;
+    const plain = blogPlainText(post.body);
+    const desc = post.seoDescription || post.excerpt || (Array.from(plain).length > 160 ? `${Array.from(plain).slice(0, 159).join("").trimEnd()}…` : plain);
+    const title = post.seoTitle || `${post.title} · ${name}`;
+    const canonical = base ? `${base}/blog/${post.slug}` : null;
+    const image = post.cover ? [{ url: post.cover.src }] : undefined;
+    return {
+      title: { absolute: title },
+      description: desc || `${post.title} on the ${name} blog.`,
+      alternates: canonical ? { canonical } : undefined,
+      robots: previewRobots,
+      openGraph: { type: "article", siteName: name, title: post.seoTitle || post.title, description: desc || undefined, publishedTime: post.publishedAt.toISOString(), ...(canonical ? { url: canonical } : {}), ...(image ? { images: image } : {}) },
+      twitter: { card: image ? "summary_large_image" : "summary", title: post.seoTitle || post.title, description: desc || undefined, ...(image ? { images: [post.cover!.src] } : {}) },
+    };
+  }
   switch (view.kind) {
     case "home":
       return build({ title: theme.tagline ? `${name} · ${theme.tagline}` : name, description: fallbackDesc, path: "", robots: previewRobots });
@@ -121,6 +139,8 @@ export async function storefrontMetadata(t: StorefrontTarget, segments: string[]
         robots: previewRobots,
       });
     }
+    case "blog":
+      return build({ title: `Blog · ${name}`, description: `News and articles from ${name}.`, path: "/blog", robots: t.preview || view.page > 1 ? { index: false, follow: true } : undefined });
     case "page":
       return build({
         title: `${view.page.title} · ${name}`,
@@ -143,7 +163,7 @@ export async function StorefrontRoute({ target, segments, sp }: { target: Storef
     notFound();
   }
   const ctx = sfContext(target);
-  const { view, theme, pages, design } = loaded;
+  const { view, theme, pages, design, hasBlog } = loaded;
   const { href: _href, ...clientCtx } = ctx;
   void _href;
   const banner = target.preview ? (
@@ -166,7 +186,9 @@ export async function StorefrontRoute({ target, segments, sp }: { target: Storef
           view,
           description: firstParagraph(view.product.description, 300),
         })
-      : null;
+      : view.kind === "post" && !target.preview
+        ? articleJsonLd({ url: canonicalBaseUrl ? `${canonicalBaseUrl}/blog/${view.post.slug}` : null, storeName: target.store.name, post: view.post, description: view.post.seoDescription || view.post.excerpt })
+        : null;
 
   const chrome = target.preview ? null : storefrontChrome(ctx);
   // Signed-in shoppers get their saved contact details and addresses offered at checkout. Prices and stock
@@ -197,6 +219,7 @@ export async function StorefrontRoute({ target, segments, sp }: { target: Storef
       ctx={ctx}
       theme={theme}
       pages={pages}
+      hasBlog={hasBlog}
       design={design ? { pack: design.pack, config: design.config } : undefined}
       banner={banner}
       headerActions={chrome?.headerActions}
@@ -208,6 +231,8 @@ export async function StorefrontRoute({ target, segments, sp }: { target: Storef
       {view.kind === "product" && <ProductView ctx={ctx} view={view} />}
       {view.kind === "product" && !target.preview && <ProductExtras ctx={ctx} store={target.store} productSlug={view.product.slug} timezone={target.store.timezone} />}
       {view.kind === "page" && <ContentPageView view={view} />}
+      {view.kind === "blog" && <BlogListView ctx={ctx} items={view.items} page={view.page} totalPages={view.totalPages} />}
+      {view.kind === "post" && <BlogPostView ctx={ctx} post={view.post} draft={view.post.isDraft} />}
       {(view.kind === "cart" || view.kind === "checkout" || view.kind === "order") && target.preview && (
         <section className="mx-auto max-w-xl py-8 text-center" data-testid="preview-no-orders">
           <h1 className="font-sf-display text-3xl text-sf-text">Not available in preview</h1>

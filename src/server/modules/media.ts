@@ -12,6 +12,7 @@ import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/server/db/factory";
 import {
+  blogPosts,
   mediaAssets,
   mediaRenditions,
   productMedia,
@@ -329,6 +330,8 @@ export async function deleteMedia(db: Db, ctx: TenantContext, storeId: string, a
   const asset = await loadAsset(db, s, assetId);
   const [used] = await db.select({ id: productMedia.id }).from(productMedia).where(and(eq(productMedia.tenantId, s.tenantId), eq(productMedia.storeId, s.storeId), eq(productMedia.assetId, asset.id))).limit(1);
   if (used) throw new DomainError("conflict", "This photo is used by a product. Remove it from the product first.");
+  const [cover] = await db.select({ id: blogPosts.id }).from(blogPosts).where(and(eq(blogPosts.tenantId, s.tenantId), eq(blogPosts.storeId, s.storeId), eq(blogPosts.coverMediaId, asset.id))).limit(1);
+  if (cover) throw new DomainError("conflict", "This photo is the cover of a blog post. Choose another cover for that post first.");
   const derived = await db
     .select({ id: mediaAssets.id, keptAt: mediaAssets.keptAt })
     .from(mediaAssets)
@@ -567,7 +570,28 @@ export async function resolveRendition(db: Db, assetId: string, label: number, v
       ),
     )
     .limit(1);
-  const isPublic = Boolean(pub);
+  let isPublic = Boolean(pub);
+  if (!isPublic) {
+    // A cover photo of a PUBLISHED blog post of an open store is public too (same store/tenant checks as above).
+    const [cover] = await db
+      .select({ id: blogPosts.id })
+      .from(blogPosts)
+      .innerJoin(stores, and(eq(stores.tenantId, blogPosts.tenantId), eq(stores.id, blogPosts.storeId)))
+      .innerJoin(tenants, eq(tenants.id, stores.tenantId))
+      .where(
+        and(
+          eq(blogPosts.tenantId, r.tenantId),
+          eq(blogPosts.storeId, r.storeId),
+          eq(blogPosts.coverMediaId, assetId),
+          eq(blogPosts.status, "published"),
+          eq(stores.status, "active"),
+          eq(stores.mode, "native"),
+          eq(tenants.status, "active"),
+        ),
+      )
+      .limit(1);
+    isPublic = Boolean(cover);
+  }
   if (!isPublic && !(viewer && viewer.tenantId === r.tenantId && can(viewer.role, "catalogue.read"))) return null;
   if (ifNoneMatch && ifNoneMatch === r.etag) return { bytes: null, etag: r.etag, isPublic, contentType: "image/webp" };
   const bytes = await storageFor(r.storage)?.get(db, r.key);
@@ -653,4 +677,35 @@ export async function publicImagesForVariants(db: Db, store: PublicStoreRef, var
     if (img) out[v.variantId] = img;
   }
   return out;
+}
+
+/** One public image for a stored asset (blog covers). Same shape as product images; the caller supplies the alt text. */
+export async function publicImageForAsset(db: Db, store: PublicStoreRef, assetId: string, alt: string): Promise<PublicImage | null> {
+  const [a] = await db
+    .select({ kind: mediaAssets.kind })
+    .from(mediaAssets)
+    .where(and(eq(mediaAssets.tenantId, store.tenantId), eq(mediaAssets.storeId, store.id), eq(mediaAssets.id, assetId), isNotNull(mediaAssets.keptAt)))
+    .limit(1);
+  if (!a) return null;
+  const sources = toSources(assetId, (await renditionsFor(db, { tenantId: store.tenantId, storeId: store.id }, [assetId])).get(assetId) ?? []);
+  const main = pickRendition(sources, 800);
+  if (!main) return null;
+  return { alt, width: main.width, height: main.height, src: main.url, srcSet: sources.map((x) => `${x.url} ${x.width}w`).join(", "), variantId: null, kind: a.kind };
+}
+
+/** Photos the merchant can choose as a blog cover: kept photos of this store, newest first. Bounded. */
+export async function listCoverChoices(db: Db, ctx: TenantContext, storeId: string): Promise<{ id: string; thumbUrl: string; label: string }[]> {
+  authorize(ctx, "blog.write");
+  const store = await nativeStore(db, ctx, storeId);
+  const rows = await db
+    .select({ id: mediaAssets.id, kind: mediaAssets.kind })
+    .from(mediaAssets)
+    .where(and(eq(mediaAssets.tenantId, ctx.tenantId), eq(mediaAssets.storeId, store.id), isNotNull(mediaAssets.keptAt)))
+    .orderBy(sql`${mediaAssets.createdAt} desc`)
+    .limit(24);
+  const rs = await renditionsFor(db, { tenantId: ctx.tenantId, storeId: store.id }, rows.map((r) => r.id));
+  return rows.flatMap((r) => {
+    const thumb = toSources(r.id, rs.get(r.id) ?? [])[0];
+    return thumb ? [{ id: r.id, thumbUrl: thumb.url, label: MEDIA_KIND_LABEL[r.kind] }] : [];
+  });
 }

@@ -52,6 +52,8 @@ export const actions = [
   "ai.settings.manage",
   "customers.read",
   "reviews.moderate",
+  "blog.write",
+  "blog.publish",
 ] as const;
 export type Action = (typeof actions)[number];
 
@@ -142,6 +144,9 @@ for (const r of ["admin", "manager"] as const) {
 /* Buyer accounts: the customer list holds personal data, so analysts (numbers only) are left out. Moderation is a publishing decision. */
 for (const r of ["admin", "manager", "staff"] as const) (matrix[r] as Set<Action>).add("customers.read");
 for (const r of ["admin", "manager"] as const) (matrix[r] as Set<Action>).add("reviews.moderate");
+/* Blog. Writing and editing drafts: owner, admin, manager. Publishing, unpublishing and archiving what shoppers read: owner and admin. */
+for (const r of ["admin", "manager"] as const) (matrix[r] as Set<Action>).add("blog.write");
+(matrix.admin as Set<Action>).add("blog.publish");
 /* Commerce essentials. Coupons, delivery zones and tax change what every buyer pays: owner, admin, manager only. */
 for (const r of ["admin", "manager"] as const) {
   (matrix[r] as Set<Action>).add("discounts.manage");

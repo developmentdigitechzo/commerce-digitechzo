@@ -6,6 +6,7 @@ import { getPublicStoreBySlug } from "@/server/modules/stores";
 import { canonicalOriginForStore, resolvePublicHost } from "@/server/modules/domains";
 import { findPublicRedirect, getPublicSeo, type PublicSeo, type PublicSeoRef } from "@/server/modules/seo";
 import { getPublicPaymentMethods } from "@/server/modules/storefront-checkout";
+import { getPublicPost, hasPublicPosts, listPublicPosts, previewGetPost, previewListPosts, type PublicPostCard, type PublicPostFull } from "@/server/modules/blog";
 import { getPreviewHome, getPublishedHome } from "@/server/modules/home-design";
 import { TRY_ON_RESULT_LABEL, isTryOnLive } from "@/server/modules/ai-features";
 import { loadHomeData, type HomeData } from "@/server/modules/home-data";
@@ -58,7 +59,9 @@ export type ViewData =
   | { kind: "cart" }
   | { kind: "checkout" }
   | { kind: "order"; orderNumber: string; token: string }
-  | { kind: "page"; page: PublicPage };
+  | { kind: "page"; page: PublicPage }
+  | { kind: "blog"; items: PublicPostCard[]; page: number; totalPages: number }
+  | { kind: "post"; post: PublicPostFull };
 
 /** The homepage design in effect: the published version for shoppers, the saved draft for the authenticated preview. */
 export interface DesignInEffect {
@@ -71,6 +74,8 @@ export interface DesignInEffect {
 export interface Loaded {
   theme: PublicThemeConfig;
   pages: PublicPageLink[];
+  /** True when the store has something to read on its blog (a Blog link is shown only then). */
+  hasBlog: boolean;
   view: ViewData;
   design: DesignInEffect | null;
 }
@@ -81,14 +86,15 @@ export async function loadStorefrontView(store: Store, segments: string[], sp: S
   const [first, second, ...rest] = segments;
   if (rest.length > 0) return null;
   const known =
-    segments.length === 0 || (first === "shop" && !second) || ((first === "cart" || first === "checkout") && !second) || first === "order" || (first === "products" && second) || (first === "pages" && second);
+    segments.length === 0 || (first === "shop" && !second) || ((first === "cart" || first === "checkout") && !second) || first === "order" || (first === "products" && second) || (first === "pages" && second) || first === "blog";
   if (!known) return null;
 
   // `preview` is true only on the authenticated preview route (store resolved with getStore). Shoppers never get the draft.
-  const [theme, pages, found] = await Promise.all([
+  const [theme, pages, found, hasBlog] = await Promise.all([
     getPublicTheme(db, store),
     listPublicPages(db, store),
     opts.preview ? getPreviewHome(db, store) : getPublishedHome(db, store),
+    opts.preview ? Promise.resolve(true) : hasPublicPosts(db, store),
   ]);
   const design: DesignInEffect | null = found ? { pack: found.pack, config: found.config } : null;
 
@@ -99,15 +105,15 @@ export async function loadStorefrontView(store: Store, segments: string[], sp: S
       getPublicPage(db, store, "about"),
     ]);
     if (design) design.data = await loadHomeData(db, store, design.pack, design.config);
-    return { theme, pages, design, view: { kind: "home", categories, latest: latest.items, aboutTeaser: about ? firstParagraph(about.body) : "" } };
+    return { theme, pages, hasBlog, design, view: { kind: "home", categories, latest: latest.items, aboutTeaser: about ? firstParagraph(about.body) : "" } };
   }
-  if (first === "cart") return { theme, pages, design, view: { kind: "cart" } };
-  if (first === "checkout") return { theme, pages, design, view: { kind: "checkout" } };
+  if (first === "cart") return { theme, pages, hasBlog, design, view: { kind: "cart" } };
+  if (first === "checkout") return { theme, pages, hasBlog, design, view: { kind: "checkout" } };
   if (first === "order") {
     // /order/<token> is the buyer's private link; /order alone is the "find my order" fallback form.
     const token = second ? decodeSeg(second) : "";
     if (second && !/^[A-Za-z0-9_-]{32}$/.test(token)) return null;
-    return { theme, pages, design, view: { kind: "order", orderNumber: one(sp.n).trim().replace(/[^0-9]/g, "").slice(0, 9), token } };
+    return { theme, pages, hasBlog, design, view: { kind: "order", orderNumber: one(sp.n).trim().replace(/[^0-9]/g, "").slice(0, 9), token } };
   }
   if (first === "shop") {
     const sortRaw = one(sp.sort);
@@ -126,7 +132,7 @@ export async function loadStorefrontView(store: Store, segments: string[], sp: S
       listPublicProducts(db, store, { q, category, sort, minPriceMinor: lo.minor, maxPriceMinor: hi.minor, page: Number.parseInt(one(sp.page), 10) || 1, pageSize: 24 }),
       listPublicCategories(db, store),
     ]);
-    return { theme, pages, design, view: { kind: "shop", result, categories, q, category, sort, minPrice: lo.text, maxPrice: hi.text } };
+    return { theme, pages, hasBlog, design, view: { kind: "shop", result, categories, q, category, sort, minPrice: lo.text, maxPrice: hi.text } };
   }
   if (first === "products") {
     const product = await getPublicProduct(db, store, decodeSeg(second!));
@@ -137,13 +143,23 @@ export async function loadStorefrontView(store: Store, segments: string[], sp: S
     return {
       theme,
       pages,
+      hasBlog,
       design,
       view: { kind: "product", product, variantId, ordering: methods.cod || methods.online ? "open" : "no_payment", ...(tryOnLive ? { tryOn: { resultLabel: TRY_ON_RESULT_LABEL } } : {}) },
     };
   }
+  if (first === "blog") {
+    if (!second) {
+      const result = opts.preview ? await previewListPosts(db, store) : await listPublicPosts(db, store, { page: Number.parseInt(one(sp.page), 10) || 1 });
+      return { theme, pages, hasBlog, design, view: { kind: "blog", items: result.items, page: result.page, totalPages: result.totalPages } };
+    }
+    const post = opts.preview ? await previewGetPost(db, store, decodeSeg(second)) : await getPublicPost(db, store, decodeSeg(second));
+    if (!post) return null;
+    return { theme, pages, hasBlog, design, view: { kind: "post", post } };
+  }
   const page = await getPublicPage(db, store, decodeSeg(second!));
   if (!page) return null;
-  return { theme, pages, design, view: { kind: "page", page } };
+  return { theme, pages, hasBlog, design, view: { kind: "page", page } };
 }
 
 function decodeSeg(s: string): string {

@@ -8,7 +8,7 @@
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/server/db/factory";
-import { categories, products, seoMeta, storeDomains, storePages, storeRedirects, stores, variants, type SeoEntityType, type SeoMeta, type Store, type StoreRedirect } from "@/server/db/schema";
+import { blogPosts, categories, products, seoMeta, storeDomains, storePages, storeRedirects, stores, variants, type SeoEntityType, type SeoMeta, type Store, type StoreRedirect } from "@/server/db/schema";
 import { SEO_ENTITY_TYPES, SEO_ROBOTS } from "@/server/db/schema-seo";
 import { authorize, type TenantContext } from "@/server/tenancy/permissions";
 import { META_DESCRIPTION_MAX, META_TITLE_MAX } from "@/lib/seo-preview";
@@ -453,7 +453,7 @@ export async function listSitemapEntries(db: Db, store: Store, origin: string): 
     .limit(1);
 
   const sellable = sql`exists (select 1 from ${variants} where ${variants.tenantId} = ${products.tenantId} and ${variants.storeId} = ${products.storeId} and ${variants.productId} = ${products.id} and ${variants.archivedAt} is null and coalesce(${variants.priceOverrideMinor}, ${products.basePriceMinor}) > 0)`;
-  const [pageRows, catRows, prodRows] = await Promise.all([
+  const [pageRows, catRows, prodRows, blogRows] = await Promise.all([
     db
       .select({ id: storePages.id, slug: storePages.slug, updatedAt: storePages.updatedAt })
       .from(storePages)
@@ -474,6 +474,12 @@ export async function listSitemapEntries(db: Db, store: Store, origin: string): 
       .where(and(eq(products.tenantId, store.tenantId), eq(products.storeId, store.id), eq(products.status, "active"), sellable, noindexed("product", products.id)))
       .orderBy(desc(products.updatedAt), asc(products.id))
       .limit(MAX_SITEMAP_URLS),
+    db
+      .select({ slug: blogPosts.slug, updatedAt: blogPosts.updatedAt })
+      .from(blogPosts)
+      .where(and(eq(blogPosts.tenantId, store.tenantId), eq(blogPosts.storeId, store.id), eq(blogPosts.status, "published")))
+      .orderBy(desc(blogPosts.publishedAt), asc(blogPosts.id))
+      .limit(1000),
   ]);
 
   const entries: SitemapEntry[] = [];
@@ -482,6 +488,10 @@ export async function listSitemapEntries(db: Db, store: Store, origin: string): 
   for (const c of catRows) entries.push({ loc: `${base}/shop?category=${encodeURIComponent(c.slug)}`, lastmod: c.updatedAt });
   for (const p of pageRows) entries.push({ loc: `${base}/pages/${encodeURIComponent(p.slug)}`, lastmod: p.updatedAt });
   for (const p of prodRows) entries.push({ loc: `${base}/products/${encodeURIComponent(p.slug)}`, lastmod: p.updatedAt });
+  if (blogRows.length > 0) {
+    entries.push({ loc: `${base}/blog`, lastmod: blogRows.reduce((m, r) => (r.updatedAt > m ? r.updatedAt : m), blogRows[0]!.updatedAt) });
+    for (const p of blogRows) entries.push({ loc: `${base}/blog/${encodeURIComponent(p.slug)}`, lastmod: p.updatedAt });
+  }
   return entries.slice(0, MAX_SITEMAP_URLS);
 }
 
