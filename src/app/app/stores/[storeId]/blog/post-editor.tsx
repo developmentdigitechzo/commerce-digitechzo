@@ -77,7 +77,7 @@ export function PostEditor({
           <span aria-hidden="true" className="absolute inset-0 rotate-[1.2deg] rounded-[1.25rem] bg-white/70 shadow-e1" />
           <div className="relative flex flex-col gap-6 rounded-[1.25rem] bg-white px-4 py-6 shadow-e3 sm:px-10 sm:py-10">
       <Field label="Title" name="title" error={fe.title} hint={`${title.length} of ${BLOG_TITLE_MAX} characters.`}>
-        <Input name="title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={BLOG_TITLE_MAX} invalid={!!fe.title} autoComplete="off" placeholder="Give it a headline" className={`${paper} text-[clamp(1.75rem,1.2rem+2.4vw,2.75rem)] font-bold leading-tight tracking-[-0.04em] text-navy-900`} />
+        <Input name="title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={BLOG_TITLE_MAX} invalid={!!fe.title} autoComplete="off" placeholder="Give it a headline" className={`${paper} text-[clamp(1.5rem,1.1rem+1.6vw,2rem)] font-bold leading-tight tracking-[-0.04em] text-navy-900`} />
       </Field>
       <Field label="Short summary" name="excerpt" error={fe.excerpt} hint={`${excerpt.length} of ${BLOG_EXCERPT_MAX} characters. Shown in the blog list and as the fallback search description.`}>
         <Textarea name="excerpt" rows={2} value={excerpt} onChange={(e) => setExcerpt(e.target.value)} maxLength={BLOG_EXCERPT_MAX} invalid={!!fe.excerpt} className={`!rounded-none !border-0 !border-b-2 !border-dashed !border-graphite-300 !px-0 !shadow-none !text-lg !leading-7 hover:!border-hue focus:!border-hue-ink focus:!ring-0`} />
@@ -155,7 +155,7 @@ export function PostEditor({
 
       {notice && !state.message && <Alert tone="success">{notice}</Alert>}
       {state.message && <Alert tone={state.ok ? "success" : "danger"}>{state.message}</Alert>}
-      <StickyActions className="md:items-center">
+      <StickyActions className="max-md:!-mx-4 max-md:!px-4 md:items-center">
         {previewHref && (
           <a href={previewHref} target="_blank" rel="noopener" data-testid="blog-preview-link" className="inline-flex min-h-11 items-center justify-center gap-2 text-sm font-semibold text-accent-700 underline-offset-4 hover:underline">
             <Icon name="preview" size="sm" /> Preview (opens in a new tab)

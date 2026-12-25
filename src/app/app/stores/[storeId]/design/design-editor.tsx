@@ -145,7 +145,7 @@ export function DesignEditor(p: Props) {
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {p.pack.palettes.map((pal) => (
                   <label key={pal.id} className={cx(pickClass, "flex min-h-11 flex-col gap-2.5 p-2.5")}>
-                    <input type="radio" name="paletteChoice" value={pal.id} checked={config.paletteId === pal.id} onChange={() => setConfig((c) => ({ ...c, paletteId: pal.id }))} className="sr-only" data-testid={`palette-${pal.id}`} />
+                    <input type="radio" name="paletteChoice" value={pal.id} checked={config.paletteId === pal.id} onChange={() => setConfig((c) => ({ ...c, paletteId: pal.id }))} className="absolute inset-0 z-[1] h-full w-full cursor-pointer opacity-0" data-testid={`palette-${pal.id}`} />
                     <PickTick />
                     <MiniStore t={pal.tokens} sections={[{ key: "hero", variant: "split" }]} size="0.46rem" className="rounded-xl ring-1 ring-navy-900/10" />
                     <span className="px-1 pb-0.5 text-sm font-bold text-navy-900">{pal.label}</span>
@@ -192,10 +192,10 @@ export function DesignEditor(p: Props) {
             return (
               <li key={s.key} className={cx(SECTION_HUES[s.key], "overflow-hidden rounded-[var(--radius-panel)] shadow-e2 transition-colors duration-300", s.visible ? "bg-white" : "bg-graphite-100")} data-testid={`section-${s.key}`} data-visible={s.visible ? "true" : "false"}>
                 <div className={cx("flex flex-wrap items-center gap-x-4 gap-y-3 p-3 sm:p-4", s.visible && "bg-hue-soft")}>
-                  <span aria-hidden="true" className={cx("flex h-20 w-28 shrink-0 items-center overflow-hidden rounded-2xl px-2.5 shadow-e2 transition-opacity duration-300", !s.visible && "opacity-40")} style={{ background: tokens.bg, fontSize: "0.42rem" }}>
+                  <span aria-hidden="true" className={cx("flex h-20 w-24 shrink-0 sm:w-28 items-center overflow-hidden rounded-2xl px-2.5 shadow-e2 transition-opacity duration-300", !s.visible && "opacity-40")} style={{ background: tokens.bg, fontSize: "0.42rem" }}>
                     <span key={s.variant} className="block w-full animate-pop"><SectionWire type={s.key} variant={s.variant} t={tokens} /></span>
                   </span>
-                  <div className="min-w-0 flex-1 basis-40">
+                  <div className="min-w-0 flex-1 basis-44">
                     <h3 className="text-lg font-bold leading-6 tracking-[-0.02em] text-navy-900">{def.label}</h3>
                     <p className="text-[0.8125rem] leading-[1.125rem] text-graphite-700">{def.description}</p>
                     <span className={cx("mt-1.5 inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold", willShow ? "bg-success-700 text-white" : "bg-white text-graphite-700 ring-1 ring-inset ring-graphite-300")} data-testid={`state-${s.key}`}>
@@ -235,7 +235,7 @@ export function DesignEditor(p: Props) {
                           <span aria-hidden="true" className="flex h-24 items-center overflow-hidden rounded-xl px-3 ring-1 ring-navy-900/10" style={{ background: tokens.bg, fontSize: "0.48rem" }}>
                             <span className="block w-full"><SectionWire type={s.key} variant={v.id} t={tokens} /></span>
                           </span>
-                          <input type="radio" name={`variant-${s.key}`} value={v.id} checked={s.variant === v.id} onChange={() => patch(i, (x) => ({ ...x, variant: v.id }))} className="sr-only" data-testid={`variant-${s.key}-${v.id}`} />
+                          <input type="radio" name={`variant-${s.key}`} value={v.id} checked={s.variant === v.id} onChange={() => patch(i, (x) => ({ ...x, variant: v.id }))} className="absolute inset-0 z-[1] h-full w-full cursor-pointer opacity-0" data-testid={`variant-${s.key}-${v.id}`} />
                           <span className="min-w-0 px-1 pb-1">
                             <span className="block text-sm font-bold text-navy-900">{v.label}</span>
                             <span className="mt-0.5 block text-xs leading-4 text-graphite-700">{v.description}</span>
@@ -316,7 +316,7 @@ export function DesignEditor(p: Props) {
         </div>
         </div>
 
-        <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] bg-navy-900 px-4 py-3 text-white shadow-e4 md:bottom-4">
+        <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] bg-navy-900 px-4 py-3 text-white shadow-e4 md:bottom-4 md:mr-48">
           <SubmitButton variant="secondary" pendingLabel={S.saving} disabled={!dirty}>{S.save}</SubmitButton>
           <span className="order-first text-sm font-semibold text-white" aria-live="polite" data-testid="dirty-state">{dirty ? S.statusDraftUnsaved : S.statusDraftSaved}</span>
         </div>

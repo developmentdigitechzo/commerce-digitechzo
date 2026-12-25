@@ -86,7 +86,7 @@ export function ThemeForm({
       </Panel>
 
       {state.message && <Alert tone={state.ok ? "success" : "danger"}>{state.message}</Alert>}
-      <StickyActions>
+      <StickyActions className="max-md:!-mx-4 max-md:!px-4">
         <SubmitButton pendingLabel="Saving…">Save storefront</SubmitButton>
       </StickyActions>
     </form>

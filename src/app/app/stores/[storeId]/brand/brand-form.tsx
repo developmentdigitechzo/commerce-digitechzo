@@ -178,7 +178,7 @@ export function BrandForm({
       {ro ? (
         <Alert tone="info">{S.readOnly}</Alert>
       ) : (
-        <StickyActions className="md:!sticky md:!bottom-4 md:z-20 md:items-center md:rounded-[var(--radius-card)] md:!bg-white/95 md:!px-4 md:!py-3 md:shadow-e3">
+        <StickyActions className="max-md:!-mx-4 max-md:!px-4 md:!sticky md:!bottom-4 md:z-20 md:items-center md:rounded-[var(--radius-card)] md:!bg-white/95 md:!px-4 md:!py-3 md:shadow-e3">
           <span data-testid="save-status" role="status" className={`flex items-center gap-1.5 text-sm ${dirty ? "text-warning-700" : "text-graphite-700"}`}>
             <StatusGlyph icon={dirty ? "alert" : wasSaved ? "check" : "circle"} size="sm" />
             {status}

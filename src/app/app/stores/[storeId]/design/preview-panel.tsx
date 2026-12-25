@@ -54,15 +54,17 @@ export function PreviewPanel({ storeId, dirty, savedKey, categories, products }:
           </a>
         </div>
         <div className="overflow-x-auto rounded-[1.5rem] bg-hue-soft p-3 sm:p-6">
-          <iframe
-            key={`${JSON.stringify(savedKey)}-${nonce}-${device}`}
-            title={S.previewFrameTitle}
-            src={src}
-            data-testid="preview-frame"
-            data-device={device}
-            className={cx("mx-auto block max-w-full border-navy-900 bg-white shadow-e4 transition-[width] duration-500 ease-standard", device === "mobile" ? "rounded-[2.25rem] border-[10px]" : "rounded-2xl border-[6px]")}
-            style={{ width: device === "mobile" ? 410 : "100%", height: device === "mobile" ? 720 : 640 }}
-          />
+          <div className={cx("mx-auto w-fit max-w-full overflow-hidden bg-navy-900 shadow-e4", device === "mobile" ? "rounded-[2.25rem] p-2.5" : "rounded-2xl p-1.5 !w-full")}>
+            <iframe
+              key={`${JSON.stringify(savedKey)}-${nonce}-${device}`}
+              title={S.previewFrameTitle}
+              src={src}
+              data-testid="preview-frame"
+              data-device={device}
+              className={cx("block max-w-full bg-white", device === "mobile" ? "rounded-[1.65rem]" : "rounded-xl")}
+              style={{ width: device === "mobile" ? 390 : "100%", height: device === "mobile" ? 720 : 640 }}
+            />
+          </div>
         </div>
       </div>
     </Panel>

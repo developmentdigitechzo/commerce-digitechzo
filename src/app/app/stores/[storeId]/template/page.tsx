@@ -233,14 +233,14 @@ export default async function TemplatePage({ params, searchParams }: { params: P
 
         <section>
           <h2 className="text-headline text-navy-900">Choose a template</h2>
-          <ul className="mt-4 grid gap-5 lg:grid-cols-2">
+          <ul className="mt-4 grid gap-5">
             {overview.templates.map((t, i) => (
               <li
                 key={t.id}
-                className={cx(TILE_HUES[i % TILE_HUES.length], "reveal group/tpl flex flex-col overflow-hidden rounded-[var(--radius-panel)] bg-white shadow-e2", t.active && "ring-[3px] ring-hue-ink")}
+                className={cx(TILE_HUES[i % TILE_HUES.length], "reveal group/tpl flex flex-col overflow-hidden rounded-[var(--radius-panel)] bg-white shadow-e2 lg:grid lg:grid-cols-[1.15fr_1fr]", t.active && "ring-[3px] ring-hue-ink")}
                 data-testid={`template-${t.id}`}
               >
-                <div className="relative h-56 overflow-hidden bg-hue-soft px-6 pt-7 sm:px-10">
+                <div className="relative h-56 overflow-hidden bg-hue-soft px-6 pt-7 sm:px-10 lg:h-auto lg:pt-12">
                   <span aria-hidden="true" className="absolute -bottom-24 -right-16 h-64 w-64 rounded-full bg-hue opacity-60" />
                   <MiniStore
                     t={HUE_SKETCH}
@@ -250,7 +250,7 @@ export default async function TemplatePage({ params, searchParams }: { params: P
                       { key: "featured_products", variant: "grid" },
                       { key: "hero", variant: "split" },
                     ]}
-                    size="0.72rem"
+                    size="0.85rem"
                     className="relative rounded-t-2xl shadow-e4 transition-transform duration-500 ease-spring group-hover/tpl:-translate-y-2"
                   />
                 </div>

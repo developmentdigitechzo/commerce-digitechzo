@@ -128,7 +128,7 @@ export function SettingsForm({
       </fieldset>
 
       {canEdit && (
-        <StickyActions>
+        <StickyActions className="max-md:!-mx-4 max-md:!px-4">
           <SubmitButton pendingLabel="Saving…">Save checkout settings</SubmitButton>
         </StickyActions>
       )}
