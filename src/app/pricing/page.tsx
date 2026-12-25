@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import { ButtonLink, Card, EmptyState, Select, Button, Alert } from "@/components/ui";
-import { MarketingFooter, MarketingHeader } from "@/components/marketing";
+import { MarketingShell } from "@/components/marketing";
 import { CURRENCY_COOKIE, resolveVisitorCurrency, selectableCurrencies } from "@/lib/locale/currency";
 import { getDb } from "@/server/db/client";
 import { getPricingView } from "@/server/modules/pricing";
@@ -25,10 +25,8 @@ export default async function PricingPage() {
   const periodLabel = (p: string) => (p === "year" ? "year" : "month");
 
   return (
-    <div className="min-h-dvh bg-white">
-      <MarketingHeader current="pricing" />
+    <MarketingShell>
 
-      <main>
         <section className="relative overflow-hidden border-b border-graphite-200 bg-canvas">
           <div
             aria-hidden="true"
@@ -104,9 +102,6 @@ export default async function PricingPage() {
             </div>
           )}
         </section>
-      </main>
-
-      <MarketingFooter />
-    </div>
+    </MarketingShell>
   );
 }

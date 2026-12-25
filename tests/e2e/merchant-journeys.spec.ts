@@ -27,8 +27,10 @@ async function openNavIfMobile(page: Page) {
 test("homepage presents both journeys equally", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Commerce, Connected." })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Create a New Store/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Connect Existing Store/ })).toBeVisible();
+  // The site footer also links both journeys; the primary choice lives in <main>.
+  const main = page.locator("main");
+  await expect(main.getByRole("link", { name: /Create a New Store/ })).toBeVisible();
+  await expect(main.getByRole("link", { name: /Connect Existing Store/ })).toBeVisible();
 });
 
 test("sign-up validation keeps input and explains the problem", async ({ page }) => {

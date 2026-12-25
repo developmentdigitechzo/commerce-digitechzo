@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Badge, ButtonLink, cx } from "@/components/ui";
 import { Icon, type IconName } from "@/components/icons";
-import { MarketingFooter, MarketingHeader } from "@/components/marketing";
+import { MarketingShell } from "@/components/marketing";
 
 type Availability = "available" | "early" | "planned";
 
@@ -136,10 +136,8 @@ function FoundationDiagram() {
 
 export default function Home() {
   return (
-    <div className="min-h-dvh bg-white">
-      <MarketingHeader current="home" />
+    <MarketingShell>
 
-      <main>
         {/* Hero */}
         <section className="relative overflow-hidden">
           <div
@@ -275,9 +273,6 @@ export default function Home() {
             </div>
           </div>
         </section>
-      </main>
-
-      <MarketingFooter />
-    </div>
+    </MarketingShell>
   );
 }

@@ -21,7 +21,7 @@ export function SkipLink() {
 /** Public site header: desktop navigation from `lg`, a disclosure menu that needs no JavaScript below it. Usage: `<SiteHeader />`. */
 export function SiteHeader() {
   return (
-    <header className="sticky top-0 z-40 border-b border-graphite-200 bg-white">
+    <header className="sticky top-0 z-40 border-b border-graphite-200/80 bg-white/85 backdrop-blur-xl backdrop-saturate-150">
       <div className="relative mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-5">
         <Link href="/" aria-label={HEADER_ACTIONS.homeLabel} className="inline-flex min-h-11 items-center rounded-md">
           <Logo className="text-navy-900" />
