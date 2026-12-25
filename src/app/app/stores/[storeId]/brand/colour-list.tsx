@@ -27,14 +27,14 @@ export function ColourList({
         {values.map((v, i) => {
           const valid = HEX_COLOUR.test(v.trim());
           return (
-            <li key={i} className="flex flex-wrap items-start gap-2">
+            <li key={i} className="flex items-center gap-3">
               <input
                 type="color"
                 aria-label={S.colourPicker(i + 1)}
                 value={valid ? v.trim().toLowerCase() : "#ffffff"}
                 disabled={disabled}
                 onChange={(e) => onChange(values.map((x, j) => (j === i ? e.target.value : x)))}
-                className="h-11 w-14 cursor-pointer rounded-md border border-graphite-300 bg-white p-1 disabled:opacity-50"
+                className="h-14 w-14 cursor-pointer rounded-full border-4 border-white bg-white p-0 shadow-e2 [&::-moz-color-swatch]:rounded-full [&::-moz-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0 disabled:opacity-50"
               />
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <input
@@ -60,7 +60,7 @@ export function ColourList({
                 disabled={disabled}
                 onClick={() => onChange(values.filter((_, j) => j !== i))}
                 aria-label={S.removeColour(i + 1)}
-                className="flex h-11 w-11 items-center justify-center rounded-md border border-graphite-300 text-graphite-700 hover:bg-graphite-50 disabled:opacity-50"
+                className="flex h-11 w-11 items-center justify-center rounded-full text-graphite-700 hover:bg-graphite-50 disabled:opacity-50"
               >
                 <Icon name="close" size="sm" />
               </button>

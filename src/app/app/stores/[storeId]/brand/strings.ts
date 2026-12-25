@@ -38,6 +38,19 @@ export const S = {
   toneNote: "Anything else about your tone?",
   toneNoteHint: "Optional. For example: never use slang.",
 
+  previewTitle: "How it looks so far",
+  previewUnnamed: "Your brand here",
+  previewNoDescription: "What you sell appears here as you type.",
+  previewNoVoice: "Pick a voice and I will say hello in it.",
+  previewExample: (voice: string) => `Example of a ${voice.toLowerCase()} voice`,
+  voiceSamples: {
+    friendly: "Hey, good to see you! Your parcel is packed and ready to go.",
+    professional: "Thank you for your order. Your parcel has been packed.",
+    luxury: "Your order has been prepared with care.",
+    playful: "Ta-da! Your parcel is packed and doing a happy dance.",
+    simple: "Your parcel is packed.",
+  } as Record<string, string>,
+
   audienceTitle: "Customers and goals",
   targetAudience: "Who are your customers?",
   targetAudienceHint: "For example: women aged 25 to 45 who like traditional wear.",
