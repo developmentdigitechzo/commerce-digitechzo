@@ -205,6 +205,29 @@ export function ChipRow({ label, items, className, testId }: { label: string; it
   );
 }
 
+/** The checkout set-up pages, as one swipeable row. */
+export function SetupTabs({ storeId, current }: { storeId: string; current: "shipping" | "discounts" }) {
+  const item = (key: string, label: string, icon: IconName): ChipItem => ({ href: `/app/stores/${storeId}/${key}`, label, icon, active: key === current });
+  return (
+    <ChipRow
+      label="Checkout set-up"
+      testId="commerce-tabs"
+      className="mb-6"
+      items={[item("settings", "Payments and basics", "billing"), item("shipping", "Delivery", "shipping"), item("tax", "Tax, invoices, returns", "page"), item("discounts", "Discount codes", "discounts")]}
+    />
+  );
+}
+
+/** On or off, in words and with a dot. */
+export function OnPill({ on, children }: { on: boolean; children?: ReactNode }) {
+  return (
+    <span className={cx("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold", on ? "bg-success-50 text-success-700" : "bg-graphite-100 text-graphite-700")}>
+      <span aria-hidden="true" className={cx("h-2 w-2 rounded-full", on ? "bg-success-700" : "border border-graphite-500")} />
+      {children ?? (on ? "On" : "Off")}
+    </span>
+  );
+}
+
 /** Big rounded search field with its icon. The visible placeholder is not the label: pass one. */
 export function SearchField({ id, label, defaultValue, placeholder, testId }: { id: string; label: string; defaultValue: string; placeholder: string; testId?: string }) {
   return (

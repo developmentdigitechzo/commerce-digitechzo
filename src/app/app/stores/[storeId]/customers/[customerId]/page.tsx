@@ -6,7 +6,8 @@ import { can } from "@/server/tenancy/permissions";
 import { getStore } from "@/server/modules/stores";
 import { getCustomerDetail } from "@/server/modules/customers";
 import { isDomainError } from "@/server/modules/errors";
-import { Card, KeyValue, PageHeader, SectionTitle } from "@/components/ui";
+import { KeyValue, PageHeader } from "@/components/ui";
+import { Face, Panel, Stars } from "@/components/commerce/pieces";
 import { StatusBadge } from "@/components/status-badge";
 import { formatDateTime } from "@/lib/format";
 import { formatMinor } from "@/lib/money";
@@ -47,71 +48,15 @@ export default async function CustomerPage({ params }: { params: Promise<{ store
   return (
     <>
       <PageHeader breadcrumb={crumbs} title={c.name} description="What this store knows about the customer, from real orders and their own account." />
-      <div className="grid gap-5 lg:grid-cols-[1fr_20rem] lg:items-start">
-        <div className="flex flex-col gap-5">
-          <Card>
-            <div className="p-5">
-              <SectionTitle>Orders</SectionTitle>
-              <dl className="mt-3 grid gap-3 sm:grid-cols-2">
-                <KeyValue label="Orders placed"><span data-testid="customer-order-count">{d.orderCount}</span></KeyValue>
-                <KeyValue label="Order value (cancelled orders left out)">
-                  {d.totals === null ? (
-                    "Your role does not show amounts"
-                  ) : d.totals.length === 0 ? (
-                    "No orders to add up"
-                  ) : (
-                    <span data-testid="customer-totals">{d.totals.map((t) => `${formatMinor(t.totalMinor, t.currency)} (${t.orders} ${t.orders === 1 ? "order" : "orders"})`).join(" · ")}</span>
-                  )}
-                </KeyValue>
-              </dl>
-              {d.recentOrders.length === 0 ? (
-                <p className="mt-4 text-sm text-graphite-700">This customer has not placed an order yet.</p>
-              ) : (
-                <ul className="mt-4 divide-y divide-graphite-200 border-t border-graphite-200" data-testid="customer-orders">
-                  {d.recentOrders.map((o) => (
-                    <li key={o.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
-                      <span>
-                        {can(ctx.role, "orders.read") ? (
-                          <Link href={`/app/stores/${store.id}/orders/${o.id}`} className="inline-flex min-h-11 items-center font-medium text-accent-700 hover:underline md:min-h-0">#{o.orderNumber}</Link>
-                        ) : (
-                          <span className="font-medium">#{o.orderNumber}</span>
-                        )}
-                        <span className="ml-2 text-graphite-500">{formatDateTime(o.placedAt, store.timezone)}</span>
-                      </span>
-                      <span className="flex flex-wrap items-center gap-1.5">
-                        <StatusBadge meta={orderStatusMeta[o.status]} />
-                        <StatusBadge meta={paymentStatusMeta[o.paymentStatus]} />
-                        {d.totals !== null && <span className="tabular-nums font-medium">{formatMinor(o.totalMinor, o.currency)}</span>}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {d.orderCount > d.recentOrders.length && <p className="mt-2 text-xs text-graphite-500">Showing the {d.recentOrders.length} most recent orders.</p>}
-            </div>
-          </Card>
-          <Card>
-            <div className="p-5">
-              <SectionTitle>Reviews</SectionTitle>
-              {d.reviews.length === 0 ? (
-                <p className="mt-3 text-sm text-graphite-700">No reviews from this customer.</p>
-              ) : (
-                <ul className="mt-3 divide-y divide-graphite-200" data-testid="customer-reviews">
-                  {d.reviews.map((r) => (
-                    <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
-                      <span className="min-w-0 break-words">{r.productName} · {r.rating} out of 5</span>
-                      <span className="text-graphite-700">{REVIEW_LABEL[r.status]}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </Card>
-        </div>
-        <Card>
-          <div className="p-5">
-            <SectionTitle>Contact</SectionTitle>
-            <dl className="mt-3 flex flex-col gap-3">
+      <div className="hue-violet grid gap-5 lg:grid-cols-[20rem_1fr] lg:items-start">
+        <section aria-label="Contact" className="overflow-hidden rounded-[var(--radius-panel)] bg-white shadow-e2 lg:sticky lg:top-24">
+          <div className="relative h-24 overflow-hidden bg-hue-soft">
+            <span aria-hidden="true" className="absolute -right-6 -top-10 h-32 w-32 rounded-full bg-hue opacity-30" />
+            <span aria-hidden="true" className="absolute -bottom-12 left-6 h-24 w-24 rounded-full bg-hue opacity-20" />
+          </div>
+          <div className="px-5 pb-5">
+            <Face name={c.name} className="relative -mt-14 h-28 w-28 animate-pop ring-[6px] ring-white" />
+            <dl className="mt-4 flex flex-col gap-3">
               <KeyValue label="Email"><span className="break-all">{c.email ?? "None saved"}</span></KeyValue>
               <KeyValue label="Phone">{c.phone ?? "None saved"}</KeyValue>
               <KeyValue label="First seen">{formatDateTime(c.createdAt, store.timezone)}</KeyValue>
@@ -129,7 +74,67 @@ export default async function CustomerPage({ params }: { params: Promise<{ store
               </KeyValue>
             </dl>
           </div>
-        </Card>
+        </section>
+
+        <div className="flex min-w-0 flex-col gap-5">
+          <dl className="stagger grid gap-3 sm:grid-cols-[10rem_1fr]">
+            <div className="hue-coral rounded-[var(--radius-card)] bg-hue-soft p-4">
+              <dt className="text-sm font-medium text-hue-ink">Orders placed</dt>
+              <dd className="mt-1 text-4xl font-extrabold tracking-[-0.04em] text-navy-900 tabular"><span data-testid="customer-order-count">{d.orderCount}</span></dd>
+            </div>
+            <div className="hue-green rounded-[var(--radius-card)] bg-hue-soft p-4">
+              <dt className="text-sm font-medium text-hue-ink">Order value (cancelled orders left out)</dt>
+              <dd className="mt-1 text-2xl font-extrabold tracking-[-0.03em] text-navy-900 tabular">
+                {d.totals === null ? (
+                  <span className="text-base font-medium tracking-normal">Your role does not show amounts</span>
+                ) : d.totals.length === 0 ? (
+                  <span className="text-base font-medium tracking-normal">No orders to add up</span>
+                ) : (
+                  <span data-testid="customer-totals">{d.totals.map((t) => `${formatMinor(t.totalMinor, t.currency)} (${t.orders} ${t.orders === 1 ? "order" : "orders"})`).join(" · ")}</span>
+                )}
+              </dd>
+            </div>
+          </dl>
+          <Panel title="Orders" icon="orders" hue="hue-coral">
+            {d.recentOrders.length === 0 ? (
+              <p className="text-sm text-graphite-700">This customer has not placed an order yet.</p>
+            ) : (
+              <ul className="stagger flex flex-col gap-2.5" data-testid="customer-orders">
+                {d.recentOrders.map((o) => (
+                  <li key={o.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl bg-graphite-50 px-4 py-2.5 text-sm">
+                    {can(ctx.role, "orders.read") ? (
+                      <Link href={`/app/stores/${store.id}/orders/${o.id}`} className="inline-flex min-h-11 items-center text-lg font-extrabold text-hue-ink underline-offset-4 hover:underline">#{o.orderNumber}</Link>
+                    ) : (
+                      <span className="text-lg font-extrabold">#{o.orderNumber}</span>
+                    )}
+                    <span className="text-xs text-graphite-700">{formatDateTime(o.placedAt, store.timezone)}</span>
+                    <span className="flex flex-wrap items-center gap-1.5 sm:ml-auto">
+                      <StatusBadge meta={orderStatusMeta[o.status]} />
+                      <StatusBadge meta={paymentStatusMeta[o.paymentStatus]} />
+                      {d.totals !== null && <span className="ml-1 font-bold text-navy-900 tabular">{formatMinor(o.totalMinor, o.currency)}</span>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {d.orderCount > d.recentOrders.length && <p className="mt-2 text-xs text-graphite-700">Showing the {d.recentOrders.length} most recent orders.</p>}
+          </Panel>
+          <Panel title="Reviews" icon="star" hue="hue-marigold">
+            {d.reviews.length === 0 ? (
+              <p className="text-sm text-graphite-700">No reviews from this customer.</p>
+            ) : (
+              <ul className="flex flex-col gap-2.5" data-testid="customer-reviews">
+                {d.reviews.map((r) => (
+                  <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-graphite-50 px-4 py-3 text-sm">
+                    <Stars rating={r.rating} />
+                    <span className="min-w-0 break-words font-medium text-navy-900">{r.productName} · {r.rating} out of 5</span>
+                    <span className="text-xs text-graphite-700 sm:ml-auto">{REVIEW_LABEL[r.status]}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
       </div>
     </>
   );

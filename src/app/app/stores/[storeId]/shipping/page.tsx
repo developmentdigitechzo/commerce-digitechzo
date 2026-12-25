@@ -5,11 +5,13 @@ import type { ShippingRate } from "@/server/db/schema";
 import { can } from "@/server/tenancy/permissions";
 import { ACheck, AError, AField, ASelect, ATextarea, ActionForm } from "@/components/commerce/action-form";
 import { SubmitButton } from "@/components/submit-button";
-import { Alert, Card, PageHeader, SectionTitle } from "@/components/ui";
+import { Alert, PageHeader, cx } from "@/components/ui";
 import { indiaStates } from "@/lib/india-states";
 import { countryOptions } from "@/lib/locale-options";
 import { formatMinor, minorToMajorString } from "@/lib/money";
-import { CommerceTabs, Pill, loadCommercePage } from "../commerce-shared";
+import { Icon } from "@/components/icons";
+import { Fold, OnPill, Panel, SetupTabs, commerceCss as css } from "@/components/commerce/pieces";
+import { loadCommercePage } from "../commerce-shared";
 
 export const metadata = { title: "Delivery" };
 
@@ -27,7 +29,8 @@ export default async function ShippingPage({ params }: { params: Promise<{ store
   return (
     <>
       <PageHeader breadcrumb={crumbs} title="Delivery" description="Where you deliver and what it costs. You enter every fee and every delivery estimate; nothing is filled in for you." />
-      <CommerceTabs storeId={store.id} current="shipping" />
+      <div className="hue-sky">
+      <SetupTabs storeId={store.id} current="shipping" />
       <div className="mb-5" data-testid="shipping-state">
         {active.length === 0 ? (
           <Alert tone="info" title="No delivery zones">
@@ -41,22 +44,18 @@ export default async function ShippingPage({ params }: { params: Promise<{ store
         )}
       </div>
       {!canManage && <p className="mb-4 text-sm text-graphite-700">Your role can view delivery settings but not change them.</p>}
-      <div className="flex flex-col gap-5" data-testid="zone-list">
+      <div className="stagger grid gap-5 xl:grid-cols-2 xl:items-start" data-testid="zone-list">
         {zones.map((z) => (
           <ZoneCard key={z.id} zone={z} storeId={store.id} currency={currency} canManage={canManage} />
         ))}
       </div>
       {canManage && (
         <div className="mt-5 grid gap-5 lg:grid-cols-2 lg:items-start">
-          <Card>
-            <div className="border-b border-graphite-200 px-4 py-3"><SectionTitle icon="settings">Add a delivery zone</SectionTitle></div>
-            <div className="px-4 py-4">
-              <ZoneForm storeId={store.id} defaultCountry={store.country ?? "IN"} />
-            </div>
-          </Card>
-          <Card>
-            <div className="border-b border-graphite-200 px-4 py-3"><SectionTitle icon="stores">Store pickup</SectionTitle></div>
-            <div className="px-4 py-4">
+          <Panel title="Add a delivery zone" icon="address">
+            <ZoneForm storeId={store.id} defaultCountry={store.country ?? "IN"} />
+          </Panel>
+          <Panel title="Store pickup" icon="stores" hue="hue-green">
+            <div>
               <ActionForm action={savePickupAction} testId="pickup-form">
                 <input type="hidden" name="storeId" value={store.id} />
                 <ACheck name="pickupEnabled" label="Let shoppers collect from the store" hint="Offered at checkout for every address, at no charge." defaultChecked={settings.pickupEnabled} />
@@ -64,9 +63,10 @@ export default async function ShippingPage({ params }: { params: Promise<{ store
                 <div><SubmitButton variant="secondary" pendingLabel="Saving…">Save pickup</SubmitButton></div>
               </ActionForm>
             </div>
-          </Card>
+          </Panel>
         </div>
       )}
+      </div>
     </>
   );
 }
@@ -80,21 +80,20 @@ function ZoneForm({ storeId, zone, defaultCountry }: { storeId: string; zone?: Z
       <AField label="Zone name" name="name" defaultValue={zone?.name ?? ""} maxLength={80} hint="Only you see this, for example South India or Rest of the world." />
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`countries-${id}`} className="text-sm font-medium text-graphite-900">Countries</label>
-        <select id={`countries-${id}`} name="countries" multiple size={5} defaultValue={zone?.countries ?? [defaultCountry]} className="w-full rounded-md border border-graphite-400 bg-white px-2 py-1 text-base md:text-sm" data-testid={zone ? undefined : "zone-countries"}>
+        <select id={`countries-${id}`} name="countries" multiple size={5} defaultValue={zone?.countries ?? [defaultCountry]} className="w-full rounded-[var(--radius-control)] border border-graphite-400 bg-white p-1.5 text-base focus:border-accent-600 focus:outline-none focus:ring-4 focus:ring-accent-600/20 md:text-sm [&_option]:rounded-lg [&_option]:px-2 [&_option]:py-1.5" data-testid={zone ? undefined : "zone-countries"}>
           {countryOptions.map((c) => (
             <option key={c.code} value={c.code}>{c.name}</option>
           ))}
         </select>
-        <p className="text-xs text-graphite-500">Hold Ctrl or Cmd to choose more than one on a computer.</p>
+        <p className="text-xs text-graphite-700">Hold Ctrl or Cmd to choose more than one on a computer.</p>
         <AError errorKey="countries" />
       </div>
-      <details className="rounded-md border border-graphite-200 p-3" open={Boolean(zone && (zone.states.length > 0 || zone.postalPrefixes.length > 0))}>
-        <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium text-graphite-900 md:min-h-8">Narrow to states or postal codes (optional)</summary>
-        <fieldset className="mt-2">
+      <Fold summary="Narrow to states or postal codes (optional)" icon="address" open={Boolean(zone && (zone.states.length > 0 || zone.postalPrefixes.length > 0))}>
+        <fieldset>
           <legend className="text-sm font-medium text-graphite-900">Indian states (zone must be India only)</legend>
           <div className="mt-1 grid max-h-56 grid-cols-1 overflow-y-auto sm:grid-cols-2">
             {indiaStates.map((s) => (
-              <label key={s.code} className="flex min-h-11 items-center gap-2 text-sm md:min-h-8">
+              <label key={s.code} className="flex min-h-11 items-center gap-2.5 rounded-xl px-2 text-sm has-checked:bg-hue-soft has-checked:font-medium">
                 <input type="checkbox" name="states" value={s.code} defaultChecked={zone?.states.includes(s.code)} className="h-5 w-5" /> {s.name}
               </label>
             ))}
@@ -111,7 +110,7 @@ function ZoneForm({ storeId, zone, defaultCountry }: { storeId: string; zone?: Z
             hint="Separate with commas. 600 covers every code that starts with 600. Needs a zone with exactly one country."
           />
         </div>
-      </details>
+      </Fold>
       <ACheck name="enabled" label="Zone is on" defaultChecked={zone?.enabled ?? true} />
       <div><SubmitButton variant={zone ? "secondary" : "primary"} pendingLabel="Saving…">{zone ? "Save zone" : "Add zone"}</SubmitButton></div>
     </ActionForm>
@@ -135,7 +134,6 @@ function RateForm({ storeId, zoneId, currency, rate }: { storeId: string; zoneId
           label={`Free over (${currency}, optional)`}
           name="freeOver"
           errorKey="freeOverMinor"
-         
           defaultValue={rate?.freeOverMinor != null ? minorToMajorString(rate.freeOverMinor, currency) : ""}
           inputMode="decimal"
           hint="Goods value after any discount code."
@@ -167,68 +165,80 @@ function ZoneCard({ zone, storeId, currency, canManage }: { zone: ZoneWithRates;
   ]
     .filter(Boolean)
     .join(" · ");
+  const running = zone.enabled && zone.rates.some((r) => r.enabled);
   return (
-    <Card>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-graphite-200 px-4 py-3" data-testid="zone-card">
-        <div>
-          <h2 className="font-semibold text-navy-900">
-            {zone.name} <Pill tone={zone.enabled ? "on" : "off"}>{zone.enabled ? "On" : "Off"}</Pill>
-          </h2>
-          <p className="text-sm text-graphite-700">{where}</p>
+    <section className="min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-graphite-200 bg-white shadow-e1">
+      <div className={cx("px-4 pb-4 pt-4 sm:px-5", zone.enabled ? "bg-hue-soft" : "bg-graphite-100")} data-testid="zone-card">
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="min-w-0 break-words text-xl font-extrabold tracking-[-0.02em] text-navy-900">{zone.name}</h2>
+          <span className="rounded-full bg-white"><OnPill on={zone.enabled} /></span>
         </div>
+        <div aria-hidden="true" className="my-3 flex items-center gap-2 text-navy-900">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white shadow-e1"><Icon name="stores" /></span>
+          <span className="relative h-10 flex-1">
+            <span className="absolute inset-x-0 top-1/2 border-t-[3px] border-dashed border-navy-900/25" />
+            {running && (
+              <span className={cx(css.fill, "absolute inset-x-0 top-1/2 h-[3px] rounded-full bg-hue")} />
+            )}
+            <span className={cx(running && css.arrive, "absolute top-0 flex h-10 w-10 items-center justify-center rounded-full bg-navy-900 text-white", running ? "right-[12%]" : "left-0 opacity-60")}><Icon name="shipping" /></span>
+          </span>
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white shadow-e1"><Icon name="address" /></span>
+        </div>
+        <p className="break-words text-sm font-medium text-navy-900">{where}</p>
       </div>
-      <ul className="divide-y divide-graphite-100" data-testid="rate-list">
-        {zone.rates.length === 0 && <li className="px-4 py-3 text-sm text-graphite-700">No rates yet. Shoppers in this zone cannot check out until you add one.</li>}
+      <ul className="flex flex-col divide-y-2 divide-dashed divide-graphite-200 px-4 sm:px-5" data-testid="rate-list">
+        {zone.rates.length === 0 && <li className="py-4 text-sm text-graphite-700">No rates yet. Shoppers in this zone cannot check out until you add one.</li>}
         {zone.rates.map((r) => (
-          <li key={r.id} className="px-4 py-3 text-sm" data-testid="rate-row">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span>
-                <span className="font-medium text-graphite-900">{r.name}</span> <Pill tone={r.enabled ? "on" : "off"}>{r.enabled ? "On" : "Off"}</Pill>
-                <span className="block text-graphite-700">
-                  {r.type === "weight"
-                    ? r.weightTiers.map((t) => `up to ${t.uptoGrams} g: ${formatMinor(t.priceMinor, currency)}`).join("; ")
-                    : `${r.priceMinor === 0 ? "No charge" : formatMinor(r.priceMinor, currency)}${r.freeOverMinor != null ? `, free over ${formatMinor(r.freeOverMinor, currency)}` : ""}`}
-                  {r.codFeeMinor > 0 ? ` · cash on delivery +${formatMinor(r.codFeeMinor, currency)}` : ""}
-                  {r.etaText ? ` · ${r.etaText}` : ""}
-                </span>
-              </span>
+          <li key={r.id} className="py-4 text-sm" data-testid="rate-row">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="flex flex-wrap items-center gap-2 break-words font-bold text-navy-900">{r.name} <OnPill on={r.enabled} /></p>
+                {r.etaText && <p className="mt-1 flex items-center gap-1.5 break-words text-graphite-700"><Icon name="pending" size="sm" className="text-hue-ink" />{r.etaText}</p>}
+                {r.freeOverMinor != null && r.type !== "weight" && <p className="mt-1 font-medium text-success-700">Free over {formatMinor(r.freeOverMinor, currency)}</p>}
+                {r.codFeeMinor > 0 && <p className="mt-1 text-graphite-700">Cash on delivery +{formatMinor(r.codFeeMinor, currency)}</p>}
+              </div>
+              {r.type !== "weight" && <span className="shrink-0 text-2xl font-extrabold tracking-[-0.03em] text-navy-900 tabular">{r.priceMinor === 0 ? "No charge" : formatMinor(r.priceMinor, currency)}</span>}
             </div>
+            {r.type === "weight" && (
+              <ul className="mt-2 flex flex-wrap gap-2">
+                {r.weightTiers.map((t) => (
+                  <li key={t.uptoGrams} className="rounded-2xl bg-hue-soft px-3 py-1.5 text-xs text-hue-ink">up to {t.uptoGrams} g <strong className="block text-base text-navy-900 tabular">{formatMinor(t.priceMinor, currency)}</strong></li>
+                ))}
+              </ul>
+            )}
             {canManage && (
-              <details className="mt-2 rounded-md border border-graphite-200 p-3">
-                <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium text-graphite-900 md:min-h-8">Edit or delete this rate</summary>
-                <div className="mt-2 flex flex-col gap-4">
+              <Fold summary="Edit or delete this rate" icon="settings" className="mt-3">
+                <div className="flex flex-col gap-4">
                   <RateForm storeId={storeId} zoneId={zone.id} currency={currency} rate={r} />
                   <ActionForm action={deleteShippingRateAction}>
                     <input type="hidden" name="storeId" value={storeId} />
                     <input type="hidden" name="rateId" value={r.id} />
-                    <div><SubmitButton variant="danger" size="sm" pendingLabel="Deleting…">Delete rate</SubmitButton></div>
+                    <div><SubmitButton variant="danger" pendingLabel="Deleting…">Delete rate</SubmitButton></div>
                   </ActionForm>
                 </div>
-              </details>
+              </Fold>
             )}
           </li>
         ))}
       </ul>
       {canManage && (
-        <div className="flex flex-col gap-3 border-t border-graphite-200 px-4 py-4">
-          <details open={zone.rates.length === 0} className="rounded-md border border-graphite-200 p-3">
-            <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium text-graphite-900 md:min-h-8">Add a rate to {zone.name}</summary>
-            <div className="mt-2"><RateForm storeId={storeId} zoneId={zone.id} currency={currency} /></div>
-          </details>
-          <details className="rounded-md border border-graphite-200 p-3">
-            <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium text-graphite-900 md:min-h-8">Edit or delete this zone</summary>
-            <div className="mt-2 flex flex-col gap-4">
+        <div className="flex flex-col gap-2.5 px-4 pb-4 sm:px-5">
+          <Fold open={zone.rates.length === 0} summary={<>Add a rate to {zone.name}</>} icon="add">
+            <RateForm storeId={storeId} zoneId={zone.id} currency={currency} />
+          </Fold>
+          <Fold summary="Edit or delete this zone" icon="settings">
+            <div className="flex flex-col gap-4">
               <ZoneForm storeId={storeId} zone={zone} defaultCountry="IN" />
               <ActionForm action={deleteShippingZoneAction}>
                 <input type="hidden" name="storeId" value={storeId} />
                 <input type="hidden" name="zoneId" value={zone.id} />
-                <p className="text-xs text-graphite-500">Deleting a zone also deletes its rates. Orders already placed keep the delivery charge they were given.</p>
-                <div><SubmitButton variant="danger" size="sm" pendingLabel="Deleting…">Delete zone</SubmitButton></div>
+                <p className="text-xs text-graphite-700">Deleting a zone also deletes its rates. Orders already placed keep the delivery charge they were given.</p>
+                <div><SubmitButton variant="danger" pendingLabel="Deleting…">Delete zone</SubmitButton></div>
               </ActionForm>
             </div>
-          </details>
+          </Fold>
         </div>
       )}
-    </Card>
+    </section>
   );
 }
