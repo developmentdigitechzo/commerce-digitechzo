@@ -15,6 +15,8 @@ import {
   testWooConnection,
 } from "@/server/modules/woocommerce";
 import { logger } from "@/server/logging";
+import { DomainError } from "@/server/modules/errors";
+import { accountLimiters } from "@/server/security/account-limiters";
 import { formValues, toFormState, type FormState } from "./result";
 
 /** Inline work done by a button click: small, so the page answers quickly; the worker continues the rest. */
@@ -73,6 +75,7 @@ export async function testWooConnectionAction(_prev: FormState, fd: FormData): P
   const storeId = String(fd.get("storeId") ?? "");
   try {
     const { ctx } = await requireContext();
+    if (!(await accountLimiters.connectionTest.takeAsync(`woo:${ctx.tenantId}`))) throw new DomainError("rate_limited", "You have tested the connection several times. Wait a minute, then try again.");
     const result = await testWooConnection(await getDb(), ctx, storeId);
     revalidatePath(integrationPath(storeId));
     revalidatePath(`/app/stores/${storeId}`);

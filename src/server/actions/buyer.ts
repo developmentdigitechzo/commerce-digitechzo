@@ -115,8 +115,10 @@ export async function buyerSignInAction(_p: FormState, fd: FormData): Promise<Fo
   try {
     const store = await openStore(str(fd, "slug"));
     const email = values.email!.trim().toLowerCase().slice(0, 254);
-    await take(buyerLimiters.loginPerIp, await ip());
-    await take(buyerLimiters.loginPerEmail, `${store.id}|${email}`);
+    const addr = await ip();
+    await take(buyerLimiters.loginPerIp, addr);
+    await take(buyerLimiters.loginPerEmail, `${addr}|${store.id}|${email}`);
+    await take(buyerLimiters.loginPerAccount, `${store.id}|${email}`);
     const db = await getDb();
     let session;
     try {
@@ -224,7 +226,8 @@ export async function buyerProfileAction(_p: FormState, fd: FormData): Promise<F
 export async function buyerPasswordAction(_p: FormState, fd: FormData): Promise<FormState> {
   try {
     const { store, buyer } = await signedIn(str(fd, "slug"));
-    await take(buyerLimiters.loginPerEmail, `${store.id}|${buyer.email}`);
+    await take(buyerLimiters.loginPerEmail, `${await ip()}|${store.id}|${buyer.email}`);
+    await take(buyerLimiters.loginPerAccount, `${store.id}|${buyer.email}`);
     const next = str(fd, "next");
     if (next !== str(fd, "confirm")) throw new DomainError("validation", "Please correct the highlighted fields.", { confirm: "The two passwords do not match." });
     const db = await getDb();

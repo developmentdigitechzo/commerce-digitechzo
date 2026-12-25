@@ -6,6 +6,8 @@ import { testAiConnection } from "@/server/assistant/providers/resolve";
 import { requireContext } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { deleteAiSettings, saveAiSettings } from "@/server/modules/ai-settings";
+import { DomainError } from "@/server/modules/errors";
+import { accountLimiters } from "@/server/security/account-limiters";
 import { formValues, toFormState, type FormState } from "./result";
 
 /** The API key is deliberately NOT echoed back in `values`: it is write-only. */
@@ -47,6 +49,7 @@ export async function testAiConnectionAction(_prev: TestState, _fd: FormData): P
   void _fd;
   try {
     const { ctx } = await requireContext();
+    if (!(await accountLimiters.connectionTest.takeAsync(`ai:${ctx.tenantId}`))) throw new DomainError("rate_limited", "You have tested the connection several times. Wait a minute, then try again.");
     const result = await testAiConnection(await getDb(), ctx);
     revalidatePath("/app/settings/ai");
     return { ok: result === "works", result, message: AI_TEST_MESSAGES[result] };

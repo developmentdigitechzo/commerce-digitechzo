@@ -11,4 +11,6 @@ export const accountLimiters = {
   verifyResend: new RateLimiter(3, 1 / 120, 10_000, "acct_verify_resend"),
   /** Team invitations and resends per workspace: 20 burst, one more every 3 minutes. */
   invitePerTenant: new RateLimiter(20, 1 / 180, 10_000, "acct_invite_tenant"),
+  /** "Test connection" buttons (WooCommerce, AI key): each press calls an outside service. 6 burst, one more every 20 s. */
+  connectionTest: new RateLimiter(6, 1 / 20, 10_000, "acct_connection_test"),
 };

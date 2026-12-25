@@ -6,9 +6,11 @@ import { RateLimiter } from "./rate-limit";
  * is two unrelated accounts.
  */
 export const buyerLimiters = {
-  /** Sign-in: 10 burst per IP, one more every 6 s; 5 burst per store+email, one more every 30 s. */
+  /** Sign-in: 10 burst per IP, one more every 6 s; 5 burst per IP+store+email, one more every 30 s. */
   loginPerIp: new RateLimiter(10, 1 / 6, 10_000, "buyer_login_ip"),
   loginPerEmail: new RateLimiter(5, 1 / 30, 10_000, "buyer_login_email"),
+  /** Per account across all addresses: generous, so a stranger cannot lock a buyer out, but a distributed guess is slowed. */
+  loginPerAccount: new RateLimiter(30, 1 / 20, 10_000, "buyer_login_account"),
   /** Sign-up: each attempt costs a password hash and may queue an email. */
   signupPerIp: new RateLimiter(6, 1 / 30, 10_000, "buyer_signup_ip"),
   signupPerEmail: new RateLimiter(3, 1 / 300, 10_000, "buyer_signup_email"),
