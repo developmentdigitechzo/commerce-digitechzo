@@ -19,14 +19,17 @@ import {
   LoaderCircle,
   LogOut,
   Menu,
+  Mic,
   Package,
   Plug,
   Plus,
+  RotateCw,
   Send,
   Settings,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
+  Square,
   Store,
   Tag,
   Truck,
@@ -34,6 +37,7 @@ import {
   Unplug,
   Users,
   UsersRound,
+  Volume2,
   Workflow,
   X,
   ArrowRight,
@@ -88,6 +92,11 @@ const registry = {
   separator: ChevronRight,
   signOut: LogOut,
   info: Info,
+  // Assistant
+  mic: Mic,
+  stop: Square,
+  retry: RotateCw,
+  speaker: Volume2,
 } as const satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof registry;

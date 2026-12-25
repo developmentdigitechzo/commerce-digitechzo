@@ -11,6 +11,7 @@ import { Icon } from "@/components/icons";
 import { MobileNav, NavLinks } from "./nav";
 import { StoreSwitcher } from "./store-switcher";
 import { VerifyBanner } from "./verify-banner";
+import { AssistantLauncher } from "@/components/assistant/launcher";
 
 const platformLabel = { native: "DigiTechzo", custom: "Custom", woocommerce: "WooCommerce", shopify: "Shopify" } as const;
 
@@ -70,8 +71,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </div>
         </header>
         {!session.user.emailVerified && <VerifyBanner email={session.user.email} delivery={emailDeliveryState()} />}
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 sm:px-6 sm:py-6">{children}</main>
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-24 pt-5 sm:px-6 sm:pt-6">{children}</main>
       </div>
+      <AssistantLauncher />
     </div>
   );
 }

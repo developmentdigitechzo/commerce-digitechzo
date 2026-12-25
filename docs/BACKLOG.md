@@ -28,6 +28,7 @@ Every new task must also include: tenant-isolation test for new tables, permissi
 | EP-AUT | Automation engine and messaging | Engine in progress (other agent); messaging not started |
 | EP-ANA | Analytics and buyer intelligence | Not started |
 | EP-AI | AI gateway and governance | Gateway done with a fake provider only; no real provider |
+| EP-AST | Chat Everything assistant | Built-in engine works end to end; live model adapters built, live Gemini NOT VERIFIED |
 | EP-AIF | AI features | Not started (deferred) |
 | EP-SUP | Support workspace | Not started (deferred) |
 | EP-UX | App shell, status UX, design system | Shell and status done; quality pass in progress |
@@ -310,6 +311,21 @@ Spec phases: 1 foundation, 2 workflow primitives, 3 pilot, 4 first 5 templates, 
 
 ---
 
+## EP-AST — Chat Everything assistant
+
+Details: [ASSISTANT.md](ASSISTANT.md).
+
+| ID | Task | PRD | Pri | Deps | Status | Acceptance criteria · tests |
+|---|---|---|---|---|---|---|
+| BL-AST-01 | Action registry: typed actions (Zod input, permission, risk), executors call domain modules only; 36 actions across orders, catalogue, brand, storefront, SEO, settings, stores, domains, homepage design, WooCommerce, navigation | Founder requirement 2026-12 | P0 | — | done | Each action end to end on PGlite; per-role denial; cross-tenant names never resolve. A |
+| BL-AST-02 | Orchestrator: validation, permission, confirmation cards for destructive/money/publish (10 min, single use, bound to user+tenant+conversation), 6-call bound, idempotent re-send, audit row per change, truthful states | same | P0 | BL-AST-01 | done | Confirmation lifecycle, atomic claim, max steps, audit and usage rows. A |
+| BL-AST-03 | Built-in engine (English, Tamil, Tanglish) through the AI gateway; default, no provider | same | P0 | BL-AIG-01 | done | 100+ phrasings incl. unsafe and ambiguous. A |
+| BL-AST-04 | Live model adapters (Gemini, OpenAI-compatible, Anthropic) with strict tool-call validation, timeouts, fallback to built-in with a notice | same; BL-AIG-06 | P0 | ADR-AST-02 | partial | Mocked-HTTP round trips, malformed output, timeout pass. Live Gemini smoke NOT VERIFIED (HTTP 404 / 503 / 429 on 2026-12-21) |
+| BL-AST-05 | Merchant-owned AI key: encrypted, write-only, test connection, SSRF-safe custom address, `ai.settings.manage`, usage marked `merchant_key` | Founder requirement 2026-12; C-21 | P0 | — | done | Key never in responses, audit, logs; tenant A cannot read or use tenant B's key; SSRF cases. A. Real provider calls NOT VERIFIED |
+| BL-AST-06 | Chat UI: `/app/assistant`, launcher in the shell, cards, confirmation card, chips, retry, history; "Set up by chat" on onboarding | same | P0 | BL-AST-02 | done | e2e desktop + mobile |
+| BL-AST-07 | Voice: browser speech recognition (ta-IN, en-IN, en-US), editable transcript, optional spoken replies; server speech-to-text interface only | same | P1 | — | partial | Wrapper unit-tested with a mocked recogniser. Real microphone NOT VERIFIED |
+| BL-AST-08 | Register remaining modules: order changes, team invitations, dashboard analytics, template apply, automations, customers; verified Gemini prices in the pricing table | same | P1 | BL-AIG-07 | not started | One file per module per ASSISTANT.md |
+
 ## EP-AI — AI gateway and governance
 
 | ID | Task | PRD | Pri | Deps | Status | Acceptance criteria · tests |
@@ -319,7 +335,7 @@ Spec phases: 1 foundation, 2 workflow primitives, 3 pilot, 4 first 5 templates, 
 | BL-AIG-03 | Usage ledger: idempotent request id, atomic per-tenant cap reservation, estimated cost with pricing version, failed rows kept, prompts/outputs never stored | R-AIG-04 | P0 | BL-AIG-01 | done | Replay never meters twice; concurrent requests cannot exceed cap. A |
 | BL-AIG-04 | Per-tenant monthly cap; overage policy defaults to block and is not settable by merchants; audited limit changes (`ai.manage`) | R-AIG-04, R-AIG-11 | P0 | BL-AIG-03 | done | Cap never silently becomes paid overage. A |
 | BL-AIG-05 | Usage summary (by feature/model, estimated vs reconciled cost, pending reconciliation, threshold flag); no UI yet | R-AIG-06 | P1 | BL-AIG-03 | done | Tenant-isolated. A |
-| BL-AIG-06 | Real provider adapters (OpenAI, Anthropic, Gemini) with contract tests; verify current official docs and terms and record the date | R-AIG-02 | P1 | D-03 | not started | Auth, success, malformed, timeout, rate-limit, provider-error tests; keys only in server env |
+| BL-AIG-06 | Real provider adapters (OpenAI, Anthropic, Gemini) with contract tests; verify current official docs and terms and record the date | R-AIG-02 | P1 | D-03 | partial (assistant only, BL-AST-04; live calls NOT VERIFIED) | Auth, success, malformed, timeout, rate-limit, provider-error tests; keys only in server env |
 | BL-AIG-07 | Pricing configuration tooling and verified initial prices (the `ai_pricing` table is empty; `addPricing` is internal-only) | R-AIG-04 | P1 | D-03 | not started | Each row has effective date and verification note; no assumed prices |
 | BL-AIG-08 | Merchant AI Usage page with cap setting and threshold alerts | R-AIG-06 | P1 | BL-AIG-05, BL-UX-06 | not started | Shows included/consumed only when configured; estimates labelled |
 | BL-AIG-09 | Persist circuit-breaker/kill-switch state and concurrency counters (in memory today, per process) | R-AIG-05 | P1 | BL-PLT-02 | not started | State survives restart and holds across processes |

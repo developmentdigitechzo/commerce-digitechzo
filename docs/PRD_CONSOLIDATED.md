@@ -277,6 +277,7 @@ Resolutions are the working decision until the founder says otherwise. Founder-o
 | C-18 | Multi-tenant enforcement: BLB §10.3 suggests database constraints/policies where supported; code uses composite foreign keys plus mandatory service-layer filtering, no Postgres row-level security. | Defence in depth differs by host. | Composite FKs now; RLS is an optional extra layer if the host is Supabase (BL-TEN-05). |
 | C-19 | Validation targets: BLB §16 vs BJR §11 give different interview counts. | Planning only. | Treated as separate internal hypotheses (merchants vs shoppers); neither is a forecast. |
 | C-20 | Marketing pages: BRD §7 and BLB §13 describe a large site; UIN/VQ forbid dead links and unbuilt claims. | Scope creep. | Only the homepage exists; other pages ship when factual content exists (R-WEB-05). |
+| C-21 | AI Intelligence spec describes a platform-managed AI gateway only (platform keys, platform cap); founder instruction 2026-12 says each merchant may use any AI provider with their own key. | Who pays, whose cap applies, where keys live. | **Both** (ADR-AST-03): the merchant's own key is used first; the platform-managed provider is the optional default; the built-in assistant is always the fallback. Merchant-key usage is metered but not charged or capped by the platform. |
 
 ## Addendum 2026-12-13: Unified operations (UBA)
 
