@@ -1,0 +1,179 @@
+/* Motion and shapes for the "living" admin pieces. Reduced motion is switched off globally (globals.css). */
+
+/* Striped awning with a scalloped edge; coloured by the hue of the parent. */
+.awning {
+  --w: 28px;
+  height: 34px;
+  background: repeating-linear-gradient(90deg, var(--h) 0 var(--w), color-mix(in srgb, var(--h) 28%, #fff) var(--w) calc(var(--w) * 2));
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - var(--w) / 2) no-repeat,
+    radial-gradient(circle at 50% 0, #000 calc(var(--w) / 2 - 0.5px), transparent calc(var(--w) / 2)) 0 100% / var(--w) calc(var(--w) / 2) repeat-x;
+  filter: drop-shadow(0 2px 0 rgb(11 27 51 / 0.08));
+  transform-origin: top;
+  transition: height 320ms var(--ease-spring);
+}
+:global(.group\/shop):hover .awning {
+  height: 42px;
+}
+
+/* Bars that grow from the left. */
+.growX {
+  transform-origin: left;
+  animation: growX 700ms var(--ease-standard) backwards;
+}
+@keyframes growX {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* A till receipt: zigzag torn edge at the bottom. */
+.receipt {
+  --t: 14px;
+  padding-bottom: var(--t);
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - var(--t) / 2) no-repeat,
+    conic-gradient(from -45deg at 50% 100%, #000 90deg, transparent 0) 0 100% / var(--t) calc(var(--t) / 2 + 0.5px) repeat-x;
+}
+.print > * {
+  animation: printed 420ms var(--ease-standard) backwards;
+}
+.print > :nth-child(2) {
+  animation-delay: 60ms;
+}
+.print > :nth-child(3) {
+  animation-delay: 120ms;
+}
+.print > :nth-child(4) {
+  animation-delay: 180ms;
+}
+.print > :nth-child(5) {
+  animation-delay: 240ms;
+}
+.print > :nth-child(n + 6) {
+  animation-delay: 300ms;
+}
+@keyframes printed {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+
+.stamp {
+  animation: stamp 380ms var(--ease-spring) 350ms backwards;
+}
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: rotate(12deg) scale(2.2);
+  }
+}
+
+/* Dotted road or belt that moves. */
+.belt {
+  background: repeating-linear-gradient(90deg, currentColor 0 12px, transparent 12px 22px);
+  background-size: 22px 100%;
+  animation: belt 900ms linear infinite;
+}
+.beltDown {
+  background: repeating-linear-gradient(180deg, currentColor 0 8px, transparent 8px 16px);
+}
+@keyframes belt {
+  to {
+    background-position-x: 22px;
+  }
+}
+.driveIn {
+  animation: driveIn 900ms var(--ease-standard) backwards;
+}
+@keyframes driveIn {
+  from {
+    transform: translateX(-90px);
+  }
+}
+
+/* Double doors: closed over the scene, they swing open on hover, focus or press. */
+.doorway {
+  perspective: 900px;
+}
+.leaf {
+  transition: transform 620ms var(--ease-standard);
+  transform: rotateY(var(--ajar));
+}
+.left {
+  transform-origin: left;
+  --ajar: -24deg;
+  --open: -108deg;
+}
+.right {
+  transform-origin: right;
+  --ajar: 24deg;
+  --open: 108deg;
+}
+.doorCard:hover .leaf,
+.doorCard:focus-visible .leaf,
+.doorCard:active .leaf {
+  transform: rotateY(var(--open));
+}
+
+/* Shutter rolls up when the shop card is hovered, ready to be opened. */
+.shutter {
+  transition: transform 420ms var(--ease-spring);
+  transform-origin: top !important;
+}
+:global(.group\/shop):hover .shutter {
+  transform: scaleY(0.78);
+}
+
+/* Assistant helper. */
+.think {
+  animation: think 1.6s ease-in-out infinite;
+}
+@keyframes think {
+  0%,
+  100% {
+    transform: translate(-4px, -3px);
+  }
+  50% {
+    transform: translate(4px, -3px);
+  }
+}
+.wave {
+  animation: wave 900ms ease-out infinite;
+}
+@keyframes wave {
+  from {
+    opacity: 0.9;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+.sayLeft {
+  transform-origin: left bottom;
+  animation: say 320ms var(--ease-spring) backwards;
+}
+.sayRight {
+  transform-origin: right bottom;
+  animation: say 260ms var(--ease-spring) backwards;
+}
+@keyframes say {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.9);
+  }
+}
+.wallpaper {
+  background-color: #eefaf8;
+  background-image: radial-gradient(rgb(20 163 148 / 0.16) 1.5px, transparent 1.6px);
+  background-size: 18px 18px;
+}
+.ticket {
+  --n: 8px;
+  mask:
+    radial-gradient(circle at 0 50%, transparent var(--n), #000 calc(var(--n) + 0.5px)) 0 0 / 51% 100% no-repeat,
+    radial-gradient(circle at 100% 50%, transparent var(--n), #000 calc(var(--n) + 0.5px)) 100% 0 / 51% 100% no-repeat;
+}
