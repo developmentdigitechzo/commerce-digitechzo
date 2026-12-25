@@ -31,7 +31,7 @@ export function InvoiceDocument({ invoice: v, backHref }: { invoice: InvoiceView
   const hsnCls = v.items.some((i) => i.hsnCode) ? "" : "max-sm:hidden";
   const discCls = v.items.some((i) => i.discountMinor > 0) ? "" : "max-sm:hidden";
   return (
-    <div className="mx-auto max-w-3xl text-sm text-black" data-testid="invoice-page">
+    <div className={cx(css.paper, "mx-auto max-w-3xl text-sm text-black")} data-testid="invoice-page">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
         {backHref ? <a href={backHref} className="inline-flex min-h-11 items-center gap-1.5 font-semibold underline underline-offset-4">Back to the order</a> : <span />}
         <PrintButton />

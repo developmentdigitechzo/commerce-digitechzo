@@ -127,3 +127,25 @@
     transform: translateY(120px) rotate(320deg);
   }
 }
+
+/* On paper only the invoice exists: the menu, the header and the assistant button around it are left out. */
+@media print {
+  body:has(.paper) *:not(:has(.paper), .paper, .paper *) {
+    display: none !important;
+  }
+  body:has(.paper),
+  body:has(.paper) *:has(.paper) {
+    display: block !important;
+    position: static !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+  .paper {
+    max-width: none;
+  }
+}

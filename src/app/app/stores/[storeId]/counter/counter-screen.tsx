@@ -220,7 +220,7 @@ export function CounterScreen({ storeId, currency, billKey, quick }: { storeId: 
         id="bill"
         action={action}
         noValidate
-        className="flex min-w-0 scroll-mt-20 flex-col overflow-hidden rounded-[var(--radius-panel)] bg-white shadow-e2 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-10.5rem)]"
+        className="flex min-w-0 scroll-mt-20 flex-col overflow-hidden rounded-[var(--radius-panel)] bg-white shadow-e2 lg:sticky lg:top-20 lg:max-h-[max(26rem,calc(100dvh-16rem))]"
         data-testid="counter-form"
       >
         <input type="hidden" name="storeId" value={storeId} />
