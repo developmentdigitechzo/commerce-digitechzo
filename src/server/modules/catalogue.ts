@@ -336,34 +336,40 @@ export async function createProduct(db: Db, ctx: TenantContext, storeId: string,
   authorize(ctx, "catalogue.write");
   const store = await nativeStore(db, ctx, storeId);
   const data = parse(productInput, input);
-  const slug = data.slug ?? (slugify(data.name) || `item-${randomBytes(3).toString("hex")}`);
+  const baseSlug = data.slug ?? (slugify(data.name) || `item-${randomBytes(3).toString("hex")}`);
   if (!store.currency) throw new DomainError("validation", "Set the store currency before adding products.");
   if (data.categoryId) await assertCategory(db, ctx, storeId, data.categoryId);
-  try {
-    return await db.transaction(async (tx) => {
-      const [row] = await tx
-        .insert(products)
-        .values({
-          tenantId: ctx.tenantId,
-          storeId,
-          categoryId: data.categoryId ?? null,
-          name: data.name,
-          slug,
-          description: data.description,
-          status: data.status,
-          basePriceMinor: data.basePriceMinor,
-          currency: store.currency!,
-          hsnCode: data.hsnCode ?? null,
-          taxRateBp: data.taxRateBp ?? null,
-        })
-        .returning();
-      await audit(tx, ctx, storeId, "product.created", "product", row!.id, { slug, status: row!.status });
-      return row!;
-    });
-  } catch (e) {
-    if (isUniqueViolation(e)) throw new DomainError("conflict", "A product with this URL handle already exists.", { slug: "Already in use in this store." });
-    throw e;
+  // A handle the merchant typed is respected (conflict = error). One derived from the name gets -2, -3 ... when taken.
+  const attempts = data.slug ? 1 : 8;
+  for (let n = 1; n <= attempts; n++) {
+    const slug = n === 1 ? baseSlug : `${baseSlug.slice(0, 70)}-${n}`;
+    try {
+      return await db.transaction(async (tx) => {
+        const [row] = await tx
+          .insert(products)
+          .values({
+            tenantId: ctx.tenantId,
+            storeId,
+            categoryId: data.categoryId ?? null,
+            name: data.name,
+            slug,
+            description: data.description,
+            status: data.status,
+            basePriceMinor: data.basePriceMinor,
+            currency: store.currency!,
+            hsnCode: data.hsnCode ?? null,
+            taxRateBp: data.taxRateBp ?? null,
+          })
+          .returning();
+        await audit(tx, ctx, storeId, "product.created", "product", row!.id, { slug, status: row!.status });
+        return row!;
+      });
+    } catch (e) {
+      if (!isUniqueViolation(e)) throw e;
+      if (n === attempts) throw new DomainError("conflict", "A product with this URL handle already exists.", { slug: "Already in use in this store." });
+    }
   }
+  throw new DomainError("conflict", "A product with this URL handle already exists.", { slug: "Already in use in this store." });
 }
 
 export async function updateProduct(

@@ -78,7 +78,10 @@ describe("catalogue products", () => {
     const a = await setup("slugA");
     const b = await setup("slugB");
     await createProduct(db, a.ctx, a.store.id, { name: "Mug", basePriceMinor: 100 });
-    await expect(createProduct(db, a.ctx, a.store.id, { name: "Mug", basePriceMinor: 100 })).rejects.toMatchObject({
+    // A handle derived from the name is made unique (mug-2); one the merchant typed is a conflict.
+    const again = await createProduct(db, a.ctx, a.store.id, { name: "Mug", basePriceMinor: 100 });
+    expect(again.slug).toBe("mug-2");
+    await expect(createProduct(db, a.ctx, a.store.id, { name: "Cup", slug: "mug", basePriceMinor: 100 })).rejects.toMatchObject({
       code: "conflict",
       fieldErrors: { slug: expect.any(String) },
     });

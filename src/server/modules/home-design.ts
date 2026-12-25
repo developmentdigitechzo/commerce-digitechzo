@@ -255,12 +255,21 @@ async function writeVersion(
     const t = tx as unknown as Db;
     // Lock the per-store design row so two concurrent publishes cannot pick the same version number.
     const [row] = await t
-      .select({ id: storeHomeDesigns.id })
+      .select({ id: storeHomeDesigns.id, publishedVersion: storeHomeDesigns.publishedVersion })
       .from(storeHomeDesigns)
       .where(and(eq(storeHomeDesigns.tenantId, ctx.tenantId), eq(storeHomeDesigns.storeId, store.id)))
       .for("update")
       .limit(1);
     if (!row) throw new DomainError("validation", "Create a draft design first.");
+    if (action === "publish" && row.publishedVersion !== null) {
+      // Checked again UNDER the lock so a double click cannot write two identical versions.
+      const [live] = await t
+        .select({ config: storeHomeVersions.config })
+        .from(storeHomeVersions)
+        .where(and(eq(storeHomeVersions.tenantId, ctx.tenantId), eq(storeHomeVersions.storeId, store.id), eq(storeHomeVersions.version, row.publishedVersion)))
+        .limit(1);
+      if (live && stable(live.config) === stable(config)) throw new DomainError("conflict", "The draft is the same as what is already live. Nothing new to publish.");
+    }
     const [max] = await t
       .select({ v: sql<number>`coalesce(max(${storeHomeVersions.version}), 0)`.mapWith(Number) })
       .from(storeHomeVersions)
