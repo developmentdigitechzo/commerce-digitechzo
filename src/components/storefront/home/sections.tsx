@@ -3,7 +3,10 @@ import { Icon } from "@/components/icons";
 import { SF_COPY } from "@/lib/design/copy";
 import type { HomeSectionConfig } from "@/lib/design/types";
 import type { PublicCategory, PublicProductCard } from "@/server/modules/storefront";
-import { Price } from "../parts";
+import { MoreLink, Price, sfPrimary } from "../parts";
+import { CategoryBlob, CategoryPoster, categoryPhoto, railClass } from "../category-tile";
+import { ProductArt } from "../product-art";
+import { HeroStage } from "../views";
 import { CardGrid, CardRail, DesignCard } from "./cards";
 import { ConfiguredCta, cx, H1_STYLE, H2_STYLE, Heading, Label, LetterPanel, SectionBox, type R } from "./common";
 
@@ -15,6 +18,9 @@ const orderedCategories = (r: R, s: S): PublicCategory[] => {
   if (picked.length === 0) return r.data.categories.slice(0, 8);
   return picked.map((slug) => r.data.categories.find((c) => c.slug === slug)).filter((c): c is PublicCategory => Boolean(c));
 };
+/** Photos the hero may use: real product photos only. */
+const heroPhotos = (r: R) => r.data.latest.flatMap((p) => (p.image ? [p.image] : []));
+const photoFor = (r: R, slug: string) => categoryPhoto(slug, [...(r.data.byCategory[slug] ?? []), ...r.data.latest]);
 const richestThree = (r: R) => [...r.data.categories].sort((a, b) => b.productCount - a.productCount || a.name.localeCompare(b.name)).slice(0, 3);
 
 /* ----------------------------------------------------------------- hero */
@@ -32,9 +38,9 @@ export function HeroSection({ s, r }: { s: S; r: R }) {
   if (variant === "spotlight" && !spotlight) variant = "statement";
 
   const copy = (align: "left" | "center") => (
-    <div className={cx("min-w-0", align === "center" && "mx-auto max-w-2xl text-center")}>
+    <div className={cx("stagger min-w-0", align === "center" && "mx-auto max-w-2xl text-center")}>
       {showStore && <Label pack={pack}>{r.storeName}</Label>}
-      <h1 id="sf-hero" className={cx("font-sf-display font-normal text-sf-text", showStore && "mt-3")} style={h1Style} data-testid="hero-title">
+      <h1 id="sf-hero" className={cx("font-sf-display text-sf-text", showStore && "mt-3")} style={h1Style} data-testid="hero-title">
         {title}
       </h1>
       {c.body && <p className={cx("mt-4 max-w-xl text-sf-muted", align === "center" && "mx-auto")} style={{ fontSize: "var(--sf-fs-lead)" }}>{c.body}</p>}
@@ -46,26 +52,30 @@ export function HeroSection({ s, r }: { s: S; r: R }) {
 
   if (variant === "fullbleed")
     return (
-      <SectionBox type="hero" variant="fullbleed" labelledBy="sf-hero" className="relative -mx-4 overflow-hidden border-y border-sf-border bg-sf-surface px-4 py-16 sm:-mx-6 sm:px-10 sm:py-28">
-        <span aria-hidden="true" className="pointer-events-none absolute -right-4 top-1/2 -translate-y-1/2 select-none font-sf-display text-[14rem] leading-none text-sf-accent/25 sm:text-[22rem]">
-          {r.storeName.trim().charAt(0).toUpperCase()}
-        </span>
-        <div className="relative max-w-3xl">{copy("left")}</div>
+      <SectionBox type="hero" variant="fullbleed" labelledBy="sf-hero" className="relative -mx-4 -mt-4 overflow-hidden bg-[linear-gradient(150deg,var(--sf-surface),color-mix(in_oklab,var(--sf-accent)_34%,var(--sf-bg)))] px-4 py-10 sm:-mx-6 sm:-mt-8 sm:px-10 sm:py-20">
+        <span aria-hidden="true" className="absolute -bottom-28 -left-16 size-72 rounded-full bg-[color-mix(in_oklab,var(--sf-primary)_9%,transparent)]" />
+        <div className="relative grid items-center gap-6 md:grid-cols-[1.35fr_1fr]">
+          {copy("left")}
+          <HeroStage photos={heroPhotos(r)} className="mx-auto w-3/5 max-w-sm animate-rise-in md:w-full" />
+        </div>
       </SectionBox>
     );
   if (variant === "statement")
     return (
-      <SectionBox type="hero" variant="statement" labelledBy="sf-hero" className="border-y border-sf-border px-2 py-14 sm:py-24">
-        {copy("center")}
+      <SectionBox type="hero" variant="statement" labelledBy="sf-hero" className="relative -mx-4 -mt-4 overflow-hidden bg-sf-surface px-4 py-14 sm:mx-0 sm:mt-0 sm:rounded-sf sm:px-10 sm:py-24">
+        <span aria-hidden="true" className="absolute -left-10 -top-10 size-32 animate-float overflow-hidden rounded-[58%_42%_55%_45%/48%_56%_44%_52%] sm:left-6 sm:top-8 sm:size-44"><ProductArt name={r.storeName} /></span>
+        <span aria-hidden="true" className="absolute -bottom-12 -right-10 size-36 animate-float overflow-hidden rounded-[44%_56%_48%_52%/56%_44%_56%_44%] [animation-delay:-2.5s] sm:bottom-8 sm:right-6 sm:size-48"><ProductArt name={`${r.storeName} two`} /></span>
+        <div className="relative mx-auto max-w-2xl rounded-sf bg-[color-mix(in_oklab,var(--sf-surface)_82%,transparent)] py-4">{copy("center")}</div>
       </SectionBox>
     );
   if (variant === "offer")
     return (
-      <SectionBox type="hero" variant="offer" labelledBy="sf-hero" className="-mx-4 bg-sf-primary px-4 py-8 text-sf-on-primary sm:-mx-6 sm:px-10 sm:py-10">
-        <div className="mx-auto flex max-w-4xl flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+      <SectionBox type="hero" variant="offer" labelledBy="sf-hero" className="relative -mx-4 -mt-4 overflow-hidden bg-sf-primary px-4 py-9 text-sf-on-primary sm:mx-0 sm:mt-0 sm:rounded-sf sm:px-10 sm:py-14">
+        <Ornament />
+        <div className="relative mx-auto flex max-w-4xl flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
           <div className="min-w-0">
             {showStore && <span className="block text-xs opacity-80" style={{ letterSpacing: "var(--sf-track-label)" }}>{r.storeName}</span>}
-            <h1 id="sf-hero" className="font-sf-display font-normal" style={{ fontSize: "var(--sf-fs-h2)", letterSpacing: "var(--sf-track-display)" }} data-testid="hero-title">
+            <h1 id="sf-hero" className="font-sf-display" style={{ fontSize: "var(--sf-fs-h2)", letterSpacing: "var(--sf-track-display)" }} data-testid="hero-title">
               {title}
             </h1>
             {c.body && <p className="mt-1 text-sm opacity-90">{c.body}</p>}
@@ -79,16 +89,10 @@ export function HeroSection({ s, r }: { s: S; r: R }) {
     return (
       <SectionBox type="hero" variant="trio" labelledBy="sf-hero">
         <div className="mb-8">{copy("left")}</div>
-        <ul className="grid gap-3 sm:grid-cols-3 sm:gap-5" data-testid="hero-trio">
+        <ul className="stagger grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5" data-testid="hero-trio">
           {three.map((cat) => (
-            <li key={cat.slug}>
-              <Link href={catHref(r, cat)} className="group relative block min-h-44 overflow-hidden rounded-sf border border-sf-border bg-sf-surface p-5 sm:min-h-64">
-                <span aria-hidden="true" className="absolute right-3 top-1 font-sf-display text-8xl text-sf-accent/40">{cat.name.trim().charAt(0).toUpperCase()}</span>
-                <span className="absolute bottom-5 left-5 right-5">
-                  <span className="block font-sf-display text-xl text-sf-text group-hover:underline sm:text-2xl">{cat.name}</span>
-                  <span className="text-xs text-sf-muted">{SF_COPY.products(cat.productCount)}</span>
-                </span>
-              </Link>
+            <li key={cat.slug} className="first:col-span-2 sm:first:col-span-1">
+              <CategoryPoster category={cat} href={catHref(r, cat)} photo={photoFor(r, cat.slug)} tall />
             </li>
           ))}
         </ul>
@@ -97,32 +101,44 @@ export function HeroSection({ s, r }: { s: S; r: R }) {
   }
   if (variant === "spotlight" && spotlight)
     return (
-      <SectionBox type="hero" variant="spotlight" labelledBy="sf-hero" className="grid items-center gap-8 rounded-sf border border-sf-border bg-sf-surface p-5 sm:p-10 md:grid-cols-2">
-        <div className="min-w-0">
+      <SectionBox type="hero" variant="spotlight" labelledBy="sf-hero" className="grid items-center gap-8 rounded-sf bg-[linear-gradient(150deg,var(--sf-surface),color-mix(in_oklab,var(--sf-accent)_30%,var(--sf-bg)))] p-5 sm:p-10 md:grid-cols-2">
+        <div className="stagger min-w-0 max-md:order-2">
           <Label pack={pack}>{SF_COPY.heroSpotlightLabel}</Label>
-          <h1 id="sf-hero" className="mt-3 font-sf-display font-normal text-sf-text" style={h1Style} data-testid="hero-title">
+          <h1 id="sf-hero" className="mt-3 font-sf-display text-sf-text" style={h1Style} data-testid="hero-title">
             {c.headline?.trim() || spotlight.name}
           </h1>
           {c.body && <p className="mt-4 max-w-md text-sf-muted" style={{ fontSize: "var(--sf-fs-lead)" }}>{c.body}</p>}
-          <p className="mt-4 text-lg text-sf-text">
+          <p className="mt-4 text-3xl font-bold text-sf-text">
             <Price minor={spotlight.priceMinor} currency={spotlight.currency} from={spotlight.hasPriceRange} />
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
-            <Link href={ctx.href(`/products/${spotlight.slug}`)} className="on-primary inline-flex min-h-11 items-center justify-center gap-2 rounded-sf bg-sf-primary px-5 text-sm font-medium text-sf-on-primary hover:opacity-90">
+            <Link href={ctx.href(`/products/${spotlight.slug}`)} className={sfPrimary}>
               {SF_COPY.viewProduct} <Icon name="next" size="sm" />
             </Link>
             <ConfiguredCta ctx={ctx} content={c} variant="outline" />
           </div>
         </div>
-        <LetterPanel name={spotlight.name} aspect={pack.productCard.aspect} />
+        <div className="group mx-auto w-full max-w-sm animate-rise-in"><LetterPanel name={spotlight.name} image={spotlight.image} aspect={pack.productCard.aspect} large className="shadow-e3" /></div>
       </SectionBox>
     );
   // split (default)
   return (
-    <SectionBox type="hero" variant="split" labelledBy="sf-hero" className="grid items-center gap-8 md:grid-cols-[1.25fr_1fr] md:gap-12">
-      {copy("left")}
-      <LetterPanel name={r.storeName} aspect={compact ? "4 / 3" : "4 / 5"} large className="md:!aspect-[4/5]" />
+    <SectionBox type="hero" variant="split" labelledBy="sf-hero" className="relative -mx-4 -mt-4 overflow-hidden bg-[linear-gradient(165deg,var(--sf-surface),color-mix(in_oklab,var(--sf-accent)_24%,var(--sf-bg)))] px-4 py-8 sm:mx-0 sm:mt-0 sm:rounded-sf sm:px-10 sm:py-12">
+      <div className={cx("relative grid items-center gap-4 md:grid-cols-[1.25fr_1fr] md:gap-12", compact && "max-md:grid-cols-[1fr_7.5rem]")}>
+        {copy("left")}
+        <HeroStage photos={heroPhotos(r)} className={cx("w-full max-w-md animate-rise-in justify-self-center", compact && "max-md:-mr-3 max-md:w-[calc(100%+.75rem)] max-md:self-start")} />
+      </div>
     </SectionBox>
+  );
+}
+
+/** Soft circles that give flat colour bands some depth. */
+function Ornament() {
+  return (
+    <>
+      <span aria-hidden="true" className="absolute -right-10 -top-16 size-48 rounded-full bg-sf-accent opacity-25" />
+      <span aria-hidden="true" className="absolute -bottom-20 left-1/3 size-36 animate-float rounded-full border-[16px] border-sf-accent opacity-20" />
+    </>
   );
 }
 
@@ -137,28 +153,19 @@ export function CategoryNavSection({ s, r }: { s: S; r: R }) {
     <SectionBox type="category_nav" variant={s.variant} labelledBy={heading ? "sf-cats" : undefined}>
       {heading && <Heading id="sf-cats">{heading}</Heading>}
       {s.variant === "circles" && (
-        <ul className={cx("flex gap-5 sm:gap-8", scroll ? "-mx-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0 md:flex-wrap md:overflow-visible" : "flex-wrap")} data-testid="category-circles">
-          {cats.map((c) => (
+        <ul className={cx("stagger", scroll ? railClass : "flex flex-wrap gap-5 sm:gap-8")} data-testid="category-circles">
+          {cats.map((c, i) => (
             <li key={c.slug} className="shrink-0">
-              <Link href={catHref(r, c)} className="group flex min-h-11 w-24 flex-col items-center gap-2 sm:w-28">
-                <span className="flex h-20 w-20 items-center justify-center rounded-full border border-sf-border bg-sf-surface font-sf-display text-2xl text-sf-accent-text group-hover:border-sf-primary sm:h-24 sm:w-24">
-                  {c.name.trim().charAt(0).toUpperCase()}
-                </span>
-                <span className="break-words text-center text-sm text-sf-text group-hover:underline">{c.name}</span>
-              </Link>
+              <CategoryBlob category={c} index={i} href={catHref(r, c)} photo={photoFor(r, c.slug)} />
             </li>
           ))}
         </ul>
       )}
       {(s.variant === "tiles" || s.variant === "with_counts") && (
-        <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 sm:gap-4" data-testid="category-tiles">
+        <ul className="stagger grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 sm:gap-4" data-testid="category-tiles">
           {cats.map((c) => (
             <li key={c.slug}>
-              <Link href={catHref(r, c)} className="group relative flex aspect-[3/2] flex-col justify-end overflow-hidden rounded-sf border border-sf-border bg-sf-surface p-3 sm:p-4">
-                <span aria-hidden="true" className="absolute right-2 top-0 font-sf-display text-6xl text-sf-accent/40 sm:text-7xl">{c.name.trim().charAt(0).toUpperCase()}</span>
-                <span className="relative break-words font-sf-display text-base text-sf-text group-hover:underline sm:text-xl">{c.name}</span>
-                {s.variant === "with_counts" && <span className="relative text-xs text-sf-muted">{SF_COPY.products(c.productCount)}</span>}
-              </Link>
+              <CategoryPoster category={c} href={catHref(r, c)} photo={photoFor(r, c.slug)} showCount={s.variant === "with_counts"} />
             </li>
           ))}
         </ul>
@@ -167,8 +174,9 @@ export function CategoryNavSection({ s, r }: { s: S; r: R }) {
         <ul className="divide-y divide-sf-border border-y border-sf-border" data-testid="category-list">
           {cats.map((c) => (
             <li key={c.slug}>
-              <Link href={catHref(r, c)} className="flex min-h-14 items-center justify-between gap-4 py-3 font-sf-display text-xl text-sf-text hover:underline">
-                <span className="break-words">{c.name}</span>
+              <Link href={catHref(r, c)} className="group flex min-h-20 items-center gap-4 py-3 font-sf-display text-xl text-sf-text hover:underline">
+                <span aria-hidden="true" className="size-14 shrink-0 overflow-hidden rounded-full transition-transform duration-300 ease-spring group-hover:rotate-12"><ProductArt name={c.name} /></span>
+                <span className="min-w-0 flex-1 break-words">{c.name}</span>
                 <Icon name="next" size="sm" className="shrink-0 text-sf-muted" />
               </Link>
             </li>
@@ -185,9 +193,7 @@ function viewAll(r: R, s: S) {
   const cta = s.content;
   if (cta.ctaLabel && cta.ctaHref) return <ConfiguredCta ctx={r.ctx} content={cta} variant="outline" className="hidden sm:inline-flex" />;
   return (
-    <Link href={r.ctx.href("/shop")} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-sf-text hover:underline">
-      {SF_COPY.viewAll} <Icon name="next" size="sm" />
-    </Link>
+    <MoreLink href={r.ctx.href("/shop")}>{SF_COPY.viewAll}</MoreLink>
   );
 }
 
@@ -238,9 +244,7 @@ export function CollectionSection({ s, r }: { s: S; r: R }) {
       <Heading
         id="sf-collection"
         action={
-          <Link href={href} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-sf-text hover:underline">
-            {s.content.ctaLabel?.trim() || SF_COPY.viewAll} <Icon name="next" size="sm" />
-          </Link>
+          <MoreLink href={href}>{s.content.ctaLabel?.trim() || SF_COPY.viewAll}</MoreLink>
         }
       >
         {s.content.headline?.trim() || cat.name}
@@ -250,9 +254,9 @@ export function CollectionSection({ s, r }: { s: S; r: R }) {
           {items.map((p) => (
             <li key={p.slug} data-testid="product-card">
               <Link href={r.ctx.href(`/products/${p.slug}`)} className="flex min-h-16 items-center gap-4 py-3" aria-label={`${p.name}, ${p.stockLabel}`}>
-                <LetterPanel name={p.name} aspect="1 / 1" className="!w-16 shrink-0 sm:!w-20" />
+                <LetterPanel name={p.name} image={p.image} aspect="1 / 1" className="!w-16 shrink-0 sm:!w-20" />
                 <span className="min-w-0 flex-1 break-words text-sf-text hover:underline">{p.name}</span>
-                <span className="shrink-0 text-sm text-sf-text"><Price minor={p.priceMinor} currency={p.currency} from={p.hasPriceRange} /></span>
+                <span className="shrink-0 font-bold text-sf-text"><Price minor={p.priceMinor} currency={p.currency} from={p.hasPriceRange} /></span>
               </Link>
             </li>
           ))}
@@ -281,10 +285,11 @@ export function BestSellersSection({ s, r }: { s: S; r: R }) {
         <ol className="divide-y divide-sf-border border-y border-sf-border" data-testid="best-ranked">
           {items.slice(0, 5).map((p, i) => (
             <li key={p.slug} data-testid="product-card">
-              <Link href={r.ctx.href(`/products/${p.slug}`)} className="flex min-h-16 items-center gap-4 py-3" aria-label={`${SF_COPY.rankLabel(i + 1)}: ${p.name}`}>
-                <span className="w-8 shrink-0 text-center font-sf-display text-2xl text-sf-accent-text" aria-hidden="true">{i + 1}</span>
+              <Link href={r.ctx.href(`/products/${p.slug}`)} className="group flex min-h-20 items-center gap-4 py-3" aria-label={`${SF_COPY.rankLabel(i + 1)}: ${p.name}`}>
+                <span className="w-8 shrink-0 text-center font-sf-display text-4xl text-sf-accent-text" aria-hidden="true">{i + 1}</span>
+                <LetterPanel name={p.name} image={p.image} aspect="1 / 1" className="!w-16 shrink-0" />
                 <span className="min-w-0 flex-1 break-words text-sf-text hover:underline">{p.name}</span>
-                <span className="shrink-0 text-sm"><Price minor={p.priceMinor} currency={p.currency} from={p.hasPriceRange} /></span>
+                <span className="shrink-0 font-bold"><Price minor={p.priceMinor} currency={p.currency} from={p.hasPriceRange} /></span>
               </Link>
             </li>
           ))}
@@ -305,7 +310,7 @@ export function PromoSection({ s, r }: { s: S; r: R }) {
   if (!c.headline?.trim()) return null;
   const text = (inverse: boolean) => (
     <div className="min-w-0">
-      <h2 id="sf-promo" className="font-sf-display font-normal" style={{ fontSize: "var(--sf-fs-h3)", letterSpacing: "var(--sf-track-display)" }}>
+      <h2 id="sf-promo" className="font-sf-display" style={{ fontSize: "var(--sf-fs-h3)", letterSpacing: "var(--sf-track-display)" }}>
         {c.headline}
       </h2>
       {c.body && <p className={cx("mt-1 text-sm", inverse ? "opacity-90" : "text-sf-muted")}>{c.body}</p>}
@@ -313,8 +318,9 @@ export function PromoSection({ s, r }: { s: S; r: R }) {
   );
   if (s.variant === "band")
     return (
-      <SectionBox type="promo_banner" variant="band" labelledBy="sf-promo" className="-mx-4 bg-sf-primary px-4 py-8 text-sf-on-primary sm:-mx-6 sm:px-10">
-        <div className="mx-auto flex max-w-4xl flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+      <SectionBox type="promo_banner" variant="band" labelledBy="sf-promo" className="relative -mx-4 overflow-hidden bg-sf-primary px-4 py-9 text-sf-on-primary sm:mx-0 sm:rounded-sf sm:px-10 sm:py-12">
+        <Ornament />
+        <div className="relative mx-auto flex max-w-4xl flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
           {text(true)}
           <ConfiguredCta ctx={r.ctx} content={c} variant="inverse" className="shrink-0" />
         </div>
@@ -322,7 +328,7 @@ export function PromoSection({ s, r }: { s: S; r: R }) {
     );
   if (s.variant === "card")
     return (
-      <SectionBox type="promo_banner" variant="card" labelledBy="sf-promo" className="flex flex-col items-start justify-between gap-4 rounded-sf border border-sf-primary bg-sf-surface p-6 text-sf-text sm:flex-row sm:items-center sm:p-8">
+      <SectionBox type="promo_banner" variant="card" labelledBy="sf-promo" className="flex flex-col items-start justify-between gap-4 rounded-sf border-2 border-dashed border-sf-primary bg-sf-surface p-6 text-sf-text sm:flex-row sm:items-center sm:p-8">
         {text(false)}
         <ConfiguredCta ctx={r.ctx} content={c} className="shrink-0" />
       </SectionBox>
@@ -343,7 +349,7 @@ export function StorySection({ s, r }: { s: S; r: R }) {
   const cta = <ConfiguredCta ctx={r.ctx} content={c} variant="outline" />;
   if (s.variant === "split_quote")
     return (
-      <SectionBox type="brand_story" variant="split_quote" labelledBy="sf-story" className="grid gap-6 border-t border-sf-border pt-10 md:grid-cols-[1fr_1.3fr] md:gap-14">
+      <SectionBox type="brand_story" variant="split_quote" labelledBy="sf-story" className="relative grid gap-6 rounded-sf bg-[color-mix(in_oklab,var(--sf-accent)_16%,var(--sf-bg))] px-5 py-9 sm:px-10 sm:py-14 md:grid-cols-[1fr_1.3fr] md:gap-14">
         <h2 id="sf-story" className="font-sf-display text-sf-text" style={{ fontSize: "var(--sf-fs-h2)", lineHeight: 1.2 }}>{title}</h2>
         <div>
           <p className="whitespace-pre-line text-base leading-relaxed text-sf-text sm:text-lg">{body}</p>
@@ -354,8 +360,8 @@ export function StorySection({ s, r }: { s: S; r: R }) {
   if (s.variant === "centered")
     return (
       <SectionBox type="brand_story" variant="centered" labelledBy="sf-story" className="mx-auto max-w-2xl text-center">
-        <h2 id="sf-story" className="font-sf-display font-normal text-sf-text" style={H2_STYLE}>{title}</h2>
-        <span className="mx-auto mt-3 block h-0.5 w-10 bg-sf-accent" aria-hidden="true" />
+        <h2 id="sf-story" className="font-sf-display text-sf-text" style={H2_STYLE}>{title}</h2>
+        <span className="mx-auto mt-3 block h-1 w-12 rounded-full bg-sf-accent" aria-hidden="true" />
         <p className="mt-5 whitespace-pre-line text-base leading-relaxed text-sf-text">{body}</p>
         <div className="mt-5">{cta}</div>
       </SectionBox>
@@ -380,13 +386,13 @@ export function TrustSection({ s, r }: { s: S; r: R }) {
       <span className="inline-flex min-h-11 items-center text-sm text-sf-text">{f.label}</span>
     );
   return (
-    <SectionBox type="trust" variant={s.variant} labelledBy="sf-trust" className="rounded-sf border border-sf-border bg-sf-surface px-5 py-6 sm:px-8">
-      <h2 id="sf-trust" className="mb-3 font-sf-display font-normal text-sf-text" style={{ fontSize: "var(--sf-fs-h3)" }}>{heading}</h2>
+    <SectionBox type="trust" variant={s.variant} labelledBy="sf-trust" className="rounded-sf bg-sf-surface px-5 py-7 sm:px-8 sm:py-10">
+      <h2 id="sf-trust" className="mb-3 font-sf-display text-sf-text" style={{ fontSize: "var(--sf-fs-h3)" }}>{heading}</h2>
       {s.variant === "icons_row" ? (
-        <ul className="grid gap-x-8 gap-y-1 sm:grid-cols-2 lg:grid-cols-4">
+        <ul className="stagger grid gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
           {facts.map((f) => (
-            <li key={f.id} className="flex items-center gap-2">
-              <Icon name="check" size="sm" className="shrink-0 text-sf-accent-text" />
+            <li key={f.id} className="flex items-center gap-3">
+              <span aria-hidden="true" className="inline-flex size-9 shrink-0 -rotate-6 items-center justify-center rounded-[38%] bg-[color-mix(in_oklab,var(--sf-accent)_42%,var(--sf-bg))] text-sf-text"><Icon name="check" size="sm" /></span>
               {item(f)}
             </li>
           ))}

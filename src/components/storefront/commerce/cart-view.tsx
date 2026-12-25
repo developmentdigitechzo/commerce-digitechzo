@@ -1,17 +1,18 @@
 "use client";
 
 import Link from "next/link";
+import { Icon } from "@/components/icons";
 import { useEffect, useState } from "react";
 import { removeFromCart, setCartQuantity, useCart, useCouponCode, useHydrated, MAX_CART_QUANTITY } from "@/lib/cart-storage";
 import { formatMinor } from "@/lib/money";
 import type { Quote, QuoteLine } from "@/server/modules/order-quote";
-import { PlaceholderTile, SfButtonLink, SfImage, makeHref, type SfClientContext, type SfImageData } from "../parts";
+import { EmptyState, PageTitle, PlaceholderTile, SfButtonLink, SfImage, makeHref, type SfClientContext, type SfImageData } from "../parts";
 import { cartImagesAction } from "@/server/actions/studio";
 import { CouponBox } from "./coupon-box";
 import { QuoteTotals } from "./money-summary";
 import { useQuote } from "./use-quote";
 
-const ghost = "inline-flex min-h-11 min-w-11 items-center justify-center rounded-sf border border-sf-border px-3 text-sm text-sf-text hover:bg-sf-surface disabled:opacity-40";
+const round = "inline-flex size-11 items-center justify-center rounded-full text-xl leading-none text-sf-primary transition-transform duration-200 ease-spring hover:bg-sf-bg active:scale-75 disabled:opacity-35 motion-reduce:transform-none";
 
 export function noMethods(q: Quote) {
   return !q.paymentMethods.cod && !q.paymentMethods.online;
@@ -28,29 +29,32 @@ export function CartView({ ctx: base }: { ctx: SfClientContext }) {
   if (!hydrated) {
     return (
       <section aria-labelledby="cart-title" data-testid="cart-loading">
-        <h1 id="cart-title" className="font-sf-display text-3xl text-sf-text sm:text-4xl">Your cart</h1>
+        <PageTitle id="cart-title">Your cart</PageTitle>
         <div className="mt-6 h-24 animate-pulse rounded-sf bg-sf-surface motion-reduce:animate-none" role="status" aria-label="Loading your cart" />
       </section>
     );
   }
   if (lines.length === 0) {
     return (
-      <section className="mx-auto max-w-xl py-8 text-center" data-testid="cart-empty">
-        <h1 className="font-sf-display text-3xl text-sf-text">Your cart is empty</h1>
-        <p className="mt-2 text-sf-muted">Add something from the shop and it will appear here.</p>
-        <div className="mt-6 flex justify-center">
-          <SfButtonLink href={ctx.href("/shop")}>Continue shopping</SfButtonLink>
-        </div>
-      </section>
+      <EmptyState
+        as="h1"
+        testId="cart-empty"
+        scene="cart"
+        title="Your cart is empty"
+        body="Add something from the shop and it will appear here."
+        action={<SfButtonLink href={ctx.href("/shop")} className="!rounded-full">Continue shopping</SfButtonLink>}
+      />
     );
   }
 
   const quote = state.status === "ready" || state.status === "loading" || state.status === "error" ? state.quote : null;
   const busy = state.status === "loading";
+  // Quantities answer the tap at once; every amount of money waits for the server.
+  const wanted = new Map(lines.map((l) => [l.variantId, l.quantity]));
 
   return (
     <section aria-labelledby="cart-title" data-testid="cart-page" aria-busy={busy}>
-      <h1 id="cart-title" className="font-sf-display text-3xl text-sf-text sm:text-4xl">Your cart</h1>
+      <PageTitle id="cart-title">Your cart</PageTitle>
       {state.status === "error" && (
         <div role="alert" className="mt-4 rounded-sf border border-sf-border bg-sf-surface px-4 py-3 text-sm text-sf-text" data-testid="cart-error">
           <p>{state.message}</p>
@@ -66,15 +70,15 @@ export function CartView({ ctx: base }: { ctx: SfClientContext }) {
           ))}
         </div>
       ) : (
-        <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_22rem] lg:items-start">
-          <ul className="flex flex-col divide-y divide-sf-border border-y border-sf-border" data-testid="cart-lines">
-            {quote.lines.map((l) => (
-              <CartLineRow key={l.variantId} slug={ctx.slug} line={l} currency={quote.currency} image={images[l.variantId]} />
+        <div className="mt-5 grid gap-6 lg:grid-cols-[1fr_22rem] lg:items-start">
+          <ul className="stagger flex flex-col gap-3" data-testid="cart-lines">
+            {quote.lines.filter((l) => wanted.has(l.variantId)).map((l) => (
+              <CartLineRow key={l.variantId} slug={ctx.slug} line={l} quantity={wanted.get(l.variantId)!} currency={quote.currency} image={images[l.variantId]} />
             ))}
           </ul>
-          <aside className="rounded-sf border border-sf-border bg-sf-surface p-5 lg:sticky lg:top-6" aria-labelledby="summary-title">
+          <aside className="rounded-[calc(var(--sf-radius)*1.2)] bg-sf-surface p-5 lg:sticky lg:top-24" aria-labelledby="summary-title">
             <h2 id="summary-title" className="font-sf-display text-xl text-sf-text">Order summary</h2>
-            <div className="mt-4" aria-live="polite">
+            <div className={`mt-4 transition-opacity duration-200 ${busy ? "opacity-55" : ""}`} aria-live="polite">
               <QuoteTotals quote={quote} />
             </div>
             {busy && <p className="mt-2 text-xs text-sf-muted">Updating prices…</p>}
@@ -90,11 +94,11 @@ export function CartView({ ctx: base }: { ctx: SfClientContext }) {
                 <p className="text-sm text-sf-text" data-testid="fix-items-note">Fix the items marked above to continue.</p>
               ) : null}
               {!noMethods(quote) && quote.orderable && !busy ? (
-                <SfButtonLink href={ctx.href("/checkout")} className="w-full">
-                  <span data-testid="go-checkout">Checkout</span>
+                <SfButtonLink href={ctx.href("/checkout")} className="group w-full !min-h-14 !text-base shadow-e2">
+                  <span data-testid="go-checkout">Checkout</span> <Icon name="next" size="sm" className="transition-transform duration-200 ease-spring group-hover:translate-x-1" />
                 </SfButtonLink>
               ) : (
-                <span className="on-primary inline-flex min-h-11 w-full cursor-not-allowed items-center justify-center rounded-sf bg-sf-primary px-5 text-sm font-medium text-sf-on-primary opacity-40" aria-disabled="true">
+                <span className="on-primary inline-flex min-h-14 w-full cursor-not-allowed items-center justify-center rounded-sf bg-sf-primary px-5 text-base font-semibold text-sf-on-primary opacity-40" aria-disabled="true">
                   Checkout
                 </span>
               )}
@@ -122,48 +126,62 @@ function useCartImages(slug: string, variantIds: string[]): Record<string, SfIma
   return images;
 }
 
-function CartLineRow({ slug, line, currency, image }: { slug: string; line: QuoteLine; currency: string; image?: SfImageData }) {
+function CartLineRow({ slug, line, quantity, currency, image }: { slug: string; line: QuoteLine; quantity: number; currency: string; image?: SfImageData }) {
+  const [leaving, setLeaving] = useState(false);
   const gone = line.problem?.code === "unavailable";
   const name = line.productName ?? "Item no longer available";
   const variant = line.variantTitle && line.variantTitle.toLowerCase() !== "default" ? line.variantTitle : null;
   const options = Object.entries(line.optionValues);
   const cap = Math.min(line.available ?? MAX_CART_QUANTITY, MAX_CART_QUANTITY);
+  const settling = quantity !== line.quantity;
+  // The row folds away first, then leaves the cart. The timer is the source of truth, not the animation.
+  const remove = () => {
+    if (leaving) return;
+    setLeaving(true);
+    setTimeout(() => removeFromCart(slug, line.variantId), 220);
+  };
   return (
-    <li className="grid grid-cols-[4.5rem_1fr] gap-x-4 gap-y-3 py-5 sm:grid-cols-[6rem_1fr_auto]" data-testid="cart-line">
-      <div className="w-[4.5rem] sm:w-24">
-        {image && !gone ? <SfImage image={image} sizes="6rem" /> : <PlaceholderTile name={name} />}
-      </div>
-      <div className="min-w-0">
-        <p className="break-words font-medium text-sf-text" data-testid="line-name">{name}</p>
-        {(variant || options.length > 0) && (
-          <p className="text-sm text-sf-muted">{[variant, ...options.map(([k, v]) => `${k}: ${v}`)].filter(Boolean).join(" · ")}</p>
-        )}
-        {line.unitPriceMinor !== null && <p className="mt-1 text-sm text-sf-text tabular-nums">{formatMinor(line.unitPriceMinor, currency)} each</p>}
-        {line.problem && (
-          <p className="mt-2 text-sm font-medium text-sf-text" role="alert" data-testid="line-problem">
-            <span aria-hidden="true">! </span>
-            {line.problem.message}
-            {line.problem.code === "insufficient_stock" && line.problem.available ? (
-              <button type="button" onClick={() => setCartQuantity(slug, line.variantId, line.problem!.available!)} className="ml-2 inline-flex min-h-11 items-center underline" data-testid="reduce-qty">
-                Reduce to {line.problem.available}
+    <li className={`grid transition-[grid-template-rows,opacity,translate] duration-200 ease-standard motion-reduce:transition-none ${leaving ? "translate-x-8 grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]"}`} data-testid="cart-line">
+      <div className="min-h-0 overflow-hidden">
+        <div className="flex gap-3 rounded-sf border border-sf-border bg-sf-bg p-2.5 sm:gap-4 sm:p-3">
+          <div className="w-20 shrink-0 sm:w-28">{image && !gone ? <SfImage image={image} sizes="7rem" /> : <PlaceholderTile name={name} />}</div>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <div className="flex items-start justify-between gap-2">
+              <p className="min-w-0 break-words pt-1 font-semibold leading-snug text-sf-text" data-testid="line-name">{name}</p>
+              <button type="button" onClick={remove} data-testid="remove-line" aria-label={`Remove ${name} from cart`} className="-mr-1 -mt-1 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-sf-muted transition-transform duration-200 ease-spring hover:bg-sf-surface hover:text-sf-text active:scale-75">
+                <Icon name="close" size="sm" />
               </button>
-            ) : null}
-          </p>
-        )}
-      </div>
-      <div className="col-span-2 flex items-center justify-between gap-4 sm:col-span-1 sm:flex-col sm:items-end sm:justify-start">
-        {!gone && (
-          <div className="inline-flex items-center gap-1" role="group" aria-label={`Quantity for ${name}`}>
-            <button type="button" className={ghost} aria-label={`Decrease quantity of ${name}`} disabled={line.quantity <= 1} onClick={() => setCartQuantity(slug, line.variantId, line.quantity - 1)}>−</button>
-            <span className="inline-flex min-h-11 min-w-10 items-center justify-center text-sm tabular-nums text-sf-text" data-testid="line-qty" aria-live="polite">{line.quantity}</span>
-            <button type="button" className={ghost} aria-label={`Increase quantity of ${name}`} disabled={line.quantity >= cap} onClick={() => setCartQuantity(slug, line.variantId, line.quantity + 1)}>+</button>
+            </div>
+            {(variant || options.length > 0) && (
+              <p className="text-sm text-sf-muted">{[variant, ...options.map(([k, v]) => `${k}: ${v}`)].filter(Boolean).join(" · ")}</p>
+            )}
+            {line.unitPriceMinor !== null && <p className="text-sm text-sf-muted tabular-nums">{formatMinor(line.unitPriceMinor, currency)} each</p>}
+            {line.problem && (
+              <p className="mt-2 text-sm font-medium text-sf-text" role="alert" data-testid="line-problem">
+                <span aria-hidden="true">! </span>
+                {line.problem.message}
+                {line.problem.code === "insufficient_stock" && line.problem.available ? (
+                  <button type="button" onClick={() => setCartQuantity(slug, line.variantId, line.problem!.available!)} className="ml-2 inline-flex min-h-11 items-center underline" data-testid="reduce-qty">
+                    Reduce to {line.problem.available}
+                  </button>
+                ) : null}
+              </p>
+            )}
+            <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2">
+              {!gone ? (
+                <div className="inline-flex items-center rounded-full bg-sf-surface" role="group" aria-label={`Quantity for ${name}`}>
+                  <button type="button" className={round} aria-label={`Decrease quantity of ${name}`} disabled={quantity <= 1} onClick={() => setCartQuantity(slug, line.variantId, quantity - 1)}>−</button>
+                  <span className="inline-flex min-w-7 items-center justify-center text-base font-bold tabular-nums text-sf-text" data-testid="line-qty" aria-live="polite"><span key={quantity} className="inline-block animate-pop">{quantity}</span></span>
+                  <button type="button" className={round} aria-label={`Increase quantity of ${name}`} disabled={quantity >= cap} onClick={() => setCartQuantity(slug, line.variantId, quantity + 1)}>+</button>
+                </div>
+              ) : <span />}
+              {line.lineTotalMinor !== null && (
+                <span className={`pr-1 text-lg font-bold tabular-nums text-sf-text transition-opacity duration-200 ${settling ? "opacity-40" : ""}`} data-testid="line-total">
+                  <span key={line.lineTotalMinor} className="inline-block animate-fade-in">{formatMinor(line.lineTotalMinor, currency)}</span>
+                </span>
+              )}
+            </div>
           </div>
-        )}
-        <div className="flex items-center gap-3 sm:flex-col sm:items-end sm:gap-1">
-          {line.lineTotalMinor !== null && <span className="font-medium tabular-nums text-sf-text" data-testid="line-total">{formatMinor(line.lineTotalMinor, currency)}</span>}
-          <button type="button" onClick={() => removeFromCart(slug, line.variantId)} className="inline-flex min-h-11 items-center text-sm text-sf-text underline" data-testid="remove-line" aria-label={`Remove ${name} from cart`}>
-            Remove
-          </button>
         </div>
       </div>
     </li>

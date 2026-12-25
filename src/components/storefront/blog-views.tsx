@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import { parseBlogBody, readingMinutes, type Inline } from "@/lib/blog-body";
 import type { PublicPostCard, PublicPostFull } from "@/server/modules/blog";
 import type { SfContext } from "./parts";
-import { SfImage } from "./parts";
+import { EmptyState, PageTitle, SfImage, Squiggle } from "./parts";
+import { ProductArt } from "./product-art";
 
 const dateOf = (d: Date) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(d);
 
@@ -24,7 +25,7 @@ function Inlines({ items }: { items: Inline[] }): ReactNode {
 
 export function BlogBody({ body }: { body: string }) {
   return (
-    <div className="space-y-4 text-base leading-relaxed text-sf-text" data-testid="blog-body">
+    <div className="space-y-5 text-[1.0625rem] leading-[1.75] text-sf-text" data-testid="blog-body">
       {parseBlogBody(body).map((b, i) => {
         switch (b.type) {
           case "h2":
@@ -32,7 +33,7 @@ export function BlogBody({ body }: { body: string }) {
           case "h3":
             return <h3 key={i} className="pt-2 font-sf-display text-xl text-sf-text"><Inlines items={b.inline} /></h3>;
           case "quote":
-            return <blockquote key={i} className="border-l-4 border-sf-accent pl-4 italic text-sf-muted"><Inlines items={b.inline} /></blockquote>;
+            return <blockquote key={i} className="rounded-sf bg-sf-surface px-6 py-5 font-sf-display text-xl leading-snug text-sf-text"><Inlines items={b.inline} /></blockquote>;
           case "ul":
             return <ul key={i} className="list-disc space-y-1 pl-6">{b.items.map((it, j) => <li key={j}><Inlines items={it} /></li>)}</ul>;
           case "ol":
@@ -47,30 +48,31 @@ export function BlogBody({ body }: { body: string }) {
 
 export function BlogListView({ ctx, items, page, totalPages }: { ctx: SfContext; items: PublicPostCard[]; page: number; totalPages: number }) {
   return (
-    <section className="mx-auto max-w-3xl" data-testid="blog-list">
-      <h1 className="font-sf-display text-3xl text-sf-text sm:text-4xl">Blog</h1>
-      <span className="mb-6 mt-2 block h-0.5 w-10 bg-sf-accent" aria-hidden="true" />
+    <section data-testid="blog-list">
+      <PageTitle className="mb-6">Blog</PageTitle>
       {items.length === 0 ? (
-        <p className="text-sf-muted" data-testid="blog-empty">No posts yet. Please check back soon.</p>
+        <EmptyState scene="blog" testId="blog-empty" title="No posts yet." body="Please check back soon." />
       ) : (
-        <ul className="space-y-8">
-          {items.map((p) => (
-            <li key={p.slug} data-testid="blog-card" className="flex flex-col gap-4 sm:flex-row">
-              {p.cover && (
-                <Link href={ctx.href(`/blog/${p.slug}`)} className="block shrink-0 sm:w-56" tabIndex={-1} aria-hidden="true">
-                  <SfImage image={p.cover} size="free" sizes="(min-width: 640px) 224px, 100vw" />
-                </Link>
-              )}
-              <div className="min-w-0">
-                <h2 className="font-sf-display text-xl text-sf-text sm:text-2xl">
-                  <Link href={ctx.href(`/blog/${p.slug}`)} className="hover:underline">{p.title}</Link>
-                </h2>
-                <p className="mt-1 text-xs text-sf-muted"><time dateTime={p.publishedAt.toISOString()}>{dateOf(p.publishedAt)}</time></p>
-                {p.excerpt && <p className="mt-2 text-sf-text">{p.excerpt}</p>}
-                <Link href={ctx.href(`/blog/${p.slug}`)} className="mt-2 inline-flex min-h-11 items-center text-sm font-medium underline sm:min-h-8">Read more<span className="sr-only">: {p.title}</span></Link>
-              </div>
-            </li>
-          ))}
+        <ul className="stagger grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+          {items.map((p, i) => {
+            // The newest post leads the page like a magazine cover.
+            const lead = i === 0 && page === 1;
+            return (
+              <li key={p.slug} data-testid="blog-card" className={lead ? "group relative grid items-center gap-5 sm:col-span-2 md:grid-cols-[1.4fr_1fr] md:gap-10 lg:col-span-3" : "group relative flex flex-col gap-4"}>
+                <div aria-hidden="true" className="overflow-hidden rounded-[calc(var(--sf-radius)*1.2)] transition-transform duration-200 ease-spring group-active:scale-[.98] motion-reduce:transform-none">
+                  {p.cover ? <SfImage image={p.cover} aspect="16 / 10" className="[&>img]:object-cover" sizes={lead ? "(min-width: 768px) 60vw, 100vw" : "(min-width: 1024px) 33vw, 100vw"} priority={lead} /> : <div className="aspect-[16/10]"><ProductArt name={p.title} /></div>}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-sf-accent-text"><time dateTime={p.publishedAt.toISOString()}>{dateOf(p.publishedAt)}</time></p>
+                  <h2 className={`mt-1.5 break-words font-sf-display leading-tight text-sf-text ${lead ? "text-3xl sm:text-5xl" : "text-xl sm:text-2xl"}`}>
+                    <Link href={ctx.href(`/blog/${p.slug}`)} className="hover:underline">{p.title}</Link>
+                  </h2>
+                  {p.excerpt && <p className="mt-2 leading-relaxed text-sf-muted">{p.excerpt}</p>}
+                  <Link href={ctx.href(`/blog/${p.slug}`)} className="mt-3 inline-flex min-h-11 items-center rounded-full bg-sf-surface px-5 text-sm font-semibold text-sf-primary transition-transform duration-200 ease-spring active:scale-95">Read more<span className="sr-only">: {p.title}</span></Link>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
       {totalPages > 1 && (
@@ -86,14 +88,15 @@ export function BlogListView({ ctx, items, page, totalPages }: { ctx: SfContext;
 
 export function BlogPostView({ ctx, post, draft }: { ctx: SfContext; post: PublicPostFull; draft?: boolean }) {
   return (
-    <article className="mx-auto max-w-2xl" data-testid="blog-post">
+    <article className="mx-auto max-w-2xl animate-rise-in" data-testid="blog-post">
       <Link href={ctx.href("/blog")} className="inline-flex min-h-11 items-center text-sm text-sf-muted underline sm:min-h-8">All posts</Link>
-      <h1 className="mt-2 font-sf-display text-3xl text-sf-text sm:text-4xl">{post.title}</h1>
-      <p className="mt-2 text-xs text-sf-muted">
+      <h1 className="mt-2 break-words font-sf-display text-4xl leading-[1.05] text-sf-text sm:text-6xl">{post.title}</h1>
+      <p className="mt-4 text-sm font-medium text-sf-muted">
         {draft ? "Draft preview" : <time dateTime={post.publishedAt.toISOString()}>{dateOf(post.publishedAt)}</time>} · {readingMinutes(post.body)} min read
       </p>
-      <span className="mb-6 mt-3 block h-0.5 w-10 bg-sf-accent" aria-hidden="true" />
-      {post.cover && <div className="mb-6"><SfImage image={post.cover} size="free" sizes="(min-width: 672px) 672px, 100vw" priority /></div>}
+      <Squiggle className="mb-7 mt-3" />
+      {!post.cover && <div aria-hidden="true" className="mb-7 h-44 overflow-hidden rounded-[calc(var(--sf-radius)*1.2)] sm:h-64"><ProductArt name={post.title} /></div>}
+      {post.cover && <div className="mb-7"><SfImage image={post.cover} size="free" sizes="(min-width: 672px) 672px, 100vw" priority /></div>}
       <BlogBody body={post.body} />
     </article>
   );

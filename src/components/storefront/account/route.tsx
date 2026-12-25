@@ -14,8 +14,11 @@ import { buyerTokenUsable, getBuyerMarketingConsent, type BuyerContext } from "@
 import { getPublishedHome } from "@/server/modules/home-design";
 import { isDomainError } from "@/server/modules/errors";
 import { getPublicTheme, listPublicPages } from "@/server/modules/storefront";
-import type { SearchParams } from "../load";
-import { makeHref, ProductGrid, SfButtonLink, type SfContext } from "../parts";
+import { loadCardQuick, type SearchParams } from "../load";
+import { EmptyState, makeHref, monogram, PageTitle, ProductGrid, SfButtonLink, Squiggle, type SfContext } from "../parts";
+import { ProductArt } from "../product-art";
+import { ShyBag, type SceneKind } from "../scenes";
+import { OrderJourney } from "../commerce/journey";
 import type { StorefrontTarget } from "../render";
 import { StorefrontShell } from "../shell";
 import { ClosedView } from "../views";
@@ -89,11 +92,11 @@ export async function AccountRoute({ target, segments, sp }: { target: Storefron
   let body: ReactNode;
   if (!buyer) body = await publicView(ctx, target, first, second, sp);
   else if (first === "reset" || first === "verify" || first === "forgot") body = await publicView(ctx, target, first, second, sp);
-  else body = <SignedIn ctx={ctx} buyer={buyer} view={first} arg={second} sp={sp} timezone={store.timezone} country={store.country ?? "IN"} />;
+  else body = <SignedIn ctx={ctx} store={store} buyer={buyer} view={first} arg={second} sp={sp} timezone={store.timezone} country={store.country ?? "IN"} />;
 
   const chrome = storefrontChrome(ctx);
   return (
-    <StorefrontShell ctx={ctx} theme={theme} pages={pages} design={design ? { pack: design.pack, config: design.config } : undefined} headerActions={chrome.headerActions} bottomBar={chrome.bottomBar}>
+    <StorefrontShell ctx={ctx} theme={theme} pages={pages} design={design ? { pack: design.pack, config: design.config } : undefined} headerActions={chrome.headerActions} bottomBar={chrome.bottomBar} cartBar={buyer && (first === "" || first === "wishlist") ? chrome.cartBar : undefined} calm>
       {body}
     </StorefrontShell>
   );
@@ -101,14 +104,21 @@ export async function AccountRoute({ target, segments, sp }: { target: Storefron
 
 /* ------------------------------------------------------------ signed out */
 
+/** Shopper sign-in stage: the bag watches the field being typed in and shuts its eyes for the password (`.auth-stage`, CSS only). */
 function AuthCard({ title, intro, children, footer }: { title: string; intro?: ReactNode; children: ReactNode; footer?: ReactNode }) {
   return (
-    <section className="mx-auto w-full max-w-md" aria-labelledby="account-title">
-      <h1 id="account-title" className="font-sf-display text-3xl text-sf-text">{title}</h1>
-      <span className="mt-2 block h-0.5 w-10 bg-sf-accent" aria-hidden="true" />
-      {intro && <div className="mt-3 text-sm text-sf-muted">{intro}</div>}
-      <div className="mt-6">{children}</div>
-      {footer && <div className="mt-6 border-t border-sf-border pt-4 text-sm text-sf-text">{footer}</div>}
+    <section className="auth-stage mx-auto grid w-full max-w-4xl overflow-hidden rounded-[calc(var(--sf-radius)*1.6)] bg-sf-surface max-sm:-mx-4 max-sm:-mt-4 max-sm:w-auto max-sm:rounded-none md:grid-cols-[1fr_1.1fr]" aria-labelledby="account-title">
+      <div className="relative flex items-center justify-center overflow-hidden bg-[linear-gradient(160deg,color-mix(in_oklab,var(--sf-accent)_18%,var(--sf-surface)),color-mix(in_oklab,var(--sf-accent)_44%,var(--sf-bg)))] px-6 pb-9 pt-5 md:py-12" aria-hidden="true">
+        <span className="absolute -left-14 -top-14 size-40 rounded-full bg-[color-mix(in_oklab,var(--sf-primary)_10%,transparent)]" />
+        <span className="absolute -bottom-20 -right-10 size-56 rounded-full border-[22px] border-[color-mix(in_oklab,var(--sf-primary)_9%,transparent)]" />
+        <ShyBag className="relative h-40 w-48 md:h-auto md:w-full md:max-w-xs" />
+      </div>
+      <div className="stagger relative z-10 -mt-5 rounded-t-[1.75rem] bg-sf-bg px-5 pb-8 pt-7 md:m-3 md:rounded-[calc(var(--sf-radius)*1.2)] md:p-9">
+        <PageTitle id="account-title">{title}</PageTitle>
+        {intro && <div className="mt-3 text-sm leading-relaxed text-sf-muted sm:text-base">{intro}</div>}
+        <div className="mt-6">{children}</div>
+        {footer && <div className="mt-6 border-t-2 border-dashed border-sf-border pt-4 text-sm text-sf-text">{footer}</div>}
+      </div>
     </section>
   );
 }
@@ -202,9 +212,9 @@ const TABS: { key: string; label: string; icon: IconName; path: string }[] = [
 
 function Panel({ title, children, id, action }: { title: string; children: ReactNode; id: string; action?: ReactNode }) {
   return (
-    <section aria-labelledby={id} className="rounded-sf border border-sf-border bg-sf-bg p-4 sm:p-6">
+    <section aria-labelledby={id} className="rounded-[calc(var(--sf-radius)*1.2)] border border-sf-border bg-sf-bg p-4 sm:p-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h2 id={id} className="font-sf-display text-xl text-sf-text">{title}</h2>
+        <h2 id={id} className="font-sf-display text-xl text-sf-text">{title}<Squiggle className="h-2 w-14" /></h2>
         {action}
       </div>
       {children}
@@ -212,37 +222,35 @@ function Panel({ title, children, id, action }: { title: string; children: React
   );
 }
 
-function Empty({ title, body, action }: { title: string; body: string; action?: ReactNode }) {
-  return (
-    <div className="rounded-sf border border-dashed border-sf-border px-5 py-10 text-center" data-testid="account-empty">
-      <p className="font-sf-display text-xl text-sf-text">{title}</p>
-      <p className="mx-auto mt-2 max-w-sm text-sm text-sf-muted">{body}</p>
-      {action && <div className="mt-5 flex justify-center">{action}</div>}
-    </div>
-  );
+function Empty({ title, body, action, scene }: { title: string; body: string; action?: ReactNode; scene: SceneKind }) {
+  return <EmptyState as="p" testId="account-empty" scene={scene} title={title} body={body} action={action} />;
 }
 
-async function SignedIn({ ctx, buyer, view, arg, sp, timezone, country }: { ctx: SfContext; buyer: BuyerContext; view: string; arg: string; sp: SearchParams; timezone: string | null; country: string }) {
+async function SignedIn({ ctx, store, buyer, view, arg, sp, timezone, country }: { ctx: SfContext; store: StorefrontTarget["store"]; buyer: BuyerContext; view: string; arg: string; sp: SearchParams; timezone: string | null; country: string }) {
   const db = await getDb();
   // Guest orders placed with this (confirmed) email join the history. Idempotent and bounded.
   if (view === "" || view === "orders") await claimGuestOrders(db, buyer);
   let content: ReactNode;
   if (view === "orders" && arg) content = await OrderDetail({ ctx, buyer, orderNumber: arg, timezone });
   else if (view === "orders") content = await Orders({ ctx, buyer, page: Number.parseInt(one(sp.page), 10) || 1, timezone });
-  else if (view === "wishlist") content = await Wishlist({ ctx, buyer });
+  else if (view === "wishlist") content = await Wishlist({ ctx, buyer, store });
   else if (view === "addresses") content = await Addresses({ ctx, buyer, arg, saved: one(sp.saved) === "1", country });
   else if (view === "profile") content = await Profile({ ctx, buyer, timezone });
   else content = await Overview({ ctx, buyer, welcome: one(sp.welcome) === "1", timezone });
 
   return (
     <div className="flex flex-col gap-6" data-testid="account-area">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="relative -mx-4 -mt-4 flex items-center gap-4 overflow-hidden bg-[linear-gradient(120deg,var(--sf-surface),color-mix(in_oklab,var(--sf-accent)_34%,var(--sf-bg)))] px-4 py-6 sm:mx-0 sm:mt-0 sm:rounded-[calc(var(--sf-radius)*1.5)] sm:px-8 sm:py-8">
+        <span aria-hidden="true" className="relative size-16 shrink-0 animate-pop overflow-hidden rounded-[58%_42%_55%_45%/48%_56%_44%_52%] sm:size-20">
+          <ProductArt name={buyer.name} className="absolute inset-0 h-full w-full" />
+          <span className="absolute inset-0 m-auto flex size-10 items-center justify-center rounded-full bg-sf-bg text-sm font-bold sm:size-12">{monogram(buyer.name)}</span>
+        </span>
         <div className="min-w-0">
-          <p className="text-sm text-sf-muted">Your account</p>
-          <h1 className="break-words font-sf-display text-3xl text-sf-text sm:text-4xl" data-testid="account-name">{buyer.name}</h1>
+          <p className="text-sm font-medium text-sf-accent-text">Your account</p>
+          <h1 className="break-words font-sf-display text-3xl leading-tight text-sf-text sm:text-4xl" data-testid="account-name">{buyer.name}</h1>
         </div>
       </div>
-      <nav aria-label="Account sections" className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+      <nav aria-label="Account sections" className="scrollbar-none -mx-4 overflow-x-auto px-4 py-1 sm:mx-0 sm:px-0">
         <ul className="flex gap-2">
           {TABS.map((t) => (
             <li key={t.key}>
@@ -250,7 +258,7 @@ async function SignedIn({ ctx, buyer, view, arg, sp, timezone, country }: { ctx:
                 href={ctx.href(t.path)}
                 aria-current={t.key === view ? "page" : undefined}
                 data-testid={`account-tab-${t.key || "overview"}`}
-                className={`inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 text-sm ${t.key === view ? "on-primary border-sf-primary bg-sf-primary text-sf-on-primary" : "border-sf-border bg-sf-bg text-sf-text hover:bg-sf-surface"}`}
+                className={`inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-semibold transition-transform duration-200 ease-spring active:scale-90 ${t.key === view ? "on-primary animate-pop bg-sf-primary text-sf-on-primary" : "bg-sf-surface text-sf-text"}`}
               >
                 <Icon name={t.icon} size="sm" /> {t.label}
               </Link>
@@ -265,16 +273,17 @@ async function SignedIn({ ctx, buyer, view, arg, sp, timezone, country }: { ctx:
 
 function OrderRows({ ctx, rows, timezone }: { ctx: SfContext; rows: Awaited<ReturnType<typeof listBuyerOrders>>["rows"]; timezone: string | null }) {
   return (
-    <ul className="divide-y divide-sf-border border-y border-sf-border" data-testid="buyer-orders">
+    <ul className="stagger flex flex-col gap-2" data-testid="buyer-orders">
       {rows.map((o) => (
         <li key={o.orderNumber}>
-          <Link href={ctx.href(`/account/orders/${o.orderNumber}`)} className="flex min-h-16 items-center justify-between gap-3 py-3 hover:bg-sf-surface" data-testid="buyer-order-row">
-            <span className="min-w-0">
-              <span className="block font-medium text-sf-text">Order #{o.orderNumber}</span>
+          <Link href={ctx.href(`/account/orders/${o.orderNumber}`)} className="group flex min-h-16 items-center justify-between gap-3 rounded-sf bg-sf-surface p-3 transition-transform duration-200 ease-spring active:scale-[.98]" data-testid="buyer-order-row">
+            <span aria-hidden="true" className="inline-flex size-11 shrink-0 items-center justify-center rounded-[38%] bg-[color-mix(in_oklab,var(--sf-accent)_42%,var(--sf-bg))] transition-transform duration-300 ease-spring group-hover:-rotate-6"><Icon name={o.status === "delivered" ? "home" : o.status === "shipped" ? "shipping" : o.status === "cancelled" ? "close" : "products"} size="md" /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-bold text-sf-text">Order #{o.orderNumber}</span>
               <span className="block text-sm text-sf-muted">{formatDateTime(o.placedAt, timezone)} · {o.itemCount} {o.itemCount === 1 ? "item" : "items"}</span>
               <span className="block text-sm text-sf-text">{ORDER_STATUS[o.status] ?? o.status}</span>
             </span>
-            <span className="flex shrink-0 items-center gap-2 tabular-nums text-sf-text">
+            <span className="flex shrink-0 items-center gap-1 font-bold tabular-nums text-sf-text">
               {formatMinor(o.totalMinor, o.currency)} <Icon name="next" size="sm" />
             </span>
           </Link>
@@ -298,7 +307,7 @@ async function Overview({ ctx, buyer, welcome, timezone }: { ctx: SfContext; buy
       )}
       <Panel id="ov-orders" title="Recent orders" action={orders.total > 0 ? <Link href={ctx.href("/account/orders")} className={inlineLink}>All orders ({orders.total})</Link> : undefined}>
         {orders.rows.length === 0 ? (
-          <Empty title="No orders yet" body="Orders you place while signed in, and guest orders placed with your confirmed email, appear here." action={<SfButtonLink href={ctx.href("/shop")}>Start shopping</SfButtonLink>} />
+          <Empty scene="orders" title="No orders yet" body="Orders you place while signed in, and guest orders placed with your confirmed email, appear here." action={<SfButtonLink href={ctx.href("/shop")}>Start shopping</SfButtonLink>} />
         ) : (
           <OrderRows ctx={ctx} rows={orders.rows.slice(0, 3)} timezone={timezone} />
         )}
@@ -329,7 +338,7 @@ async function Overview({ ctx, buyer, welcome, timezone }: { ctx: SfContext; buy
 async function Orders({ ctx, buyer, page, timezone }: { ctx: SfContext; buyer: BuyerContext; page: number; timezone: string | null }) {
   const r = await listBuyerOrders(await getDb(), buyer, page);
   if (r.total === 0) {
-    return <Empty title="No orders yet" body="Orders you place while signed in, and guest orders placed with your confirmed email, appear here." action={<SfButtonLink href={ctx.href("/shop")}>Start shopping</SfButtonLink>} />;
+    return <Empty scene="orders" title="No orders yet" body="Orders you place while signed in, and guest orders placed with your confirmed email, appear here." action={<SfButtonLink href={ctx.href("/shop")}>Start shopping</SfButtonLink>} />;
   }
   return (
     <Panel id="orders-title" title="Your orders">
@@ -346,8 +355,6 @@ async function Orders({ ctx, buyer, page, timezone }: { ctx: SfContext; buyer: B
   );
 }
 
-const STEPS = ["placed", "confirmed", "packed", "shipped", "delivered"] as const;
-
 async function OrderDetail({ ctx, buyer, orderNumber, timezone }: { ctx: SfContext; buyer: BuyerContext; orderNumber: string; timezone: string | null }) {
   const detail = await getBuyerOrder(await getDb(), buyer, orderNumber).catch((e) => {
     if (isDomainError(e) && e.code === "not_found") notFound();
@@ -355,7 +362,6 @@ async function OrderDetail({ ctx, buyer, orderNumber, timezone }: { ctx: SfConte
   });
   const o = detail.view;
   const a = o.shippingAddress;
-  const reached = STEPS.indexOf(o.status as (typeof STEPS)[number]);
   return (
     <div className="flex flex-col gap-6" data-testid="buyer-order">
       <Link href={ctx.href("/account/orders")} className={`${inlineLink} self-start gap-1`}><Icon name="prev" size="sm" /> All orders</Link>
@@ -366,17 +372,7 @@ async function OrderDetail({ ctx, buyer, orderNumber, timezone }: { ctx: SfConte
           <div><dt className="text-sf-muted">Placed</dt><dd className="font-medium text-sf-text">{formatDateTime(o.placedAt, timezone)}</dd></div>
         </dl>
         {o.status !== "cancelled" && (
-          <ol className="mt-5 grid grid-cols-5 gap-1" aria-label="Order progress" data-testid="order-progress">
-            {STEPS.map((s, i) => (
-              <li key={s} className="flex flex-col gap-1.5" aria-current={i === reached ? "step" : undefined}>
-                <span className={`h-1.5 rounded-full ${i <= reached ? "bg-sf-primary" : "bg-sf-border"}`} aria-hidden="true" />
-                <span className={`text-[11px] leading-tight sm:text-xs ${i <= reached ? "font-medium text-sf-text" : "text-sf-muted"}`}>
-                  {s[0]!.toUpperCase() + s.slice(1)}
-                  <span className="sr-only">{i <= reached ? " (done)" : " (not yet)"}</span>
-                </span>
-              </li>
-            ))}
-          </ol>
+          <div className="mt-6 rounded-sf bg-sf-surface px-1 pb-4 pt-3 sm:px-4"><OrderJourney status={o.status} testId="order-progress" /></div>
         )}
         {o.timeline.length > 0 && (
           <ol className="mt-5 flex flex-col gap-1 border-t border-sf-border pt-4 text-sm text-sf-text" data-testid="buyer-order-timeline">
@@ -440,15 +436,16 @@ async function OrderDetail({ ctx, buyer, orderNumber, timezone }: { ctx: SfConte
   );
 }
 
-async function Wishlist({ ctx, buyer }: { ctx: SfContext; buyer: BuyerContext }) {
+async function Wishlist({ ctx, buyer, store }: { ctx: SfContext; buyer: BuyerContext; store: StorefrontTarget["store"] }) {
   const items = await listWishlistCards(await getDb(), buyer);
+  const quick = await loadCardQuick(store, items.map((i) => i.slug));
   if (items.length === 0) {
-    return <Empty title="Your wishlist is empty" body="Tap the heart on a product to save it here. Prices and stock shown are always today's." action={<SfButtonLink href={ctx.href("/shop")}>Browse products</SfButtonLink>} />;
+    return <Empty scene="wishlist" title="Your wishlist is empty" body="Tap the heart on a product to save it here. Prices and stock shown are always today's." action={<SfButtonLink href={ctx.href("/shop")}>Browse products</SfButtonLink>} />;
   }
   return (
     <Panel id="wl-title" title="Wishlist">
       <p className="mb-4 text-sm text-sf-muted" data-testid="wishlist-count">{items.length} {items.length === 1 ? "product" : "products"}. Prices and stock are current.</p>
-      <ProductGrid items={items} ctx={ctx} />
+      <ProductGrid items={items} ctx={{ ...ctx, quick }} />
     </Panel>
   );
 }
@@ -478,12 +475,12 @@ async function Addresses({ ctx, buyer, arg, saved, country }: { ctx: SfContext; 
     >
       {saved && <p role="status" className="mb-4 rounded-sf border border-sf-border bg-sf-surface px-4 py-3 text-sm text-sf-text" data-testid="address-saved">Address saved.</p>}
       {list.length === 0 ? (
-        <Empty title="No saved addresses" body="Save an address to fill in checkout with one tap." />
+        <Empty scene="address" title="No saved addresses" body="Save an address to fill in checkout with one tap." />
       ) : (
         <ul className="grid gap-4 md:grid-cols-2" data-testid="buyer-addresses">
           {list.map((a) => (
-            <li key={a.id} className="rounded-sf border border-sf-border p-4" data-testid="buyer-address">
-              {a.isDefault && <span className="mb-2 inline-block rounded-full border border-sf-border px-2 py-0.5 text-xs font-medium text-sf-text">Default</span>}
+            <li key={a.id} className={`rounded-sf border-2 p-4 ${a.isDefault ? "border-sf-primary bg-sf-surface" : "border-sf-border"}`} data-testid="buyer-address">
+              {a.isDefault && <span className="mb-2 inline-block rounded-full bg-sf-primary px-2.5 py-0.5 text-xs font-semibold text-sf-on-primary">Default</span>}
               <address className="text-sm not-italic text-sf-text">
                 {a.recipientName}{a.phone ? ` · ${a.phone}` : ""}<br />
                 {a.line1}{a.line2 ? `, ${a.line2}` : ""}<br />

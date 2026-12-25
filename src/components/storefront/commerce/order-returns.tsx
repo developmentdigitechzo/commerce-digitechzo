@@ -5,6 +5,7 @@ import { formatDateTime } from "@/lib/format";
 import { newActionKey } from "@/lib/cart-storage";
 import { formatMinor } from "@/lib/money";
 import { requestReturnAction, type BuyerOrderDto } from "@/server/actions/checkout";
+import { sfOutline, sfPrimary } from "../parts";
 import { sfInput } from "./fields";
 
 const RETURN_TEXT: Record<string, string> = {
@@ -85,12 +86,12 @@ export function BuyerReturns({ slug, token, order: o, onUpdated }: { slug: strin
           <p className="text-sm text-sf-muted">
             This store accepts return requests for {policy.windowDays} day{policy.windowDays === 1 ? "" : "s"} after delivery{policy.until ? ` (until ${formatDateTime(policy.until)})` : ""}.
           </p>
-          <button type="button" onClick={() => setOpen(true)} className="mt-2 inline-flex min-h-11 items-center rounded-sf border border-sf-border px-4 text-sm font-medium text-sf-text hover:bg-sf-surface" data-testid="return-open">
+          <button type="button" onClick={() => setOpen(true)} className={`${sfOutline} mt-3`} data-testid="return-open">
             Request a return
           </button>
         </div>
       ) : (
-        <form onSubmit={onSubmit} noValidate className="mt-3 flex flex-col gap-4 rounded-sf border border-sf-border p-4" data-testid="return-form">
+        <form onSubmit={onSubmit} noValidate className="mt-3 flex animate-rise-in flex-col gap-4 rounded-sf bg-sf-surface p-4 sm:p-6" data-testid="return-form">
           <fieldset className="flex flex-col gap-3">
             <legend className="mb-1 text-sm font-medium text-sf-text">What are you returning?</legend>
             {returnable.map((i) => (
@@ -121,7 +122,7 @@ export function BuyerReturns({ slug, token, order: o, onUpdated }: { slug: strin
           </div>
           {message && <p role="alert" className="text-sm font-medium text-sf-text" data-testid="return-error">! {message}</p>}
           <div className="flex flex-wrap gap-3">
-            <button type="submit" disabled={busy} className="on-primary inline-flex min-h-11 items-center justify-center rounded-sf bg-sf-primary px-5 text-sm font-medium text-sf-on-primary hover:opacity-90 disabled:opacity-50" data-testid="return-submit">
+            <button type="submit" disabled={busy} className={`${sfPrimary} disabled:opacity-50`} data-testid="return-submit">
               {busy ? "Sending…" : "Send request"}
             </button>
             <button type="button" onClick={() => setOpen(false)} className="inline-flex min-h-11 items-center text-sm underline text-sf-text">Cancel</button>

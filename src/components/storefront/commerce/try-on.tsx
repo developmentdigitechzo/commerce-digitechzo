@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { sfOutline, sfPrimary } from "../parts";
 
-const btn = "on-primary inline-flex min-h-11 items-center justify-center rounded-sf bg-sf-primary px-5 text-sm font-medium text-sf-on-primary disabled:opacity-40";
-const ghost = "inline-flex min-h-11 items-center justify-center rounded-sf border border-sf-border px-4 text-sm text-sf-text hover:bg-sf-surface";
+const btn = `${sfPrimary} disabled:opacity-40`;
+const ghost = sfOutline;
 const MAX_BYTES = 6 * 1024 * 1024;
 
 /**
@@ -61,7 +62,7 @@ export function TryOn({ slug, productSlug, productName, resultLabel }: { slug: s
   }
 
   return (
-    <section className="flex flex-col gap-3 rounded-sf border border-sf-border bg-sf-surface p-4" aria-labelledby="try-on-title" data-testid="try-on">
+    <section className="flex animate-rise-in flex-col gap-3 rounded-sf bg-sf-surface p-4 sm:p-5" aria-labelledby="try-on-title" data-testid="try-on">
       <h2 id="try-on-title" ref={heading} tabIndex={-1} className="text-base font-medium text-sf-text outline-none">Try on: {productName}</h2>
       {error && <p role="alert" className="text-sm text-sf-text" data-testid="try-on-error">{error}</p>}
 

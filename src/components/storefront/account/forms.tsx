@@ -10,6 +10,8 @@ import { useRouter } from "next/navigation";
 import { useActionState as useReactActionState, useCallback, useEffect, useId, useState, type ComponentProps, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import { addToCart } from "@/lib/cart-storage";
+import { Icon, StatusGlyph } from "@/components/icons";
+import { sfOutline, sfPrimary } from "../parts";
 import { countryOptions } from "@/lib/locale-options";
 import type { FormState } from "@/server/actions/result";
 import {
@@ -56,17 +58,16 @@ function useActionState(action: (prev: FormState, fd: FormData) => Promise<FormS
   return result;
 }
 export const accInput =
-  "min-h-12 w-full rounded-sf border border-sf-border bg-sf-bg px-3 text-base text-sf-text placeholder:text-sf-muted aria-[invalid=true]:border-2 aria-[invalid=true]:border-sf-text";
-export const accButton =
-  "on-primary inline-flex min-h-12 items-center justify-center gap-2 rounded-sf bg-sf-primary px-6 text-base font-medium text-sf-on-primary hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
-export const accButtonOutline =
-  "inline-flex min-h-12 items-center justify-center gap-2 rounded-sf border border-sf-primary px-5 text-base font-medium text-sf-primary hover:bg-sf-surface disabled:cursor-not-allowed disabled:opacity-50";
+  "min-h-13 w-full rounded-[min(var(--sf-radius),1rem)] border-2 border-sf-border bg-sf-bg px-4 text-base text-sf-text transition-colors duration-150 placeholder:text-sf-muted hover:border-[color-mix(in_oklab,var(--sf-primary)_40%,var(--sf-border))] focus:border-sf-primary aria-[invalid=true]:border-sf-text";
+export const accButton = `${sfPrimary} !min-h-13 !text-base disabled:cursor-not-allowed disabled:opacity-50`;
+export const accButtonOutline = `${sfOutline} !text-base disabled:cursor-not-allowed disabled:opacity-50`;
 const linkClass = "inline-flex min-h-11 items-center font-medium text-sf-text underline";
 
 function Submit({ children, pending: pendingLabel, variant = "primary", className }: { children: ReactNode; pending: string; variant?: "primary" | "outline"; className?: string }) {
   const { pending } = useFormStatus();
   return (
     <button type="submit" disabled={pending} aria-disabled={pending} className={`${variant === "primary" ? accButton : accButtonOutline} ${className ?? ""}`}>
+      {pending && <StatusGlyph icon="spinner" />}
       {pending ? pendingLabel : children}
     </button>
   );
@@ -75,7 +76,7 @@ function Submit({ children, pending: pendingLabel, variant = "primary", classNam
 function Message({ state }: { state: FormState }) {
   if (!state.message) return null;
   return (
-    <p role={state.ok ? "status" : "alert"} data-testid={state.ok ? "form-ok" : "form-error"} className="rounded-sf border border-sf-border bg-sf-surface px-4 py-3 text-sm text-sf-text">
+    <p role={state.ok ? "status" : "alert"} data-testid={state.ok ? "form-ok" : "form-error"} className="animate-rise-in rounded-sf bg-sf-surface px-4 py-3 text-sm text-sf-text ring-2 ring-sf-border">
       {!state.ok && <span aria-hidden="true">! </span>}
       {state.message}
     </p>
@@ -420,7 +421,7 @@ export function ReviewForm({ slug, productSlug, existing }: { slug: string; prod
         <legend className="mb-2 text-sm font-medium text-sf-text">Your rating</legend>
         <div className="flex flex-wrap gap-2">
           {[1, 2, 3, 4, 5].map((n) => (
-            <label key={n} className="inline-flex min-h-12 min-w-12 cursor-pointer items-center justify-center gap-1 rounded-sf border border-sf-border px-3 text-base text-sf-text has-[:checked]:border-sf-primary has-[:checked]:bg-sf-primary has-[:checked]:text-sf-on-primary has-[:focus-visible]:outline has-[:focus-visible]:outline-2">
+            <label key={n} className="inline-flex min-h-12 min-w-12 cursor-pointer items-center justify-center gap-1 rounded-full border-2 border-sf-border bg-sf-bg px-3 text-base font-semibold text-sf-text transition-transform duration-200 ease-spring active:scale-90 has-[:checked]:border-sf-primary has-[:checked]:bg-sf-primary has-[:checked]:text-sf-on-primary has-[:focus-visible]:outline has-[:focus-visible]:outline-2">
               <input type="radio" name="rating" value={n} defaultChecked={rating === String(n)} required className="sr-only" />
               {n}
               <span className="sr-only">{n === 1 ? "star" : "stars"} out of 5</span>

@@ -3,7 +3,11 @@ import type { ReactNode } from "react";
 import { formatMinor } from "@/lib/money";
 import { parsePageBody } from "@/lib/page-body";
 import type { Availability, PublicProductCard } from "@/server/modules/storefront";
+import { Icon } from "@/components/icons";
 import { WishlistToggle } from "./account/wishlist-toggle";
+import { QuickAdd } from "./commerce/quick-add";
+import { ProductArt } from "./product-art";
+import { EmptyScene, type SceneKind } from "./scenes";
 
 const cx = (...p: (string | false | null | undefined)[]) => p.filter(Boolean).join(" ");
 
@@ -16,10 +20,18 @@ export interface SfContext {
   href: (path: string) => string;
   /** Merchant preview: ordering is switched off. */
   preview?: boolean;
+  /** Sellable options of the products on this page, by product slug. Absent when the store cannot take orders. */
+  quick?: Record<string, QuickBuy>;
+}
+
+/** What a product card needs to offer "Add": its options with price and limited stock. `more` = too many, use the product page. */
+export interface QuickBuy {
+  options: { id: string; title: string; priceMinor: number; soldOut: boolean; left?: number }[];
+  more: boolean;
 }
 
 /** The serializable part of SfContext: what a server component may pass to a client component. */
-export type SfClientContext = Omit<SfContext, "href">;
+export type SfClientContext = Omit<SfContext, "href" | "quick">;
 
 export function makeHref(basePath: string) {
   return (path: string) => {
@@ -37,21 +49,27 @@ export function monogram(name: string): string {
   return letters.toUpperCase();
 }
 
-/**
- * Typographic placeholder for a product without a photo: its initials on a tinted tile. Never a fake photo.
- */
-export function PlaceholderTile({ name, size = "card", caption }: { name: string; size?: "card" | "hero"; caption?: string }) {
+/** Picture for a product without a photo: generated cut-paper art plus its initials on a stamp. Never a fake photo. */
+export function PlaceholderTile({ name, size = "card", caption, aspect, className }: { name: string; size?: "card" | "hero"; caption?: string; aspect?: string; className?: string }) {
   return (
     <div
-      className={cx("relative flex w-full items-center justify-center overflow-hidden rounded-sf border border-sf-border bg-sf-surface", size === "hero" ? "aspect-square md:aspect-[4/5]" : "aspect-[4/5]")}
+      className={cx("relative w-full overflow-hidden rounded-sf", !aspect && (size === "hero" ? "aspect-square md:aspect-[4/5]" : "aspect-square"), className)}
+      style={aspect ? { aspectRatio: aspect } : undefined}
       aria-hidden="true"
     >
-      <div className="absolute inset-2 rounded-sf border border-sf-accent/60" />
-      <span className={cx("font-sf-display font-normal tracking-wide text-sf-accent-text/70", size === "hero" ? "text-7xl sm:text-8xl" : "text-4xl sm:text-5xl")}>
-        {monogram(name)}
-      </span>
-      {caption && <span className="absolute bottom-4 px-3 text-center text-xs text-sf-muted">{caption}</span>}
+      <ProductArt name={name} className="absolute inset-0 h-full w-full" />
+      <Stamp name={name} className={size === "hero" ? "bottom-4 left-4 size-14 text-lg" : "bottom-2 left-2 size-8 text-[11px]"} />
+      {caption && <span className="absolute right-3 top-3 rounded-full bg-sf-bg px-3 py-1 text-xs text-sf-muted">{caption}</span>}
     </div>
+  );
+}
+
+/** Round stamp with initials, like a maker's mark. */
+export function Stamp({ name, className }: { name: string; className?: string }) {
+  return (
+    <span aria-hidden="true" className={cx("absolute inline-flex -rotate-6 items-center justify-center rounded-full border-2 border-sf-bg bg-sf-text font-bold leading-none tracking-tight text-sf-bg", className)}>
+      {monogram(name)}
+    </span>
   );
 }
 
@@ -68,19 +86,21 @@ export interface SfImageData {
  * A real product photo. Width and height are always set, so the page does not jump while it loads.
  * The frame keeps the same shape as the placeholder tile; the photo is fitted inside it, never cropped.
  */
-export function SfImage({ image, size = "card", sizes, priority }: { image: SfImageData; size?: "card" | "hero" | "free"; sizes: string; priority?: boolean }) {
+export function SfImage({ image, size = "card", sizes, priority, aspect, className }: { image: SfImageData; size?: "card" | "hero" | "free"; sizes: string; priority?: boolean; aspect?: string; className?: string }) {
   /* eslint-disable-next-line @next/next/no-img-element -- renditions are pre-sized on upload; the optimizer is not used */
-  const img = <img src={image.src} srcSet={image.srcSet} sizes={sizes} alt={image.alt} width={image.width} height={image.height} loading={priority ? "eager" : "lazy"} decoding="async" className={size === "free" ? "h-auto w-full rounded-sf" : "h-full w-full object-contain"} data-testid="product-image" />;
+  const img = <img src={image.src} srcSet={image.srcSet} sizes={sizes} alt={image.alt} width={image.width} height={image.height} loading={priority ? "eager" : "lazy"} decoding="async" className={size === "free" ? "h-auto w-full rounded-sf" : "h-full w-full object-contain transition-transform duration-500 ease-standard group-hover:scale-105 motion-reduce:transform-none"} data-testid="product-image" />;
   if (size === "free") return img;
   return (
-    <div className={cx("relative w-full overflow-hidden rounded-sf border border-sf-border bg-sf-surface", size === "hero" ? "aspect-square md:aspect-[4/5]" : "aspect-[4/5]")}>{img}</div>
+    <div className={cx("relative w-full overflow-hidden rounded-sf bg-sf-surface", !aspect && (size === "hero" ? "aspect-square md:aspect-[4/5]" : "aspect-square"), className)} style={aspect ? { aspectRatio: aspect } : undefined}>
+      {img}
+    </div>
   );
 }
 
 export function Price({ minor, currency, from, className }: { minor: number; currency: string; from?: boolean; className?: string }) {
   return (
     <span className={cx("tabular-nums", className)}>
-      {from && <span className="mr-1 text-sf-muted">From</span>}
+      {from && <span className="mr-1 text-[0.8em] font-normal text-sf-muted">From</span>}
       {formatMinor(minor, currency)}
     </span>
   );
@@ -91,30 +111,53 @@ export function StockNote({ availability, label, className }: { availability: Av
   return <span className={cx("font-medium", className ?? "text-xs", tone)}>{label}</span>;
 }
 
-export function ProductCard({ product, ctx }: { product: PublicProductCard; ctx: SfContext }) {
+/**
+ * Product tile shared by every listing. The name is the link and stretches over the whole card; the heart and the
+ * Add button sit above it, so each stays a separate, reachable control.
+ */
+export function CardFrame({ product, ctx, aspect, badge, meta, className }: { product: PublicProductCard; ctx: SfContext; aspect?: string; badge?: ReactNode; meta?: ReactNode; className?: string }) {
   const soldOut = product.availability === "sold_out";
+  const href = ctx.href(`/products/${product.slug}`);
+  const quick = soldOut ? undefined : ctx.quick?.[product.slug];
   return (
-    <li className="group relative min-w-0" data-testid="product-card">
+    <li className={cx("group relative flex min-w-0 flex-col", className)} data-testid="product-card">
+      <div className="relative transition-transform duration-200 ease-spring group-active:scale-[.98] motion-reduce:transform-none">
+        <div className={cx(soldOut && "opacity-60 grayscale")}>
+          {product.image ? <SfImage image={product.image} aspect={aspect} sizes="(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw" /> : <PlaceholderTile name={product.name} aspect={aspect} />}
+        </div>
+        {badge && <span className="absolute left-2 top-2">{badge}</span>}
+        {quick && quick.options.length > 0 && (
+          <div className="absolute -bottom-4 right-2 z-10">
+            <QuickAdd slug={ctx.slug} name={product.name} quick={quick} currency={product.currency} productHref={href} />
+          </div>
+        )}
+      </div>
       {!ctx.preview && <WishlistToggle slug={ctx.slug} productSlug={product.slug} productName={product.name} loginHref={ctx.href(`/account/login?next=${encodeURIComponent("/account/wishlist")}`)} />}
-      <Link href={ctx.href(`/products/${product.slug}`)} className="block rounded-sf" aria-label={`${product.name}, ${formatMinor(product.priceMinor, product.currency)}, ${product.stockLabel}`}>
-        <div className={cx("transition-opacity duration-200 motion-reduce:transition-none", soldOut && "opacity-60")}>
-          {product.image ? <SfImage image={product.image} sizes="(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw" /> : <PlaceholderTile name={product.name} />}
-        </div>
-        <div className="mt-3 flex flex-col gap-0.5">
-          <span className="break-words text-sm font-medium leading-snug text-sf-text group-hover:underline sm:text-base">{product.name}</span>
-          <span className="text-sm text-sf-text">
-            <Price minor={product.priceMinor} currency={product.currency} from={product.hasPriceRange} />
-          </span>
-          {product.availability !== "in_stock" && <StockNote availability={product.availability} label={product.stockLabel} />}
-        </div>
-      </Link>
+      <div className={cx("flex flex-col gap-0.5 px-0.5", quick ? "mt-6" : "mt-3")}>
+        <span className="text-base font-bold leading-tight text-sf-text sm:text-lg">
+          <Price minor={product.priceMinor} currency={product.currency} from={product.hasPriceRange} />
+        </span>
+        <Link
+          href={href}
+          className="break-words text-sm leading-snug text-sf-text outline-none after:absolute after:inset-0 after:rounded-sf after:content-[''] group-hover:underline focus-visible:after:outline-2 focus-visible:after:outline-offset-4 focus-visible:after:outline-sf-primary sm:text-base"
+          aria-label={`${product.name}, ${formatMinor(product.priceMinor, product.currency)}, ${product.stockLabel}`}
+        >
+          {product.name}
+        </Link>
+        {meta}
+        {product.availability !== "in_stock" && <StockNote availability={product.availability} label={product.stockLabel} />}
+      </div>
     </li>
   );
 }
 
+export function ProductCard({ product, ctx }: { product: PublicProductCard; ctx: SfContext }) {
+  return <CardFrame product={product} ctx={ctx} />;
+}
+
 export function ProductGrid({ items, ctx }: { items: PublicProductCard[]; ctx: SfContext }) {
   return (
-    <ul className="grid grid-cols-2 gap-x-3 gap-y-8 sm:gap-x-5 md:grid-cols-3 lg:grid-cols-4" data-testid="product-grid">
+    <ul className="stagger grid grid-cols-2 gap-x-3 gap-y-7 sm:gap-x-5 sm:gap-y-9 md:grid-cols-3 lg:grid-cols-4" data-testid="product-grid">
       {items.map((p) => (
         <ProductCard key={p.slug} product={p} ctx={ctx} />
       ))}
@@ -122,31 +165,66 @@ export function ProductGrid({ items, ctx }: { items: PublicProductCard[]; ctx: S
   );
 }
 
-/** Section heading with a short accent rule. */
+/** Hand-drawn underline that gives headings a little life. */
+export function Squiggle({ className }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" focusable="false" viewBox="0 0 72 10" className={cx("h-2.5 w-[4.5rem] text-sf-accent", className)}>
+      <path d="M2 6q8.5-7 17 0t17 0 17 0 17 0" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Page title used by every inner page. */
+export function PageTitle({ children, id, className }: { children: ReactNode; id?: string; className?: string }) {
+  return (
+    <div className={className}>
+      <h1 id={id} className="break-words font-sf-display text-3xl leading-tight text-sf-text sm:text-[2.6rem]">{children}</h1>
+      <Squiggle className="mt-1.5" />
+    </div>
+  );
+}
+
 export function SectionHeading({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
-    <div className="mb-5 flex items-end justify-between gap-4">
-      <h2 className="font-sf-display text-2xl leading-tight text-sf-text sm:text-3xl">
+    <div className="mb-4 flex items-end justify-between gap-4 sm:mb-6">
+      <h2 className="font-sf-display text-[1.4rem] leading-tight text-sf-text sm:text-3xl">
         {children}
-        <span className="mt-2 block h-0.5 w-10 bg-sf-accent" aria-hidden="true" />
+        <Squiggle className="mt-1" />
       </h2>
       {action}
     </div>
   );
 }
 
+/** "View all" link with an arrow that leans forward. */
+export function MoreLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <Link href={href} className="group/more inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full pl-4 pr-3 text-sm font-semibold text-sf-primary transition-colors hover:bg-sf-surface">
+      {children} <Icon name="next" size="sm" className="transition-transform duration-200 ease-spring group-hover/more:translate-x-1" />
+    </Link>
+  );
+}
+
+/** Friendly empty or waiting state with one small scene. */
+export function EmptyState({ scene, title, body, action, testId, as: Tag = "h2", titleTestId }: { scene: SceneKind; title: string; body?: ReactNode; action?: ReactNode; testId?: string; as?: "h1" | "h2" | "p"; titleTestId?: string }) {
+  return (
+    <section className="mx-auto flex max-w-lg flex-col items-center px-4 py-8 text-center sm:py-12" data-testid={testId}>
+      <EmptyScene kind={scene} />
+      <Tag className="mt-5 font-sf-display text-2xl text-sf-text sm:text-3xl" data-testid={titleTestId}>{title}</Tag>
+      {body && <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-sf-muted sm:text-base">{body}</p>}
+      {action && <div className="mt-6 flex justify-center">{action}</div>}
+    </section>
+  );
+}
+
+export const sfPrimary =
+  "on-primary inline-flex min-h-12 items-center justify-center gap-2 rounded-sf bg-sf-primary px-6 text-sm font-semibold text-sf-on-primary transition-[transform,opacity] duration-200 ease-spring hover:opacity-90 active:scale-95 motion-reduce:transform-none";
+export const sfOutline =
+  "inline-flex min-h-12 items-center justify-center gap-2 rounded-sf border-2 border-sf-primary px-5 text-sm font-semibold text-sf-primary transition-[transform,background-color] duration-200 ease-spring hover:bg-sf-surface active:scale-95 motion-reduce:transform-none";
+
 export function SfButtonLink({ href, children, variant = "primary", className }: { href: string; children: ReactNode; variant?: "primary" | "outline"; className?: string }) {
   return (
-    <Link
-      href={href}
-      className={cx(
-        "inline-flex min-h-11 items-center justify-center gap-2 rounded-sf px-5 text-sm font-medium tracking-wide transition-colors motion-reduce:transition-none",
-        variant === "primary"
-          ? "on-primary bg-sf-primary text-sf-on-primary hover:opacity-90"
-          : "border border-sf-primary text-sf-primary hover:bg-sf-surface",
-        className,
-      )}
-    >
+    <Link href={href} className={cx(variant === "primary" ? sfPrimary : sfOutline, className)}>
       {children}
     </Link>
   );

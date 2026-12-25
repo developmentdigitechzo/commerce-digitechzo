@@ -3,7 +3,7 @@ import { sectionVisibility } from "@/lib/design/compose";
 import { sectionGapClass } from "@/lib/design/registry";
 import { SF_COPY } from "@/lib/design/copy";
 import { summarize, type HomeData } from "@/server/modules/home-data";
-import type { SfContext } from "../parts";
+import { EmptyState, type SfContext } from "../parts";
 import { BestSellersSection, CategoryNavSection, CollectionSection, FeaturedSection, HeroSection, NewArrivalsSection, PromoSection, StorySection, TrustSection } from "./sections";
 import { cx, type R } from "./common";
 
@@ -42,10 +42,7 @@ export function DesignedHome({ ctx, pack, config, data, storeName }: { ctx: SfCo
         }
       })}
       {empty && (
-        <section className="rounded-sf border border-dashed border-sf-border px-6 py-14 text-center" data-testid="storefront-empty">
-          <h2 className="font-sf-display text-2xl text-sf-text">{SF_COPY.productsOnTheWay}</h2>
-          <p className="mx-auto mt-2 max-w-md text-sm text-sf-muted">{SF_COPY.productsOnTheWayBody}</p>
-        </section>
+        <EmptyState testId="storefront-empty" scene="soon" title={SF_COPY.productsOnTheWay} body={SF_COPY.productsOnTheWayBody} />
       )}
     </div>
   );

@@ -2,17 +2,19 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { clearCart, getCheckoutKey, useCart, useCouponCode, useHydrated } from "@/lib/cart-storage";
 import { indiaStateName, indiaStates } from "@/lib/india-states";
 import { formatMinor } from "@/lib/money";
 import { countryOptions } from "@/lib/locale-options";
 import { placeOrderAction } from "@/server/actions/checkout";
-import { SfButtonLink, makeHref, type SfClientContext } from "../parts";
+import { Icon, StatusGlyph } from "@/components/icons";
+import { EmptyState, PageTitle, SfButtonLink, makeHref, sfPrimary, type SfClientContext } from "../parts";
 import { noMethods } from "./cart-view";
 import { CouponBox } from "./coupon-box";
 import { SfField, SfInput, sfInput } from "./fields";
 import { QuoteTotals } from "./money-summary";
+import { ProductArt } from "../product-art";
 import { useQuote } from "./use-quote";
 
 type Fields = Record<string, string>;
@@ -61,6 +63,15 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
   const [notice, setNotice] = useState<string | null>(null);
   const [errors, setErrors] = useState<Fields>({});
   const submitting = useRef(false);
+  /** Which steps look complete, only to tick their number. The server alone decides whether an order is valid. */
+  const [filled, setFilled] = useState({ details: false, address: false });
+  const trackFilled = useCallback((form: HTMLFormElement | null) => {
+    if (!form) return;
+    const fd = new FormData(form);
+    const has = (k: string) => String(fd.get(k) ?? "").trim() !== "";
+    const next = { details: has("name") && (has("email") || has("phone")), address: has("line1") && has("city") && has("postalCode") && (!fd.has("stateCode") || has("stateCode")) };
+    setFilled((prev) => (prev.details === next.details && prev.address === next.address ? prev : next));
+  }, []);
   // Saved addresses of a signed-in shopper only fill the form; every field stays editable.
   const [addressId, setAddressId] = useState<string>(() => (saved.find((a) => a.isDefault) ?? saved[0])?.id ?? "");
   const addr = saved.find((a) => a.id === addressId);
@@ -76,14 +87,10 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
     setShippingChoice("");
   };
 
-  if (!hydrated) return <p role="status" className="text-sf-muted">Loading checkout…</p>;
+  if (!hydrated) return <div role="status" className="flex flex-col gap-4"><span className="sr-only">Loading checkout…</span><div className="h-10 w-40 animate-pulse rounded-sf bg-sf-surface" /><div className="h-56 animate-pulse rounded-sf bg-sf-surface" /></div>;
   if (lines.length === 0 && !done) {
     return (
-      <section className="mx-auto max-w-xl py-8 text-center" data-testid="checkout-empty">
-        <h1 className="font-sf-display text-3xl text-sf-text">Nothing to check out</h1>
-        <p className="mt-2 text-sf-muted">Your cart is empty.</p>
-        <div className="mt-6 flex justify-center"><SfButtonLink href={ctx.href("/shop")}>Continue shopping</SfButtonLink></div>
-      </section>
+      <EmptyState as="h1" testId="checkout-empty" scene="cart" title="Nothing to check out" body="Your cart is empty." action={<SfButtonLink href={ctx.href("/shop")} className="!rounded-full">Continue shopping</SfButtonLink>} />
     );
   }
   const quote = state.status === "ready" || state.status === "loading" || state.status === "error" ? state.quote : null;
@@ -163,9 +170,9 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
   const e = (k: string) => errors[k];
   return (
     <section aria-labelledby="checkout-title" data-testid="checkout-page">
-      <h1 id="checkout-title" className="font-sf-display text-3xl text-sf-text sm:text-4xl">Checkout</h1>
-      <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_22rem] lg:items-start">
-        <form onSubmit={onSubmit} noValidate className="flex flex-col gap-8" aria-describedby={message ? "checkout-message" : undefined}>
+      <PageTitle id="checkout-title">Checkout</PageTitle>
+      <div className="mt-5 grid gap-6 lg:grid-cols-[1fr_22rem] lg:items-start">
+        <form ref={trackFilled} onSubmit={onSubmit} onInput={(ev) => trackFilled(ev.currentTarget)} onChange={(ev) => trackFilled(ev.currentTarget)} noValidate className="flex min-w-0 flex-col gap-4 sm:gap-5" aria-describedby={message ? "checkout-message" : undefined}>
           {notice && (
             <div role="alert" className="rounded-sf border border-sf-border bg-sf-surface px-4 py-3 text-sm text-sf-text" data-testid="checkout-notice">
               {notice}{" "}
@@ -183,8 +190,8 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
             </p>
           )}
 
-          <fieldset className="grid gap-4 sm:grid-cols-2">
-            <legend className="mb-3 font-sf-display text-xl text-sf-text">Your details</legend>
+          <fieldset className="rounded-[calc(var(--sf-radius)*1.2)] border border-sf-border bg-sf-bg p-4 sm:p-6 min-w-0 grid gap-4 sm:grid-cols-2">
+            <StepLegend n={1} done={filled.details}>Your details</StepLegend>
             <div className="sm:col-span-2">
               <SfField label="Full name" name="name" error={e("customer.name")}>
                 <SfInput name="name" autoComplete="name" maxLength={100} required defaultValue={prefill?.name} error={e("customer.name")} />
@@ -197,13 +204,13 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
               <SfInput name="phone" type="tel" autoComplete="tel" inputMode="tel" maxLength={40} defaultValue={prefill?.phone} error={e("customer.phone")} />
             </SfField>
             <label className="flex min-h-11 items-start gap-3 text-sm text-sf-text sm:col-span-2">
-              <input type="checkbox" name="marketingConsent" className="mt-1 h-5 w-5 shrink-0" />
+              <input type="checkbox" name="marketingConsent" className="mt-0.5 size-5 shrink-0 accent-[var(--sf-primary)]" />
               <span>Send me news and offers from {ctx.storeName}. Optional. (Not required to order.)</span>
             </label>
           </fieldset>
 
-          <fieldset key={addressId} className="grid gap-4 sm:grid-cols-2">
-            <legend className="mb-3 font-sf-display text-xl text-sf-text">Shipping address</legend>
+          <fieldset key={addressId} className="rounded-[calc(var(--sf-radius)*1.2)] border border-sf-border bg-sf-bg p-4 sm:p-6 min-w-0 grid gap-4 sm:grid-cols-2">
+            <StepLegend n={2} done={filled.address}>Shipping address</StepLegend>
             {saved.length > 0 && (
               <div className="sm:col-span-2">
                 <SfField label="Use a saved address" name="savedAddress">
@@ -290,8 +297,8 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
             </SfField>
           </fieldset>
 
-          <fieldset className="flex flex-col gap-3" data-testid="delivery-methods">
-            <legend className="mb-1 font-sf-display text-xl text-sf-text">Delivery</legend>
+          <fieldset className="rounded-[calc(var(--sf-radius)*1.2)] border border-sf-border bg-sf-bg p-4 sm:p-6 min-w-0 flex flex-col gap-3" data-testid="delivery-methods">
+            <StepLegend n={3} done={ship.status === "ok"}>Delivery</StepLegend>
             {undeliverable ? (
               <p role="alert" className="rounded-sf border border-sf-border bg-sf-surface px-4 py-3 text-sm text-sf-text" data-testid="undeliverable-note">
                 We do not deliver to this address yet. Check the country, state and postal code, or contact {ctx.storeName}.
@@ -313,8 +320,8 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
             )}
           </fieldset>
 
-          <fieldset className="flex flex-col gap-3">
-            <legend className="mb-1 font-sf-display text-xl text-sf-text">Payment</legend>
+          <fieldset className="rounded-[calc(var(--sf-radius)*1.2)] border border-sf-border bg-sf-bg p-4 sm:p-6 min-w-0 flex flex-col gap-3">
+            <StepLegend n={4} done={chosen !== ""}>Payment</StepLegend>
             {methods.cod && (
               <PayOption id="pay-cod" checked={chosen === "cod"} onSelect={() => setMethod("cod")} title="Cash on delivery" body="Pay when your order arrives. Nothing is charged now." />
             )}
@@ -336,7 +343,7 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
               {message}
             </p>
           )}
-          <div>
+          <div className="z-20 max-lg:sticky max-lg:bottom-0 max-lg:-mx-4 max-lg:rounded-t-[1.5rem] max-lg:bg-sf-bg max-lg:px-4 max-lg:pb-[calc(.75rem+env(safe-area-inset-bottom))] max-lg:pt-3 max-lg:shadow-[0_-14px_28px_-18px_rgb(0_0_0/.35)]">
             <button
               type="submit"
               // Not disabled while the total refreshes (a click in that half second would do nothing): the
@@ -344,20 +351,22 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
               disabled={busy || blocked || !chosen}
               aria-disabled={busy || blocked || !chosen}
               data-testid="place-order"
-              className="on-primary inline-flex min-h-12 w-full items-center justify-center rounded-sf bg-sf-primary px-6 text-sm font-medium tracking-wide text-sf-on-primary hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
+              className={`${sfPrimary} !min-h-14 w-full !text-base shadow-e2 disabled:cursor-not-allowed disabled:opacity-40`}
             >
+              {busy && <StatusGlyph icon="spinner" />}
               {busy ? "Placing your order…" : chosen === "online" ? `Place order, pay ${formatMinor(quote.totalMinor, quote.currency)} online` : `Place order for ${formatMinor(quote.totalMinor, quote.currency)}`}
             </button>
-            <p className="mt-2 text-xs text-sf-muted">The total is calculated again by the store when you place the order.</p>
+            <p className="mt-2 text-center text-xs text-sf-muted">The total is calculated again by the store when you place the order.</p>
           </div>
         </form>
 
-        <aside className="rounded-sf border border-sf-border bg-sf-surface p-5 lg:sticky lg:top-6" aria-labelledby="co-summary">
+        <aside className="rounded-[calc(var(--sf-radius)*1.2)] bg-sf-surface p-5 lg:sticky lg:top-24" aria-labelledby="co-summary">
           <h2 id="co-summary" className="font-sf-display text-xl text-sf-text">Order summary</h2>
           <ul className="mt-4 flex flex-col gap-3 text-sm" data-testid="checkout-lines">
             {quote.lines.map((l) => (
-              <li key={l.variantId} className="flex justify-between gap-3 text-sf-text">
-                <span className="min-w-0 break-words">
+              <li key={l.variantId} className="flex items-center justify-between gap-3 text-sf-text">
+                <span className="size-11 shrink-0 overflow-hidden rounded-[38%]" aria-hidden="true"><ProductArt name={l.productName ?? "?"} /></span>
+                <span className="min-w-0 flex-1 break-words">
                   {l.productName ?? "Item no longer available"}
                   {l.variantTitle && l.variantTitle.toLowerCase() !== "default" ? ` (${l.variantTitle})` : ""} × {l.quantity}
                   {l.problem && <span className="block text-sf-muted">{l.problem.message}</span>}
@@ -366,7 +375,7 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
               </li>
             ))}
           </ul>
-          <div className="mt-4 border-t border-sf-border pt-4" aria-live="polite">
+          <div className={`mt-4 border-t border-sf-border pt-4 transition-opacity duration-200 ${quoting ? "opacity-55" : ""}`} aria-live="polite">
             <QuoteTotals quote={quote} />
           </div>
           <div className="mt-4">
@@ -379,12 +388,24 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
   );
 }
 
+/** Numbered step title; the number turns into a tick once the step looks filled in. */
+function StepLegend({ n, done, children }: { n: number; done: boolean; children: string }) {
+  return (
+    <legend className="float-left mb-1 flex w-full items-center gap-3 font-sf-display text-xl text-sf-text sm:col-span-2">
+      <span key={String(done)} aria-hidden="true" className={`inline-flex size-9 shrink-0 animate-pop items-center justify-center rounded-full font-sf-body text-base font-bold ${done ? "bg-sf-primary text-sf-on-primary" : "bg-[color-mix(in_oklab,var(--sf-accent)_38%,var(--sf-bg))] text-sf-text"}`}>
+        {done ? <Icon name="check" size="sm" /> : n}
+      </span>
+      {children}
+    </legend>
+  );
+}
+
 function PayOption({ id, checked, onSelect, title, body, group = "paymentMethod" }: { id: string; checked: boolean; onSelect: () => void; title: string; body: string; group?: string }) {
   return (
-    <label htmlFor={id} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-sf border border-sf-border bg-sf-bg p-4 has-[:checked]:border-sf-primary has-[:checked]:ring-1 has-[:checked]:ring-sf-primary">
-      <input id={id} type="radio" name={group} checked={checked} onChange={onSelect} className="mt-1 h-5 w-5 shrink-0" />
+    <label htmlFor={id} className="flex min-h-14 cursor-pointer items-start gap-3 rounded-sf border-2 border-sf-border bg-sf-bg p-4 transition-[transform,background-color,border-color] duration-200 ease-spring active:scale-[.98] has-[:checked]:border-sf-primary has-[:checked]:bg-sf-surface motion-reduce:transform-none">
+      <input id={id} type="radio" name={group} checked={checked} onChange={onSelect} className="mt-0.5 size-5 shrink-0 accent-[var(--sf-primary)]" />
       <span>
-        <span className="block text-sm font-medium text-sf-text">{title}</span>
+        <span className="block text-base font-semibold leading-snug text-sf-text">{title}</span>
         {body && <span className="block text-sm text-sf-muted">{body}</span>}
       </span>
     </label>

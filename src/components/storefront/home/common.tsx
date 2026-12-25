@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { Icon } from "@/components/icons";
 import { checkLink } from "@/lib/design/link";
 import type { DesignPack, SectionContent } from "@/lib/design/types";
-import { monogram, type SfContext } from "../parts";
+import { PlaceholderTile, SfImage, Squiggle, sfOutline, sfPrimary, type SfContext, type SfImageData } from "../parts";
 import type { HomeData } from "@/server/modules/home-data";
 
 export const cx = (...p: (string | false | null | undefined)[]) => p.filter(Boolean).join(" ");
@@ -32,9 +32,10 @@ export function Label({ pack, children, className }: { pack: DesignPack; childre
 /** Section heading with an optional link on the right. Works for any section. */
 export function Heading({ id, children, action, className }: { id: string; children: ReactNode; action?: ReactNode; className?: string }) {
   return (
-    <div className={cx("mb-6 flex items-end justify-between gap-4", className)}>
-      <h2 id={id} className="font-sf-display font-normal text-sf-text" style={H2_STYLE}>
+    <div className={cx("mb-5 flex items-end justify-between gap-4", className)}>
+      <h2 id={id} className="font-sf-display text-sf-text" style={H2_STYLE}>
         {children}
+        <Squiggle className="mt-1.5" />
       </h2>
       {action}
     </div>
@@ -53,10 +54,9 @@ export function ConfiguredCta({ ctx, content, variant = "primary", className }: 
   const check = checkLink(raw);
   if (!check.ok) return null;
   const cls = cx(
-    "inline-flex min-h-11 items-center justify-center gap-2 rounded-sf px-5 text-sm font-medium transition-colors motion-reduce:transition-none",
-    variant === "primary" && "on-primary bg-sf-primary text-sf-on-primary hover:opacity-90",
-    variant === "outline" && "border border-sf-primary text-sf-primary hover:bg-sf-surface",
-    variant === "inverse" && "bg-sf-on-primary text-sf-primary hover:opacity-90",
+    variant === "primary" && sfPrimary,
+    variant === "outline" && sfOutline,
+    variant === "inverse" && "inline-flex min-h-12 items-center justify-center gap-2 rounded-sf bg-sf-on-primary px-6 text-sm font-semibold text-sf-primary transition-transform duration-200 ease-spring active:scale-95 motion-reduce:transform-none",
     className,
   );
   const inner = (
@@ -75,23 +75,16 @@ export function ConfiguredCta({ ctx, content, variant = "primary", className }: 
   );
 }
 
-/**
- * Typographic placeholder: there is no media library yet, so a panel shows the name's initials.
- * Never a fake photo. Replaced by the merchant's own image once media storage exists.
- */
-export function LetterPanel({ name, aspect = "4 / 5", large = false, className }: { name: string; aspect?: string; large?: boolean; className?: string }) {
-  return (
-    <div className={cx("relative flex w-full items-center justify-center overflow-hidden rounded-sf border border-sf-border bg-sf-surface", className)} style={{ aspectRatio: aspect }} aria-hidden="true">
-      <div className="absolute inset-2 rounded-sf border border-sf-accent/60" />
-      <span className={cx("font-sf-display font-normal text-sf-accent-text/70", large ? "text-7xl sm:text-8xl" : "text-4xl sm:text-5xl")}>{monogram(name)}</span>
-    </div>
-  );
+/** Picture panel: the merchant's own photo when there is one, otherwise generated art with the initials. Never a fake photo. */
+export function LetterPanel({ name, aspect = "4 / 5", large = false, className, image }: { name: string; aspect?: string; large?: boolean; className?: string; image?: SfImageData | null }) {
+  if (image) return <SfImage image={image} aspect={aspect} sizes={large ? "(min-width: 768px) 40vw, 100vw" : "(min-width: 768px) 25vw, 50vw"} className={className} />;
+  return <PlaceholderTile name={name} aspect={aspect} size={large ? "hero" : "card"} className={className} />;
 }
 
 /** Wrapper that adds the section id, labelling and a stable test hook. */
 export function SectionBox({ type, variant, labelledBy, children, className }: { type: string; variant: string; labelledBy?: string; children: ReactNode; className?: string }) {
   return (
-    <section aria-labelledby={labelledBy} data-testid={`home-section-${type}`} data-variant={variant} className={className}>
+    <section aria-labelledby={labelledBy} data-testid={`home-section-${type}`} data-variant={variant} className={cx(type !== "hero" && "reveal", className)}>
       {children}
     </section>
   );
