@@ -7,8 +7,8 @@ import { Icon } from "@/components/icons";
 import { AssistantChat } from "./chat";
 
 /**
- * The assistant, one tap away on every admin screen: a floating button that opens a full-screen sheet on
- * phones and a side panel on desktop. Hidden on the full assistant page (it would be a duplicate).
+ * The assistant, one tap away on every admin screen: a floating button that opens a side panel on desktop (on phones the
+ * centre tab of the bottom bar opens the full assistant page instead, so there is only one assistant button). Hidden on the full assistant page (it would be a duplicate).
  */
 export function AssistantLauncher() {
   const pathname = usePathname();
@@ -38,7 +38,7 @@ export function AssistantLauncher() {
           onClick={() => setOpen(true)}
           aria-haspopup="dialog"
           aria-label="Ask assistant"
-          className="fixed bottom-[calc(5.75rem+env(safe-area-inset-bottom))] right-4 z-30 md:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] md:right-6 inline-flex h-12 min-w-12 items-center justify-center gap-2 rounded-full bg-navy-900 px-3 text-sm font-medium text-white shadow-lg shadow-navy-950/20 hover:bg-navy-800 sm:px-4"
+          className="fixed bottom-[calc(5.75rem+env(safe-area-inset-bottom))] right-4 z-30 md:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] md:right-6 hidden md:inline-flex h-12 min-w-12 items-center justify-center gap-2 rounded-full bg-navy-900 px-3 text-sm font-medium text-white shadow-lg shadow-navy-950/20 hover:bg-navy-800 sm:px-4"
           data-testid="assistant-launcher"
         >
           <Icon name="ai" className="text-accent-500" />

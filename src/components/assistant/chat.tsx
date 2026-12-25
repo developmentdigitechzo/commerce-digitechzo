@@ -237,7 +237,7 @@ export function AssistantChat({ variant = "page", autoFocus = false, initialProm
   const page = variant === "page";
 
   return (
-    <div className={cx("flex min-h-0 flex-col bg-white", page ? "h-[calc(100dvh-11rem)] min-h-[28rem] rounded-[var(--radius-card)] border border-graphite-200" : "h-full")} data-testid="assistant-chat">
+    <div className={cx("flex min-h-0 flex-col bg-white", page ? "h-[calc(100dvh-17rem)] md:h-[calc(100dvh-11rem)] min-h-[22rem] rounded-[var(--radius-card)] border border-graphite-200" : "h-full")} data-testid="assistant-chat">
       <div role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversation with the assistant" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 sm:px-4" tabIndex={0}>
         {load === "loading" && (
           <div className="flex flex-col gap-3" aria-label="Loading the conversation">

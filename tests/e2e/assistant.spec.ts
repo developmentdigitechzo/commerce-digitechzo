@@ -104,8 +104,11 @@ test("merchant runs the store by chat: orders, product, brand colour, confirmed 
 
 test("assistant launcher opens from any admin screen; cancel leaves things unchanged; AI provider settings are honest", async ({}, testInfo) => {
   await page.goto(storeUrl);
-  await page.getByTestId("assistant-launcher").click();
-  const panel = page.getByTestId("assistant-panel");
+  // Desktop: the floating button opens a side panel. Phones: the centre tab opens the full assistant page.
+  const phone = testInfo.project.name.includes("mobile");
+  if (phone) await page.getByRole("link", { name: "Assistant" }).last().click();
+  else await page.getByTestId("assistant-launcher").click();
+  const panel = phone ? page.locator("main") : page.getByTestId("assistant-panel");
   await expect(panel).toBeVisible();
   await page.screenshot({ path: `screenshots/${testInfo.project.name}-assistant-panel.png` });
   await panel.getByTestId("assistant-input").fill("Add a product called Panel Saree at 899");
@@ -117,8 +120,10 @@ test("assistant launcher opens from any admin screen; cancel leaves things uncha
   await expect(card).toContainText("₹899.00 → ₹999.00", { timeout: 20_000 });
   await card.getByTestId("confirm-no").click();
   await expect(card).toHaveAttribute("data-state", "cancelled", { timeout: 20_000 });
-  await panel.getByTestId("assistant-close").click();
-  await expect(panel).toBeHidden();
+  if (!phone) {
+    await panel.getByTestId("assistant-close").click();
+    await expect(panel).toBeHidden();
+  }
   await page.goto(`${storeUrl}/products`);
   await expect(page.getByText("₹899.00").first()).toBeAttached(); // the price column is hidden on phones
 
