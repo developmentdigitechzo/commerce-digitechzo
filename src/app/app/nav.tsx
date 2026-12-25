@@ -247,7 +247,7 @@ export function BottomNav({
     native
       ? { href: `/app/stores/${store!.id}/products`, label: "Products", icon: "products" }
       : store
-        ? { href: `/app/stores/${store.id}`, label: "Store", icon: "home", exact: true }
+        ? { href: `/app/stores/${store.id}`, label: "Store", icon: "storefront", exact: true }
         : { href: "/app/developers", label: "Developers", icon: "developers" },
   ];
   const inBar = [...left, ...right].map((i) => i.href);
