@@ -26,6 +26,7 @@ import {
   type BuyerOrderView,
   type LimitedBuyerOrderView,
 } from "@/server/modules/orders";
+import { requestReturnByToken } from "@/server/modules/order-returns";
 import { isDomainError } from "@/server/modules/errors";
 import { getPublicStoreBySlug } from "@/server/modules/stores";
 import { checkoutLimiters } from "@/server/security/public-limiters";
@@ -48,7 +49,17 @@ const linesSchema = z
   .min(1)
   .max(MAX_LINES);
 
-const quoteInput = z.object({ slug: slugSchema, lines: linesSchema });
+const couponSchema = short(40).optional();
+const optionIdSchema = short(40).optional();
+const quoteInput = z.object({
+  slug: slugSchema,
+  lines: linesSchema,
+  couponCode: couponSchema,
+  destination: z.object({ country: short(2), stateCode: short(4).optional(), postalCode: short(20).optional() }).optional(),
+  shippingOptionId: optionIdSchema,
+  paymentMethod: z.enum(["cod", "online"]).optional(),
+  contact: z.object({ email: short(254).optional(), phone: short(40).optional() }).optional(),
+});
 const placeInput = z.object({
   slug: slugSchema,
   idempotencyKey: short(128).refine((v) => v.length >= 8, "Too short."),
@@ -59,14 +70,25 @@ const placeInput = z.object({
     line2: short(200).optional(),
     city: short(100),
     state: short(100).optional(),
+    stateCode: short(4).optional(),
     postalCode: short(20),
     country: short(2),
   }),
   paymentMethod: z.enum(["cod", "online"]),
+  couponCode: couponSchema,
+  shippingOptionId: optionIdSchema,
   expectedTotalMinor: z.number().int().min(0).max(MAX_MINOR).optional(),
 });
 const lookupInput = z.object({ slug: slugSchema, orderNumber: z.union([z.number().int(), short(12)]), proof: short(254) });
 const tokenInput = z.object({ slug: slugSchema, token: short(64) });
+const returnRequestInput = z.object({
+  slug: slugSchema,
+  token: short(64),
+  items: z.array(z.object({ orderItemId: short(40), quantity: z.number().int().min(1).max(1000) })).min(1).max(30),
+  reason: z.string().max(500).refine((v) => !/[\u0000-\u0008\u000B-\u001F\u007F]/.test(v), "Remove control characters."),
+  resolution: z.enum(["refund", "exchange"]),
+  idempotencyKey: short(128).refine((v) => v.length >= 8, "Too short."),
+});
 
 async function limited(limiter: RateLimiter): Promise<boolean> {
   return limiter.takeAsync(clientIp(await headers()));
@@ -97,7 +119,9 @@ export async function quoteCartAction(input: unknown): Promise<PublicResult<Quot
   try {
     const store = await storeFor(p.data.slug);
     if (!store) return notFound;
-    return { ok: true, data: await quoteCart(await getDb(), store.id, p.data.lines) };
+    const { slug: _slug, lines, ...options } = p.data;
+    void _slug;
+    return { ok: true, data: await quoteCart(await getDb(), store.id, lines, options) };
   } catch (e) {
     return fail(e);
   }
@@ -148,7 +172,10 @@ export async function placeOrderAction(input: unknown): Promise<PublicResult<Pla
   }
 }
 
-export interface BuyerOrderDto extends Omit<LimitedBuyerOrderView, "placedAt" | "cancelledAt" | "timeline" | "paymentDeadline"> {
+export interface BuyerOrderDto extends Omit<LimitedBuyerOrderView, "placedAt" | "cancelledAt" | "timeline" | "paymentDeadline" | "deliveredAt" | "returns" | "returnPolicy"> {
+  deliveredAt: string | null;
+  returns: (Omit<BuyerOrderView["returns"][number], "createdAt"> & { createdAt: string })[];
+  returnPolicy: Omit<BuyerOrderView["returnPolicy"], "until"> & { until: string | null };
   /** Null on the guessable fallback lookup: it never returns the buyer's name or address. */
   contactName: string | null;
   shippingAddress: BuyerOrderView["shippingAddress"] | null;
@@ -169,6 +196,9 @@ function toDto(v: BuyerOrderView | LimitedBuyerOrderView): BuyerOrderDto {
     placedAt: v.placedAt.toISOString(),
     cancelledAt: v.cancelledAt?.toISOString() ?? null,
     paymentDeadline: v.paymentDeadline?.toISOString() ?? null,
+    deliveredAt: v.deliveredAt?.toISOString() ?? null,
+    returns: v.returns.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })),
+    returnPolicy: { ...v.returnPolicy, until: v.returnPolicy.until?.toISOString() ?? null },
     timeline: v.timeline.map((t) => ({ ...t, at: t.at.toISOString() })),
     testPaymentAvailable: v.paymentMethod === "online" && v.paymentStatus === "awaiting_payment" && v.status !== "cancelled" && fakeProviderAvailable(),
   };
@@ -189,6 +219,27 @@ export async function lookupOrderByTokenAction(input: unknown): Promise<PublicRe
 }
 
 const notFoundOrder: PublicResult<never> = { ok: false, code: "not_found", message: "We could not find an order with those details." };
+
+/**
+ * Buyer return request. The order link token is the proof (same as the order page); the service checks
+ * the merchant's return window and quantities, and a repeat with the same key returns the first request.
+ */
+export async function requestReturnAction(input: unknown): Promise<PublicResult<BuyerOrderDto>> {
+  if (!(await limited(checkoutLimiters.place))) return tooMany;
+  const p = returnRequestInput.safeParse(input);
+  if (!p.success) return badRequest;
+  try {
+    const store = await storeFor(p.data.slug);
+    if (!store) return notFoundOrder;
+    const db = await getDb();
+    const { slug: _slug, token, ...rest } = p.data;
+    void _slug;
+    await requestReturnByToken(db, store.id, token, rest);
+    return { ok: true, data: toDto(await getOrderByAccessToken(db, store.id, token)) };
+  } catch (e) {
+    return fail(e);
+  }
+}
 
 /**
  * FALLBACK for a buyer who lost the link: order number + the email or phone used at checkout. Strictly

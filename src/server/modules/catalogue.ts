@@ -72,9 +72,16 @@ const uuidSchema = z.uuid();
 const productStatusSchema = z.enum(["draft", "active", "archived"]);
 const description = z.string().trim().max(5000, "Description is too long.").refine(noControlChars, "Remove control characters from this text.");
 
+/** Tax classification code (HSN/SAC in India): digits only, as printed on invoices. */
+const hsnCode = z.string().trim().regex(/^[0-9]{2,8}$/, "Use 2 to 8 digits.").nullable().optional();
+/** Tax rate in basis points (1800 = 18%). Null = inherit. */
+const taxRateBp = z.number().int("Use up to two decimals.").min(0, "Cannot be negative.").max(10_000, "A rate cannot exceed 100%.").nullable().optional();
+
 const categoryInput = z.object({
   name: visibleText(2, 80, "Category name must be at least 2 characters."),
   slug: slugSchema.optional(),
+  hsnCode,
+  taxRateBp,
 });
 export type CategoryInput = z.input<typeof categoryInput>;
 
@@ -85,6 +92,8 @@ const productInput = z.object({
   status: productStatusSchema.default("draft"),
   basePriceMinor: minorAmount,
   categoryId: uuidSchema.nullable().optional(),
+  hsnCode,
+  taxRateBp,
 });
 export type ProductInput = z.input<typeof productInput>;
 const productPatch = productInput.partial();
@@ -95,6 +104,8 @@ const variantInput = z.object({
   optionValues: optionValuesSchema.default({}),
   priceOverrideMinor: minorAmount.nullable().optional(),
   trackStock: z.boolean().default(true),
+  /** Shipping weight of one unit, grams. Null = not entered. */
+  weightGrams: z.number().int("Use whole grams.").min(1, "Weight must be above zero.").max(1_000_000, "Weight is too large.").nullable().optional(),
   allowNegative: z.boolean().default(false),
   initialStock: z.number().int("Stock must be a whole number.").min(0, "Opening stock cannot be negative.").max(1_000_000).default(0),
 });
@@ -215,7 +226,7 @@ export async function createCategory(db: Db, ctx: TenantContext, storeId: string
     return await db.transaction(async (tx) => {
       const [row] = await tx
         .insert(categories)
-        .values({ tenantId: ctx.tenantId, storeId, name: data.name, slug })
+        .values({ tenantId: ctx.tenantId, storeId, name: data.name, slug, hsnCode: data.hsnCode ?? null, taxRateBp: data.taxRateBp ?? null })
         .returning();
       await audit(tx, ctx, storeId, "category.created", "category", row!.id, { slug });
       return row!;
@@ -241,7 +252,13 @@ export async function updateCategory(
     return await db.transaction(async (tx) => {
       const [row] = await tx
         .update(categories)
-        .set({ ...(data.name !== undefined && { name: data.name }), ...(data.slug !== undefined && { slug: data.slug }), updatedAt: new Date() })
+        .set({
+          ...(data.name !== undefined && { name: data.name }),
+          ...(data.slug !== undefined && { slug: data.slug }),
+          ...(data.hsnCode !== undefined && { hsnCode: data.hsnCode }),
+          ...(data.taxRateBp !== undefined && { taxRateBp: data.taxRateBp }),
+          updatedAt: new Date(),
+        })
         .where(and(eq(categories.tenantId, ctx.tenantId), eq(categories.storeId, storeId), eq(categories.id, categoryId)))
         .returning();
       if (!row) throw new DomainError("not_found", "Category not found.");
@@ -336,6 +353,8 @@ export async function createProduct(db: Db, ctx: TenantContext, storeId: string,
           status: data.status,
           basePriceMinor: data.basePriceMinor,
           currency: store.currency!,
+          hsnCode: data.hsnCode ?? null,
+          taxRateBp: data.taxRateBp ?? null,
         })
         .returning();
       await audit(tx, ctx, storeId, "product.created", "product", row!.id, { slug, status: row!.status });
@@ -366,6 +385,8 @@ export async function updateProduct(
     ...(data.status !== undefined && { status: data.status }),
     ...(data.basePriceMinor !== undefined && { basePriceMinor: data.basePriceMinor }),
     ...(data.categoryId !== undefined && { categoryId: data.categoryId }),
+    ...(data.hsnCode !== undefined && { hsnCode: data.hsnCode }),
+    ...(data.taxRateBp !== undefined && { taxRateBp: data.taxRateBp }),
     updatedAt: new Date(),
   };
   try {
@@ -380,6 +401,7 @@ export async function updateProduct(
         fields: Object.keys(data),
         ...(data.status && data.status !== existing.status && { statusFrom: existing.status, statusTo: data.status }),
         ...(data.basePriceMinor !== undefined && { basePriceMinorFrom: existing.basePriceMinor, basePriceMinorTo: data.basePriceMinor }),
+        ...(data.taxRateBp !== undefined && data.taxRateBp !== existing.taxRateBp && { taxRateBpFrom: existing.taxRateBp, taxRateBpTo: data.taxRateBp }),
       });
       return row;
     });
@@ -574,6 +596,7 @@ export async function createVariant(
           optionValues: data.optionValues,
           priceOverrideMinor: data.priceOverrideMinor ?? null,
           trackStock: data.trackStock,
+          weightGrams: data.weightGrams ?? null,
         })
         .returning();
       const [inventory] = await tx
@@ -645,6 +668,7 @@ export async function updateVariant(
           ...(data.optionValues !== undefined && { optionValues: data.optionValues }),
           ...(data.priceOverrideMinor !== undefined && { priceOverrideMinor: data.priceOverrideMinor }),
           ...(data.trackStock !== undefined && { trackStock: data.trackStock }),
+          ...(data.weightGrams !== undefined && { weightGrams: data.weightGrams }),
           updatedAt: new Date(),
         })
         .where(and(eq(variants.tenantId, ctx.tenantId), eq(variants.storeId, storeId), eq(variants.id, existing.id)))

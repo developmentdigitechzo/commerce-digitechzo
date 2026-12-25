@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { removeFromCart, setCartQuantity, useCart, useHydrated, MAX_CART_QUANTITY } from "@/lib/cart-storage";
+import { removeFromCart, setCartQuantity, useCart, useCouponCode, useHydrated, MAX_CART_QUANTITY } from "@/lib/cart-storage";
 import { formatMinor } from "@/lib/money";
 import type { Quote, QuoteLine } from "@/server/modules/order-quote";
 import { PlaceholderTile, SfButtonLink, SfImage, makeHref, type SfClientContext, type SfImageData } from "../parts";
 import { cartImagesAction } from "@/server/actions/studio";
+import { CouponBox } from "./coupon-box";
 import { QuoteTotals } from "./money-summary";
 import { useQuote } from "./use-quote";
 
@@ -19,7 +20,8 @@ export function noMethods(q: Quote) {
 export function CartView({ ctx: base }: { ctx: SfClientContext }) {
   const ctx = { ...base, href: makeHref(base.basePath) };
   const { lines } = useCart(ctx.slug);
-  const { state, refresh } = useQuote(ctx.slug, lines);
+  const coupon = useCouponCode(ctx.slug);
+  const { state, refresh } = useQuote(ctx.slug, lines, coupon ? { couponCode: coupon } : {});
   const images = useCartImages(ctx.slug, lines.map((l) => l.variantId));
   const hydrated = useHydrated();
 
@@ -76,6 +78,9 @@ export function CartView({ ctx: base }: { ctx: SfClientContext }) {
               <QuoteTotals quote={quote} />
             </div>
             {busy && <p className="mt-2 text-xs text-sf-muted">Updating prices…</p>}
+            <div className="mt-4">
+              <CouponBox slug={ctx.slug} quote={quote} code={coupon} busy={busy} />
+            </div>
             <div className="mt-5 flex flex-col gap-3">
               {noMethods(quote) ? (
                 <p className="text-sm text-sf-text" data-testid="no-payment-note">

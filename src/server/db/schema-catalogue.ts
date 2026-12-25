@@ -51,12 +51,16 @@ export const categories = pgTable(
     storeId: uuid("store_id").notNull(),
     name: text("name").notNull(),
     slug: text("slug").notNull(),
+    /** Optional tax classification (HSN/SAC in India) and tax rate (basis points) for products in this category. */
+    hsnCode: text("hsn_code"),
+    taxRateBp: integer("tax_rate_bp"),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     storeFk(t, "categories_store_fk"),
+    check("categories_tax_rate", sql`${t.taxRateBp} is null or ${t.taxRateBp} between 0 and 10000`),
     unique("categories_tenant_store_id_key").on(t.tenantId, t.storeId, t.id),
     unique("categories_store_slug_key").on(t.storeId, t.slug),
   ],
@@ -76,11 +80,15 @@ export const products = pgTable(
     /** Integer minor units of `currency` (e.g. paise, cents). */
     basePriceMinor: integer("base_price_minor").notNull(),
     currency: text("currency").notNull(),
+    /** Optional: overrides the category's HSN code / tax rate. Null = inherit (category, then store default). */
+    hsnCode: text("hsn_code"),
+    taxRateBp: integer("tax_rate_bp"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     storeFk(t, "products_store_fk"),
+    check("products_tax_rate", sql`${t.taxRateBp} is null or ${t.taxRateBp} between 0 and 10000`),
     foreignKey({
       name: "products_category_fk",
       columns: [t.tenantId, t.storeId, t.categoryId],
@@ -107,6 +115,8 @@ export const variants = pgTable(
     /** Null = use the product's base price. Integer minor units. */
     priceOverrideMinor: integer("price_override_minor"),
     trackStock: boolean("track_stock").notNull().default(true),
+    /** Shipping weight of one unit in grams. Null = not entered (weight-based rates are then not offered). */
+    weightGrams: integer("weight_grams"),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -120,6 +130,7 @@ export const variants = pgTable(
     }),
     unique("variants_tenant_store_id_key").on(t.tenantId, t.storeId, t.id),
     unique("variants_store_sku_key").on(t.storeId, t.sku),
+    check("variants_weight_positive", sql`${t.weightGrams} is null or ${t.weightGrams} between 1 and 1000000`),
     check("variants_price_non_negative", sql`${t.priceOverrideMinor} is null or ${t.priceOverrideMinor} >= 0`),
     index("variants_product_idx").on(t.tenantId, t.storeId, t.productId),
   ],

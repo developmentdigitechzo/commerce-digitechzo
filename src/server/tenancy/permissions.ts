@@ -37,6 +37,11 @@ export const actions = [
   "seo.manage",
   "analytics.read",
   "analytics.operational",
+  "discounts.read",
+  "discounts.manage",
+  "commerce.manage",
+  "orders.create",
+  "returns.manage",
   "media.manage",
   "creative.use",
   "storefront.design",
@@ -137,6 +142,17 @@ for (const r of ["admin", "manager"] as const) {
 /* Buyer accounts: the customer list holds personal data, so analysts (numbers only) are left out. Moderation is a publishing decision. */
 for (const r of ["admin", "manager", "staff"] as const) (matrix[r] as Set<Action>).add("customers.read");
 for (const r of ["admin", "manager"] as const) (matrix[r] as Set<Action>).add("reviews.moderate");
+/* Commerce essentials. Coupons, delivery zones and tax change what every buyer pays: owner, admin, manager only. */
+for (const r of ["admin", "manager"] as const) {
+  (matrix[r] as Set<Action>).add("discounts.manage");
+  (matrix[r] as Set<Action>).add("commerce.manage");
+}
+for (const r of ["admin", "manager", "staff", "analyst"] as const) (matrix[r] as Set<Action>).add("discounts.read");
+/* Staff take phone orders and handle returned parcels; recording a refund still needs orders.refund. */
+for (const r of ["admin", "manager", "staff"] as const) {
+  (matrix[r] as Set<Action>).add("orders.create");
+  (matrix[r] as Set<Action>).add("returns.manage");
+}
 
 export interface TenantContext {
   userId: string;

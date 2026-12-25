@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type FormEvent } from "react";
-import { clearCart, getCheckoutKey, useCart, useHydrated } from "@/lib/cart-storage";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { clearCart, getCheckoutKey, useCart, useCouponCode, useHydrated } from "@/lib/cart-storage";
+import { indiaStateName, indiaStates } from "@/lib/india-states";
 import { formatMinor } from "@/lib/money";
 import { countryOptions } from "@/lib/locale-options";
 import { placeOrderAction } from "@/server/actions/checkout";
 import { SfButtonLink, makeHref, type SfClientContext } from "../parts";
 import { noMethods } from "./cart-view";
+import { CouponBox } from "./coupon-box";
 import { SfField, SfInput, sfInput } from "./fields";
 import { QuoteTotals } from "./money-summary";
 import { useQuote } from "./use-quote";
@@ -22,23 +24,57 @@ export interface CheckoutPrefill {
   addresses: { id: string; recipientName: string; line1: string; line2: string; city: string; state: string; postalCode: string; country: string; isDefault: boolean }[];
 }
 
+function stateCodeOf(state: string | null | undefined): string {
+  const v = (state ?? "").trim().toLowerCase();
+  if (!v) return "";
+  return indiaStates.find((st) => st.code.toLowerCase() === v || st.name.toLowerCase() === v)?.code ?? "";
+}
+
 export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill }: { ctx: SfClientContext; defaultCountry: string; onlineIsTest: boolean; prefill?: CheckoutPrefill }) {
   const ctx = { ...base, href: makeHref(base.basePath) };
   const router = useRouter();
   const { lines } = useCart(ctx.slug);
   const hydrated = useHydrated();
-  const { state, replace } = useQuote(ctx.slug, lines);
+  const coupon = useCouponCode(ctx.slug);
+  const saved = prefill?.addresses ?? [];
+  const first = saved.find((a) => a.isDefault) ?? saved[0];
+  const [country, setCountry] = useState(first?.country ?? defaultCountry);
+  const [stateCode, setStateCode] = useState(() => stateCodeOf(first?.state));
+  const [postal, setPostal] = useState(first?.postalCode ?? "");
+  const [postalForQuote, setPostalForQuote] = useState((first?.postalCode ?? "").trim());
+  const [shippingChoice, setShippingChoice] = useState("");
+  const [method, setMethod] = useState<"cod" | "online" | "">("");
+  // Re-price a moment after the shopper stops typing the postal code, not on every key.
+  useEffect(() => {
+    const t = setTimeout(() => setPostalForQuote(postal.trim()), 450);
+    return () => clearTimeout(t);
+  }, [postal]);
+  const { state, replace, refresh } = useQuote(ctx.slug, lines, {
+    ...(coupon ? { couponCode: coupon } : {}),
+    destination: { country, ...(country === "IN" && stateCode ? { stateCode } : {}), ...(postalForQuote ? { postalCode: postalForQuote } : {}) },
+    ...(shippingChoice ? { shippingOptionId: shippingChoice } : {}),
+    ...(method ? { paymentMethod: method } : {}),
+  });
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [errors, setErrors] = useState<Fields>({});
-  const [method, setMethod] = useState<"cod" | "online" | "">("");
   const submitting = useRef(false);
   // Saved addresses of a signed-in shopper only fill the form; every field stays editable.
-  const saved = prefill?.addresses ?? [];
   const [addressId, setAddressId] = useState<string>(() => (saved.find((a) => a.isDefault) ?? saved[0])?.id ?? "");
   const addr = saved.find((a) => a.id === addressId);
+  // Choosing a saved address fills the controlled fields so shipping and tax are quoted for it.
+  const chooseAddress = (id: string) => {
+    setAddressId(id);
+    const next = saved.find((a) => a.id === id);
+    if (!next) return;
+    setCountry(next.country ?? defaultCountry);
+    setPostal(next.postalCode ?? "");
+    setPostalForQuote((next.postalCode ?? "").trim());
+    setStateCode(stateCodeOf(next.state));
+    setShippingChoice("");
+  };
 
   if (!hydrated) return <p role="status" className="text-sf-muted">Loading checkout…</p>;
   if (lines.length === 0 && !done) {
@@ -61,7 +97,10 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
 
   const methods = quote.paymentMethods;
   const chosen = method && methods[method] ? method : methods.cod ? "cod" : methods.online ? "online" : "";
-  const blocked = noMethods(quote) || !quote.orderable;
+  const ship = quote.shipping;
+  const undeliverable = ship.status === "undeliverable";
+  const blocked = noMethods(quote) || !quote.orderable || ship.status !== "ok" || Boolean(coupon && !quote.coupon && quote.couponError);
+  const quoting = state.status === "loading";
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -80,8 +119,18 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
         idempotencyKey: getCheckoutKey(ctx.slug),
         lines,
         customer: { name: s("name"), email: opt("email"), phone: opt("phone"), marketingConsent: fd.get("marketingConsent") === "on" },
-        shippingAddress: { line1: s("line1"), line2: opt("line2"), city: s("city"), state: opt("state"), postalCode: s("postalCode"), country: s("country") },
+        shippingAddress: {
+          line1: s("line1"),
+          line2: opt("line2"),
+          city: s("city"),
+          state: country === "IN" ? (indiaStateName(stateCode) ?? undefined) : opt("state"),
+          ...(country === "IN" && stateCode ? { stateCode } : {}),
+          postalCode: s("postalCode"),
+          country,
+        },
         paymentMethod: chosen,
+        ...(quote.coupon ? { couponCode: quote.coupon.code } : {}),
+        ...(ship.selectedId ? { shippingOptionId: ship.selectedId } : {}),
         expectedTotalMinor: quote.totalMinor,
       });
       if (res.ok) {
@@ -102,6 +151,7 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
       } else {
         setMessage(res.message);
         if (res.fieldErrors) setErrors(res.fieldErrors);
+        if (res.fieldErrors?.couponCode) refresh();
       }
     } catch {
       setMessage("We could not reach the store. Check your connection and try again. Your order was not placed unless you see a confirmation.");
@@ -157,7 +207,7 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
             {saved.length > 0 && (
               <div className="sm:col-span-2">
                 <SfField label="Use a saved address" name="savedAddress">
-                  <select id="savedAddress" value={addressId} onChange={(ev) => setAddressId(ev.target.value)} className={sfInput} data-testid="saved-address">
+                  <select id="savedAddress" value={addressId} onChange={(ev) => chooseAddress(ev.target.value)} className={sfInput} data-testid="saved-address">
                     {saved.map((a) => (
                       <option key={a.id} value={a.id}>{a.recipientName}, {a.line1}, {a.city}{a.isDefault ? " (default)" : ""}</option>
                     ))}
@@ -179,19 +229,88 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
             <SfField label="City" name="city" error={e("shippingAddress.city")}>
               <SfInput name="city" autoComplete="address-level2" maxLength={100} required defaultValue={addr?.city} error={e("shippingAddress.city")} />
             </SfField>
-            <SfField label="State / region (optional)" name="state" error={e("shippingAddress.state")}>
-              <SfInput name="state" autoComplete="address-level1" maxLength={100} defaultValue={addr?.state} error={e("shippingAddress.state")} />
-            </SfField>
+            {country === "IN" ? (
+              <SfField label="State" name="stateCode" error={e("shippingAddress.state")}>
+                <select
+                  id="stateCode"
+                  name="stateCode"
+                  value={stateCode}
+                  onChange={(ev) => {
+                    setStateCode(ev.target.value);
+                    setShippingChoice("");
+                  }}
+                  autoComplete="address-level1"
+                  aria-invalid={e("shippingAddress.state") ? true : undefined}
+                  className={sfInput}
+                  data-testid="state-select"
+                >
+                  <option value="">Choose a state</option>
+                  {indiaStates.map((st) => (
+                    <option key={st.code} value={st.code}>{st.name}</option>
+                  ))}
+                </select>
+              </SfField>
+            ) : (
+              <SfField label="State / region (optional)" name="state" error={e("shippingAddress.state")}>
+                <SfInput name="state" autoComplete="address-level1" maxLength={100} defaultValue={addr?.state} error={e("shippingAddress.state")} />
+              </SfField>
+            )}
             <SfField label="Postal code" name="postalCode" error={e("shippingAddress.postalCode")}>
-              <SfInput name="postalCode" autoComplete="postal-code" maxLength={20} required defaultValue={addr?.postalCode} error={e("shippingAddress.postalCode")} />
+              <SfInput
+                name="postalCode"
+                autoComplete="postal-code"
+                maxLength={20}
+                required
+                value={postal}
+                onChange={(ev) => {
+                  setPostal(ev.target.value);
+                  setShippingChoice("");
+                }}
+                onBlur={() => setPostalForQuote(postal.trim())}
+                error={e("shippingAddress.postalCode")}
+              />
             </SfField>
             <SfField label="Country" name="country" error={e("shippingAddress.country")}>
-              <select id="country" name="country" defaultValue={addr?.country ?? defaultCountry} autoComplete="country" className={sfInput}>
+              <select
+                id="country"
+                name="country"
+                value={country}
+                onChange={(ev) => {
+                  setCountry(ev.target.value);
+                  setStateCode("");
+                  setShippingChoice("");
+                }}
+                autoComplete="country"
+                className={sfInput}
+              >
                 {countryOptions.map((c) => (
                   <option key={c.code} value={c.code}>{c.name}</option>
                 ))}
               </select>
             </SfField>
+          </fieldset>
+
+          <fieldset className="flex flex-col gap-3" data-testid="delivery-methods">
+            <legend className="mb-1 font-sf-display text-xl text-sf-text">Delivery</legend>
+            {undeliverable ? (
+              <p role="alert" className="rounded-sf border border-sf-border bg-sf-surface px-4 py-3 text-sm text-sf-text" data-testid="undeliverable-note">
+                We do not deliver to this address yet. Check the country, state and postal code, or contact {ctx.storeName}.
+              </p>
+            ) : ship.status === "address_needed" ? (
+              <p className="text-sm text-sf-muted">Enter your address to see delivery options.</p>
+            ) : (
+              ship.options.map((o) => (
+                <PayOption
+                  key={o.id}
+                  id={`ship-${o.id}`}
+                  group="shippingOption"
+                  checked={ship.selectedId === o.id}
+                  onSelect={() => setShippingChoice(o.id)}
+                  title={`${o.name} · ${o.priceMinor === 0 ? "No charge" : formatMinor(o.priceMinor, quote.currency)}`}
+                  body={[o.etaText, o.kind === "pickup" ? "Collect it from the store." : null, o.codFeeMinor > 0 ? `Cash on delivery adds ${formatMinor(o.codFeeMinor, quote.currency)}.` : null].filter(Boolean).join(" ")}
+                />
+              ))
+            )}
           </fieldset>
 
           <fieldset className="flex flex-col gap-3">
@@ -220,6 +339,8 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
           <div>
             <button
               type="submit"
+              // Not disabled while the total refreshes (a click in that half second would do nothing): the
+              // server prices the order again and answers with the new total if it differs.
               disabled={busy || blocked || !chosen}
               aria-disabled={busy || blocked || !chosen}
               data-testid="place-order"
@@ -248,6 +369,9 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
           <div className="mt-4 border-t border-sf-border pt-4" aria-live="polite">
             <QuoteTotals quote={quote} />
           </div>
+          <div className="mt-4">
+            <CouponBox slug={ctx.slug} quote={quote} code={coupon} busy={quoting} />
+          </div>
           <Link href={ctx.href("/cart")} className="mt-4 inline-flex min-h-11 items-center text-sm underline text-sf-text">Edit cart</Link>
         </aside>
       </div>
@@ -255,13 +379,13 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
   );
 }
 
-function PayOption({ id, checked, onSelect, title, body }: { id: string; checked: boolean; onSelect: () => void; title: string; body: string }) {
+function PayOption({ id, checked, onSelect, title, body, group = "paymentMethod" }: { id: string; checked: boolean; onSelect: () => void; title: string; body: string; group?: string }) {
   return (
     <label htmlFor={id} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-sf border border-sf-border bg-sf-bg p-4 has-[:checked]:border-sf-primary has-[:checked]:ring-1 has-[:checked]:ring-sf-primary">
-      <input id={id} type="radio" name="paymentMethod" checked={checked} onChange={onSelect} className="mt-1 h-5 w-5 shrink-0" />
+      <input id={id} type="radio" name={group} checked={checked} onChange={onSelect} className="mt-1 h-5 w-5 shrink-0" />
       <span>
         <span className="block text-sm font-medium text-sf-text">{title}</span>
-        <span className="block text-sm text-sf-muted">{body}</span>
+        {body && <span className="block text-sm text-sf-muted">{body}</span>}
       </span>
     </label>
   );

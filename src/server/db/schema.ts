@@ -435,6 +435,7 @@ export * from "./schema-platform";
 export * from "./schema-limits";
 export * from "./schema-account";
 export * from "./schema-design";
+export * from "./schema-commerce";
 export * from "./schema-connectors";
 export * from "./schema-assistant";
 export * from "./schema-media";

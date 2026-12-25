@@ -12,30 +12,53 @@
  * taken atomically through the shared ledger path, so the last unit can be sold only once.
  */
 import { createHash } from "node:crypto";
-import { and, asc, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
+import { indiaStateName, isIndiaStateCode } from "@/lib/india-states";
+import { formatMinor } from "@/lib/money";
+import { appBaseUrl } from "@/server/email/links";
+import { oneLine } from "@/server/email/templates";
 import { z } from "zod";
 import type { Db } from "@/server/db/factory";
 import {
+  products,
+  variants,
   orderEvents,
   orderItems,
+  orderReturnItems,
+  orderReturns,
+  orderTaxLines,
   orders,
   payments,
   storeCommerceSettings,
   storeCustomers,
   stores,
+  type InvoiceSeller,
   type Order,
   type OrderEvent,
   type OrderItem,
+  type OrderNote,
+  type OrderReturn,
+  type OrderReturnItem,
+  type OrderShippingMethod,
+  type OrderTaxLine,
+  type Refund,
   type OrderStatus,
   type Payment,
   type ShippingAddress,
   type StoreCustomer,
 } from "@/server/db/schema";
 import { getPaymentProvider, onlinePaymentProviderId } from "@/server/payments";
-import { randomToken, safeEqual, sha256 } from "@/server/security/crypto";
+import { randomToken } from "@/server/security/crypto";
+import { findOrderByAccessToken, hashAccessToken, lookupNotFound, nativeStoreRow } from "./order-access";
+import { listReturnsForOrder, returnEligibility, type ReturnEligibility, type ReturnWithItems } from "./order-returns";
 import { authorize, type TenantContext } from "@/server/tenancy/permissions";
 import { applyStockDelta } from "./catalogue";
+import { redeemDiscountInTx } from "./discounts";
+import { enqueueEmail } from "./email-outbox";
 import { DomainError } from "./errors";
+import { listOrderNotes } from "./order-notes";
+import { listRefundsForOrder, recordRefundInTx, storeMailInfo } from "./order-refunds";
+import { summarizeTax } from "./pricing-engine";
 import {
   MAX_MINOR,
   appendOrderEvent,
@@ -59,6 +82,7 @@ import {
   methodsAvailable,
   priceCart,
   type Quote,
+  type StoreForOrders,
 } from "./order-quote";
 import { assertTransition, orderTransitions, paymentTransitions } from "./state-machines";
 import { bumpCounter } from "./usage";
@@ -108,6 +132,8 @@ const addressInput = z.object({
     .trim()
     .toUpperCase()
     .regex(/^[A-Z]{2}$/, "Use a 2-letter country code."),
+  /** India: the state/UT code from the checkout list. */
+  stateCode: z.preprocess(blankToUndefined, z.string().trim().toUpperCase().max(10).optional()),
 });
 
 const placeOrderInput = z.object({
@@ -124,8 +150,48 @@ const placeOrderInput = z.object({
   paymentMethod: z.enum(["cod", "online"], { error: "Choose a payment method." }),
   /** Optional: the total the buyer saw. A different server total refuses the order instead of charging more. */
   expectedTotalMinor: z.number().int().min(0).max(MAX_MINOR).optional(),
+  /** Optional coupon code. A code that cannot be applied refuses the order (the buyer is never charged more silently). */
+  couponCode: z.preprocess(blankToUndefined, z.string().trim().max(64).optional()),
+  /** The delivery method the buyer chose (rate id, "flat" or "pickup"). Omitted = the cheapest valid method. */
+  shippingOptionId: z.preprocess(blankToUndefined, z.string().trim().max(40).optional()),
 });
 export type PlaceOrderInput = z.input<typeof placeOrderInput>;
+export type ManualOrderInput = Omit<PlaceOrderInput, "storeId" | "paymentMethod" | "expectedTotalMinor">;
+
+/** Who is creating the order: a shopper on the storefront, or staff entering a phone / WhatsApp order. */
+type Origin = { kind: "storefront" } | { kind: "manual"; ctx: TenantContext };
+
+/** Staff-entered orders work for any native store of the tenant that has a currency (it need not be published). */
+async function loadManualStore(db: Db, ctx: TenantContext, storeId: string): Promise<StoreForOrders> {
+  const store = await merchantNativeStore(db, ctx, storeId);
+  if (!store.currency) throw new DomainError("unavailable", "Set the store currency before creating orders.");
+  if (store.status === "archived") throw new DomainError("unavailable", "This store is archived.");
+  return { id: store.id, tenantId: store.tenantId, currency: store.currency, country: store.country, name: store.name, slug: store.slug, timezone: store.timezone };
+}
+
+export interface SellableVariant {
+  variantId: string;
+  label: string;
+  unitPriceMinor: number;
+}
+
+/** Items staff can put on a manual order: active products, non-archived variants. Bounded; prices are for display, priceCart decides. */
+export async function listSellableVariants(db: Db, ctx: TenantContext, storeId: string, limit = 300): Promise<SellableVariant[]> {
+  authorize(ctx, "orders.create");
+  await merchantNativeStore(db, ctx, storeId);
+  const rows = await db
+    .select({ variantId: variants.id, productName: products.name, title: variants.title, sku: variants.sku, base: products.basePriceMinor, override: variants.priceOverrideMinor })
+    .from(variants)
+    .innerJoin(products, and(eq(products.tenantId, variants.tenantId), eq(products.storeId, variants.storeId), eq(products.id, variants.productId)))
+    .where(and(eq(variants.tenantId, ctx.tenantId), eq(variants.storeId, storeId), isNull(variants.archivedAt), eq(products.status, "active")))
+    .orderBy(asc(products.name), asc(variants.title))
+    .limit(Math.min(Math.max(limit, 1), 300));
+  return rows.map((r) => ({
+    variantId: r.variantId,
+    label: `${r.productName}${r.title && r.title.toLowerCase() !== "default" ? ` (${r.title})` : ""} · ${r.sku}`,
+    unitPriceMinor: r.override ?? r.base,
+  }));
+}
 
 /* ----------------------------------------------------------- place order */
 
@@ -144,9 +210,8 @@ export interface PlacedOrder {
 
 /** 24 random bytes = 192 bits, 32 URL-safe characters. */
 const ACCESS_TOKEN_BYTES = 24;
-const ACCESS_TOKEN_SHAPE = /^[A-Za-z0-9_-]{32}$/;
 const newAccessToken = () => randomToken(ACCESS_TOKEN_BYTES);
-export const hashAccessToken = (token: string) => sha256(`order-access:${token}`);
+export { hashAccessToken };
 
 async function loadPlaced(db: Db, order: Order, replayed: boolean, accessToken: string): Promise<PlacedOrder> {
   const items = await db
@@ -236,7 +301,31 @@ async function upsertCustomer(
  * not at all. Rate limiting belongs to the calling route.
  */
 export async function placeOrder(db: Db, input: PlaceOrderInput): Promise<PlacedOrder> {
+  return placeOrderFrom(db, input, { kind: "storefront" });
+}
+
+/**
+ * Staff-entered order (phone, WhatsApp, walk-in). Same pricing (priceCart), same stock rules, same
+ * idempotency as the storefront. Payment is always "pay on delivery / collect later": staff mark the
+ * money as received on the order when it arrives.
+ */
+export async function createManualOrder(db: Db, ctx: TenantContext, storeId: string, input: ManualOrderInput): Promise<PlacedOrder> {
+  authorize(ctx, "orders.create");
+  await merchantNativeStore(db, ctx, storeId);
+  return placeOrderFrom(db, { ...input, storeId, paymentMethod: "cod" }, { kind: "manual", ctx });
+}
+
+async function placeOrderFrom(db: Db, input: PlaceOrderInput, origin: Origin): Promise<PlacedOrder> {
   const data = parse(placeOrderInput, input);
+  const resolveStore = (d: Db) => (origin.kind === "manual" ? loadManualStore(d, origin.ctx, data.storeId) : loadOrderableStore(d, data.storeId));
+  const actor = origin.kind === "manual" ? ({ type: "user", id: origin.ctx.userId } as const) : ({ type: "buyer" } as const);
+  // India: a state typed as its code ("MH") counts as the chosen state.
+  const country = data.shippingAddress.country;
+  const typedState = (data.shippingAddress.state ?? "").trim().toUpperCase();
+  const stateCode = country === "IN" ? (data.shippingAddress.stateCode ?? (isIndiaStateCode(typedState) ? typedState : undefined)) : undefined;
+  if (stateCode !== undefined && !isIndiaStateCode(stateCode)) {
+    throw new DomainError("validation", "Please correct the highlighted fields.", { "shippingAddress.state": "Choose your state from the list." });
+  }
   const lines = mergeCartLines(data.lines);
   const requestHash = createHash("sha256")
     .update(
@@ -245,24 +334,26 @@ export async function placeOrder(db: Db, input: PlaceOrderInput): Promise<Placed
         c: [data.customer.name, data.customer.email ?? null, data.customer.phone ?? null],
         a: data.shippingAddress,
         m: data.paymentMethod,
+        ...(data.couponCode ? { k: data.couponCode.toUpperCase() } : {}),
+        ...(data.shippingOptionId ? { s: data.shippingOptionId } : {}),
       }),
     )
     .digest("hex");
 
   const replay = await findByIdempotencyKey(db, data.storeId, data.idempotencyKey, requestHash);
   if (replay) return replay;
-  await loadOrderableStore(db, data.storeId); // fail fast with a clear reason (draft, paused, closed)
+  await resolveStore(db); // fail fast with a clear reason (draft, paused, closed)
   const accessToken = newAccessToken();
 
   try {
     return await db.transaction(async (tx) => {
       const t = asDb(tx);
       const now = new Date();
-      const store = await loadOrderableStore(t, data.storeId);
+      const store = await resolveStore(t);
       const scope = { tenantId: store.tenantId, storeId: store.id };
       const settings = await ensureCommerceSettings(t, store.tenantId, store.id);
 
-      const available = methodsAvailable(settings);
+      const available = origin.kind === "manual" ? { cod: true, online: false } : methodsAvailable(settings);
       if (data.paymentMethod === "cod" && !available.cod) {
         throw new DomainError("validation", "Cash on delivery is not offered by this store.", { paymentMethod: "Choose another payment method." });
       }
@@ -270,8 +361,32 @@ export async function placeOrder(db: Db, input: PlaceOrderInput): Promise<Placed
         throw new DomainError("unavailable", "Online payment is not available for this store.", { paymentMethod: "Choose another payment method." });
       }
 
-      const quote = await priceCart(t, store, settings, lines);
+      if (settings.taxMode === "gst_india" && country === "IN" && !stateCode) {
+        throw new DomainError("validation", "Please correct the highlighted fields.", { "shippingAddress.state": "Choose your state from the list." });
+      }
+      const quoteOpts = {
+        couponCode: data.couponCode,
+        destination: { country, stateCode, postalCode: data.shippingAddress.postalCode },
+        shippingOptionId: data.shippingOptionId,
+        paymentMethod: data.paymentMethod,
+        contact: { email: data.customer.email ?? null, phone: data.customer.phone ?? null },
+        now,
+      };
+      const quote = await priceCart(t, store, settings, lines, quoteOpts);
       if (!quote.orderable) throw new CartNotOrderableError(quote);
+      if (data.couponCode && !quote.coupon) {
+        const message = quote.couponError ?? "This code is not valid.";
+        throw new DomainError("validation", message, { couponCode: message });
+      }
+      if (quote.shipping.status !== "ok") {
+        const message = "We do not deliver to this address yet.";
+        throw new DomainError("validation", message, { "shippingAddress.postalCode": message });
+      }
+      if (data.shippingOptionId && quote.shipping.selectedId !== data.shippingOptionId) {
+        throw new CartNotOrderableError(quote, "That delivery method is not available for this address. Choose a delivery method and try again.");
+      }
+      const chosen = quote.shipping.options.find((o) => o.id === quote.shipping.selectedId)!;
+      const shippingMethod: OrderShippingMethod = { id: chosen.id, kind: chosen.kind, name: chosen.name, etaText: chosen.etaText };
       if (data.expectedTotalMinor !== undefined && data.expectedTotalMinor !== quote.totalMinor) {
         throw new CartNotOrderableError(quote, "The price changed since you last saw it. Review the new total and try again.");
       }
@@ -293,7 +408,7 @@ export async function placeOrder(db: Db, input: PlaceOrderInput): Promise<Placed
             actorType: "system",
           });
         } catch (e) {
-          if (e instanceof DomainError && e.code === "conflict") throw new CartNotOrderableError(await priceCart(t, store, settings, lines));
+          if (e instanceof DomainError && e.code === "conflict") throw new CartNotOrderableError(await priceCart(t, store, settings, lines, quoteOpts));
           throw e;
         }
       }
@@ -315,9 +430,9 @@ export async function placeOrder(db: Db, input: PlaceOrderInput): Promise<Placed
         line1: data.shippingAddress.line1,
         ...(data.shippingAddress.line2 && { line2: data.shippingAddress.line2 }),
         city: data.shippingAddress.city,
-        ...(data.shippingAddress.state && { state: data.shippingAddress.state }),
+        ...(stateCode ? { state: indiaStateName(stateCode) ?? stateCode, stateCode } : data.shippingAddress.state ? { state: data.shippingAddress.state } : {}),
         postalCode: data.shippingAddress.postalCode,
-        country: data.shippingAddress.country,
+        country,
       };
       const [order] = await t
         .insert(orders)
@@ -334,6 +449,12 @@ export async function placeOrder(db: Db, input: PlaceOrderInput): Promise<Placed
           totalMinor: quote.totalMinor,
           taxRateBp: quote.taxRateBp,
           taxInclusive: quote.taxInclusive,
+          discountMinor: quote.discountMinor,
+          discountCode: quote.coupon?.code ?? null,
+          codFeeMinor: quote.codFeeMinor,
+          shippingMethod,
+          source: origin.kind === "manual" ? "manual" : "storefront",
+          createdByUserId: origin.kind === "manual" ? origin.ctx.userId : null,
           customerId: customer.id,
           contactName: data.customer.name,
           contactEmail: data.customer.email ?? null,
@@ -361,9 +482,40 @@ export async function placeOrder(db: Db, input: PlaceOrderInput): Promise<Placed
             quantity: l.quantity,
             lineTotalMinor: l.lineTotalMinor!,
             stockDecremented: l.trackStock,
+            discountMinor: l.discountMinor,
+            taxMinor: l.taxMinor,
+            taxRateBp: l.taxRateBp,
+            hsnCode: l.hsnCode,
           })),
         )
         .returning();
+      // Tax is frozen onto the order here; later changes to tax settings never touch these rows.
+      if (quote.taxComponents.length > 0) {
+        const itemByVariant = new Map(items.map((i) => [i.variantId, i.id]));
+        await t.insert(orderTaxLines).values(
+          quote.taxComponents.map((c) => ({
+            ...scope,
+            orderId: order!.id,
+            orderItemId: c.variantId ? itemByVariant.get(c.variantId)! : null,
+            label: c.label,
+            ratePpm: c.ratePpm,
+            baseMinor: c.baseMinor,
+            amountMinor: c.amountMinor,
+          })),
+        );
+      }
+      // Coupon use is counted here, atomically with the order (see redeemDiscountInTx).
+      if (quote.coupon && quote.couponId) {
+        await redeemDiscountInTx(t, scope, {
+          discountId: quote.couponId,
+          orderId: order!.id,
+          amountMinor: quote.discountMinor,
+          contactEmail: data.customer.email ?? null,
+          contactPhone: data.customer.phone ?? null,
+          now,
+          currency: quote.currency,
+        });
+      }
 
       const provider = getPaymentProvider(providerId);
       const created = await provider.createPayment({
@@ -390,14 +542,38 @@ export async function placeOrder(db: Db, input: PlaceOrderInput): Promise<Placed
         })
         .returning();
 
-      await appendOrderEvent(t, { ...scope, orderId: order!.id }, { type: "placed", toStatus: "placed", paymentTo: created.status, actor: { type: "buyer" } });
-      await auditOrder(t, scope, { type: "system" }, "order.placed", order!.id, {
+      await appendOrderEvent(t, { ...scope, orderId: order!.id }, { type: "placed", toStatus: "placed", paymentTo: created.status, actor, note: origin.kind === "manual" ? "Entered by a team member." : null });
+      await auditOrder(t, scope, origin.kind === "manual" ? actor : { type: "system" }, origin.kind === "manual" ? "order.created_manually" : "order.placed", order!.id, {
         orderNumber,
         totalMinor: quote.totalMinor,
         currency: quote.currency,
         paymentMethod: data.paymentMethod,
         lines: quote.lines.length,
+        discountMinor: quote.discountMinor,
+        discountCode: quote.coupon?.code ?? null,
+        shippingMethod: shippingMethod.kind,
       });
+      // Queued in the same transaction: no order, no email. The link is removed from the outbox once sent.
+      if (data.customer.email && store.slug) {
+        await enqueueEmail(
+          t,
+          {
+            tenantId: store.tenantId,
+            idempotencyKey: `order-placed:${order!.id}`,
+            templateId: "order_placed",
+            to: data.customer.email,
+            variables: {
+              storeName: oneLine(store.name ?? "", "The store"),
+              recipientName: oneLine(data.customer.name),
+              orderNumber: String(orderNumber),
+              totalText: formatMinor(quote.totalMinor, quote.currency),
+              paymentText: data.paymentMethod === "cod" ? "Pay on delivery. Nothing has been charged." : "Online. The order is not paid until the payment is confirmed.",
+              orderUrl: `${appBaseUrl()}/s/${store.slug}/order/${accessToken}`,
+            },
+          },
+          now,
+        );
+      }
       await bumpCounter(t, { ...scope, metric: "orders_placed", delta: 1, now });
       await emitOrderEvent(t, order!, "order_created", now);
       return { order: order!, items, payment: payment!, replayed: false, accessToken };
@@ -417,6 +593,7 @@ export async function placeOrder(db: Db, input: PlaceOrderInput): Promise<Placed
 const listFilters = z.object({
   status: z.enum(["placed", "confirmed", "packed", "shipped", "delivered", "cancelled", "all"]).default("all"),
   q: plainText(100).optional(),
+  tag: z.preprocess(blankToUndefined, z.string().trim().toLowerCase().max(24).optional()),
   limit: z.number().int().min(1).max(100).default(25),
   offset: z.number().int().min(0).max(100_000).default(0),
 });
@@ -442,6 +619,7 @@ export async function listOrders(
     eq(orders.tenantId, ctx.tenantId),
     eq(orders.storeId, storeId),
     f.status === "all" ? undefined : eq(orders.status, f.status),
+    f.tag ? sql`${orders.tags} @> ${JSON.stringify([f.tag])}::jsonb` : undefined,
     pattern
       ? or(numeric !== null ? eq(orders.orderNumber, numeric) : undefined, ilike(orders.contactEmail, pattern), ilike(orders.contactName, pattern))
       : undefined,
@@ -481,6 +659,10 @@ export interface OrderDetail {
   items: OrderItem[];
   payments: Payment[];
   events: OrderEvent[];
+  taxLines: OrderTaxLine[];
+  refunds: Refund[];
+  returns: ReturnWithItems[];
+  notes: OrderNote[];
 }
 
 export async function getOrder(db: Db, ctx: TenantContext, storeId: string, orderId: string): Promise<OrderDetail> {
@@ -505,7 +687,24 @@ export async function getOrder(db: Db, ctx: TenantContext, storeId: string, orde
       .orderBy(asc(orderEvents.createdAt), asc(orderEvents.id))
       .limit(200),
   ]);
-  return { order, items, payments: pays, events: evs };
+  const scope = { tenantId: ctx.tenantId, storeId, orderId: order.id };
+  const [taxLines, refundRows, returns, notes] = await Promise.all([loadTaxLines(db, scope), listRefundsForOrder(db, scope), listReturnsForOrder(db, scope), listOrderNotes(db, scope)]);
+  return { order, items, payments: pays, events: evs, taxLines, refunds: refundRows, returns, notes };
+}
+
+async function loadTaxLines(db: Db, scope: { tenantId: string; storeId: string; orderId: string }): Promise<OrderTaxLine[]> {
+  return db
+    .select()
+    .from(orderTaxLines)
+    .where(and(eq(orderTaxLines.tenantId, scope.tenantId), eq(orderTaxLines.storeId, scope.storeId), eq(orderTaxLines.orderId, scope.orderId)))
+    .orderBy(asc(orderTaxLines.createdAt), asc(orderTaxLines.id))
+    .limit(200);
+}
+
+/** Tax of an order for display: its frozen tax lines, or (orders from before tax lines existed) the single stored rate. */
+export function orderTaxSummary(order: Pick<Order, "taxMinor" | "taxRateBp">, lines: Pick<OrderTaxLine, "label" | "ratePpm" | "baseMinor" | "amountMinor">[]): { label: string; ratePpm: number; amountMinor: number }[] {
+  if (lines.length > 0) return summarizeTax(lines);
+  return order.taxMinor > 0 ? [{ label: "Tax", ratePpm: order.taxRateBp * 100, amountMinor: order.taxMinor }] : [];
 }
 
 /* ------------------------------------------------------ merchant: changes */
@@ -522,17 +721,82 @@ const STAMP = {
  * terminal state is rejected; "cancelled" is routed to cancelOrder. An online order cannot be worked on
  * until its payment is verified as paid.
  */
+const trackingInput = z
+  .object({
+    carrier: z.preprocess(blankToUndefined, plainText(80).optional()),
+    trackingNumber: z.preprocess(blankToUndefined, plainText(80).optional()),
+    trackingUrl: z.preprocess(
+      blankToUndefined,
+      z
+        .string()
+        .trim()
+        .max(500, "The link is too long.")
+        .refine((v) => {
+          try {
+            const u = new URL(v);
+            return u.protocol === "https:" && !u.username && !u.password;
+          } catch {
+            return false;
+          }
+        }, "Enter a full https:// link.")
+        .optional(),
+    ),
+  })
+  .default({});
+export type TrackingInput = z.input<typeof trackingInput>;
+
+/**
+ * Invoice numbering (decision D-I1): one gap-free sequence per store, issued when the order is marked
+ * SHIPPED (the moment the goods leave; an order can no longer be cancelled after that, so an issued number
+ * is never voided). The UPDATE row-locks the settings row and runs in the same transaction as the status
+ * change, so concurrent shipments get different numbers and a failed shipment leaves no gap. The seller
+ * details are copied onto the order at that moment, so later edits never rewrite an issued invoice.
+ */
+async function issueInvoiceInTx(t: Db, scope: { tenantId: string; storeId: string }, now: Date): Promise<{ invoiceNumber: number; invoicedAt: Date; invoiceSeller: InvoiceSeller }> {
+  await ensureCommerceSettings(t, scope.tenantId, scope.storeId);
+  const [s] = await t
+    .update(storeCommerceSettings)
+    .set({ nextInvoiceNumber: sql`${storeCommerceSettings.nextInvoiceNumber} + 1` })
+    .where(and(eq(storeCommerceSettings.tenantId, scope.tenantId), eq(storeCommerceSettings.storeId, scope.storeId)))
+    .returning();
+  return {
+    invoiceNumber: s!.nextInvoiceNumber - 1,
+    invoicedAt: now,
+    invoiceSeller: { legalName: s!.sellerLegalName, address: s!.sellerAddress, taxId: s!.sellerTaxId, taxIdLabel: s!.sellerTaxIdLabel },
+  };
+}
+
+/** Corrects the carrier / tracking details of an order that has already shipped. */
+export async function updateTracking(db: Db, ctx: TenantContext, storeId: string, orderId: string, tracking: TrackingInput): Promise<Order> {
+  authorize(ctx, "orders.write");
+  await merchantNativeStore(db, ctx, storeId);
+  const tr = parse(trackingInput, tracking);
+  const order = await loadOrder(db, ctx.tenantId, storeId, orderId);
+  if (order.status !== "shipped" && order.status !== "delivered") throw new DomainError("conflict", "Tracking can be added once the order has shipped.");
+  const [row] = await db
+    .update(orders)
+    .set({ carrier: tr.carrier ?? null, trackingNumber: tr.trackingNumber ?? null, trackingUrl: tr.trackingUrl ?? null, updatedAt: new Date() })
+    .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.storeId, storeId), eq(orders.id, order.id)))
+    .returning();
+  const scope = { tenantId: ctx.tenantId, storeId, orderId: order.id };
+  await appendOrderEvent(db, scope, { type: "tracking_updated", actor: { type: "user", id: ctx.userId } });
+  await auditOrder(db, scope, { type: "user", id: ctx.userId }, "order.tracking_updated", order.id, { orderNumber: order.orderNumber, hasNumber: Boolean(tr.trackingNumber), hasUrl: Boolean(tr.trackingUrl) });
+  return row!;
+}
+
 export async function advanceOrderStatus(
   db: Db,
   ctx: TenantContext,
   storeId: string,
   orderId: string,
   to: OrderStatus,
+  tracking?: TrackingInput,
 ): Promise<Order> {
   authorize(ctx, "orders.write");
   await merchantNativeStore(db, ctx, storeId);
   const target = parse(z.enum(["placed", "confirmed", "packed", "shipped", "delivered", "cancelled"]), to);
   if (target === "cancelled") return cancelOrder(db, ctx, storeId, orderId);
+  const tr = parse(trackingInput, target === "shipped" ? tracking : undefined);
   const order = await loadOrder(db, ctx.tenantId, storeId, orderId);
   assertTransition(orderTransitions, order.status, target, "Order");
   // A refund recorded after shipping must not strand the order: only unpaid/failed/cancelled payments block work.
@@ -543,9 +807,14 @@ export async function advanceOrderStatus(
   return db.transaction(async (tx) => {
     const t = asDb(tx);
     const now = new Date();
+    const scopeStore = { tenantId: ctx.tenantId, storeId };
+    const shipFields =
+      target === "shipped"
+        ? { carrier: tr.carrier ?? null, trackingNumber: tr.trackingNumber ?? null, trackingUrl: tr.trackingUrl ?? null, ...(order.invoiceNumber === null ? await issueInvoiceInTx(t, scopeStore, now) : {}) }
+        : {};
     const [row] = await t
       .update(orders)
-      .set({ status: target, [stamp]: now, updatedAt: now })
+      .set({ status: target, [stamp]: now, updatedAt: now, ...shipFields })
       .where(
         and(
           eq(orders.tenantId, ctx.tenantId),
@@ -565,7 +834,23 @@ export async function advanceOrderStatus(
       from: order.status,
       to: target,
     });
+    if (target === "shipped" && row.invoiceNumber !== null && order.invoiceNumber === null) {
+      await appendOrderEvent(t, scope, { type: "invoice_issued", actor: { type: "system" }, note: `Invoice ${row.invoiceNumber} issued.` });
+      await auditOrder(t, scope, { type: "system" }, "order.invoice_issued", order.id, { orderNumber: order.orderNumber, invoiceNumber: row.invoiceNumber });
+    }
     if (target === "delivered") await emitOrderEvent(t, row, "order_completed", now);
+    if (row.contactEmail && (target === "shipped" || target === "delivered")) {
+      const store = await storeMailInfo(t, ctx.tenantId, storeId);
+      const common = { storeName: oneLine(store.name, "The store"), recipientName: oneLine(row.contactName), orderNumber: String(row.orderNumber) };
+      if (target === "shipped") {
+        const carrierText = [row.carrier ? `Carrier: ${row.carrier}.` : null, row.trackingNumber ? `Tracking number: ${row.trackingNumber}.` : null].filter(Boolean).join(" ") || "The store did not add tracking details.";
+        await enqueueEmail(t, { tenantId: ctx.tenantId, idempotencyKey: `order-shipped:${row.id}`, templateId: "order_shipped", to: row.contactEmail, variables: { ...common, carrierText: oneLine(carrierText, "Shipped.", 200), ...(row.trackingUrl ? { trackingUrl: row.trackingUrl } : {}) } }, now);
+      } else {
+        const [st] = await t.select({ days: storeCommerceSettings.returnWindowDays }).from(storeCommerceSettings).where(and(eq(storeCommerceSettings.tenantId, ctx.tenantId), eq(storeCommerceSettings.storeId, storeId))).limit(1);
+        const returnsText = st?.days ? `You can request a return from your private order page within ${st.days} days.` : "If something is wrong with your order, contact the store.";
+        await enqueueEmail(t, { tenantId: ctx.tenantId, idempotencyKey: `order-delivered:${row.id}`, templateId: "order_delivered", to: row.contactEmail, variables: { ...common, returnsText } }, now);
+      }
+    }
     return row;
   });
 }
@@ -613,9 +898,11 @@ export async function markCashCollected(db: Db, ctx: TenantContext, storeId: str
   if (order.paymentMethod !== "cod") throw new DomainError("validation", "Only cash-on-delivery orders can be marked as cash collected.");
   if (order.paymentStatus === "paid") return order;
   assertTransition(paymentTransitions, order.paymentStatus, "paid", "Payment");
-  if (order.status !== "shipped" && order.status !== "delivered") {
+  // A storefront COD order is paid at the door. A staff-entered order can be paid any time (counter, transfer).
+  if (order.source !== "manual" && order.status !== "shipped" && order.status !== "delivered") {
     throw new DomainError("conflict", "Cash can be marked as collected once the order has shipped.");
   }
+  if (order.status === "cancelled") throw new DomainError("conflict", "This order is cancelled.");
   return db.transaction(async (tx) => {
     const t = asDb(tx);
     const now = new Date();
@@ -642,8 +929,8 @@ export async function markCashCollected(db: Db, ctx: TenantContext, storeId: str
 }
 
 /**
- * Records that a paid order was refunded. This only RECORDS the status: no money is moved by this
- * system (no refund provider exists). The merchant refunds outside DigiTechzo and notes it here.
+ * Records that everything still paid on an order was refunded. This only RECORDS it: no money is moved by
+ * this system (no refund provider exists). The merchant refunds outside DigiTechzo and notes it here.
  */
 export async function recordRefund(db: Db, ctx: TenantContext, storeId: string, orderId: string): Promise<Order> {
   authorize(ctx, "orders.refund");
@@ -651,23 +938,29 @@ export async function recordRefund(db: Db, ctx: TenantContext, storeId: string, 
   const order = await loadOrder(db, ctx.tenantId, storeId, orderId);
   if (order.paymentStatus === "refunded") return order;
   assertTransition(paymentTransitions, order.paymentStatus, "refunded", "Payment");
+  const remaining = order.totalMinor - order.refundedMinor;
+  if (remaining <= 0) throw new DomainError("conflict", "Nothing was paid for this order, so there is nothing to refund.");
   return db.transaction(async (tx) => {
-    const t = asDb(tx);
-    const now = new Date();
-    const [row] = await t
-      .update(orders)
-      .set({ paymentStatus: "refunded", attentionReason: null, updatedAt: now })
-      .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.storeId, storeId), eq(orders.id, order.id), eq(orders.paymentStatus, "paid")))
-      .returning();
-    if (!row) throw new DomainError("conflict", "This order changed while you were updating it. Refresh and try again.");
-    await t
-      .update(payments)
-      .set({ status: "refunded", updatedAt: now })
-      .where(and(eq(payments.tenantId, ctx.tenantId), eq(payments.storeId, storeId), eq(payments.orderId, order.id), eq(payments.status, "paid")));
-    const scope = { tenantId: ctx.tenantId, storeId, orderId: order.id };
-    await appendOrderEvent(t, scope, { type: "payment_changed", paymentFrom: "paid", paymentTo: "refunded", actor: { type: "user", id: ctx.userId }, note: "Recorded only; no money moved by DigiTechzo." });
-    await auditOrder(t, scope, { type: "user", id: ctx.userId }, "order.refund_recorded", order.id, { orderNumber: order.orderNumber });
-    return row;
+    const r = await recordRefundInTx(asDb(tx), { tenantId: ctx.tenantId, storeId, orderId: order.id }, { type: "user", id: ctx.userId }, { amountMinor: remaining, idempotencyKey: `full:${order.id}:${order.refundedMinor}`, now: new Date() });
+    return r.order;
+  });
+}
+
+const partialRefundInput = z.object({
+  amountMinor: z.number({ error: "Enter an amount." }).int("Use a whole number of minor units.").min(1, "Enter an amount above zero.").max(MAX_MINOR),
+  note: z.preprocess(blankToUndefined, plainText(300).optional()),
+  idempotencyKey: z.string().trim().min(8).max(128).regex(/^[A-Za-z0-9._:-]+$/),
+});
+
+/** Records a refund of part (or all) of what was paid. Never more than paid minus already refunded. Repeat-safe per idempotency key. */
+export async function recordPartialRefund(db: Db, ctx: TenantContext, storeId: string, orderId: string, input: z.input<typeof partialRefundInput>): Promise<Order> {
+  authorize(ctx, "orders.refund");
+  await merchantNativeStore(db, ctx, storeId);
+  const data = parse(partialRefundInput, input);
+  const order = await loadOrder(db, ctx.tenantId, storeId, orderId);
+  return db.transaction(async (tx) => {
+    const r = await recordRefundInTx(asDb(tx), { tenantId: ctx.tenantId, storeId, orderId: order.id }, { type: "user", id: ctx.userId }, { amountMinor: data.amountMinor, idempotencyKey: `manual:${data.idempotencyKey}`, note: data.note ?? null, now: new Date() });
+    return r.order;
   });
 }
 
@@ -694,7 +987,19 @@ export interface BuyerOrderView {
   paymentDeadline: Date | null;
   /** Set when money arrived for an order that had already been cancelled; the store must refund or contact the buyer. */
   attention: "paid_after_cancel" | "paid_after_expiry" | null;
-  items: { productName: string; variantTitle: string; optionValues: Record<string, string>; quantity: number; unitPriceMinor: number; lineTotalMinor: number }[];
+  items: { orderItemId: string; productName: string; variantTitle: string; optionValues: Record<string, string>; quantity: number; unitPriceMinor: number; lineTotalMinor: number }[];
+  discountMinor: number;
+  discountCode: string | null;
+  codFeeMinor: number;
+  shippingMethod: OrderShippingMethod | null;
+  taxLines: { label: string; ratePpm: number; amountMinor: number }[];
+  refundedMinor: number;
+  /** Set once the store marked the order shipped and added them. */
+  tracking: { carrier: string | null; number: string | null; url: string | null } | null;
+  invoiceNumber: number | null;
+  deliveredAt: Date | null;
+  returns: { id: string; status: OrderReturn["status"]; resolution: string; reason: string; merchantNote: string | null; refundMinor: number; createdAt: Date; items: { productName: string; quantity: number }[] }[];
+  returnPolicy: Pick<ReturnEligibility, "windowDays" | "canRequest" | "reason" | "items"> & { until: Date | null };
   timeline: { status: string | null; paymentStatus: string | null; at: Date }[];
 }
 
@@ -713,6 +1018,8 @@ export async function buildBuyerView(db: Db, o: Order): Promise<BuyerOrderView> 
       .limit(100),
     o.paymentMethod === "online" && o.status === "placed" && o.paymentStatus === "awaiting_payment" ? readCommerceSettings(db, o.tenantId, o.storeId) : Promise.resolve(null),
   ]);
+  const scope = { tenantId: o.tenantId, storeId: o.storeId, orderId: o.id };
+  const [taxLines, returns, policy] = await Promise.all([loadTaxLines(db, scope), listReturnsForOrder(db, scope), returnEligibility(db, o, items)]);
   const attention = o.attentionReason === "paid_after_expiry" || o.attentionReason === "paid_after_cancel" ? o.attentionReason : null;
   return {
     orderNumber: o.orderNumber,
@@ -732,7 +1039,28 @@ export async function buildBuyerView(db: Db, o: Order): Promise<BuyerOrderView> 
     paymentExpired: o.status === "cancelled" && o.cancelReason === PAYMENT_EXPIRED_REASON,
     paymentDeadline: settings ? new Date(o.placedAt.getTime() + effectiveExpiryMinutes(settings.unpaidOrderExpiryMinutes) * 60_000) : null,
     attention,
+    discountMinor: o.discountMinor,
+    discountCode: o.discountCode,
+    codFeeMinor: o.codFeeMinor,
+    shippingMethod: o.shippingMethod,
+    taxLines: orderTaxSummary(o, taxLines),
+    refundedMinor: o.refundedMinor,
+    tracking: o.shippedAt && (o.carrier || o.trackingNumber || o.trackingUrl) ? { carrier: o.carrier, number: o.trackingNumber, url: o.trackingUrl } : null,
+    invoiceNumber: o.invoiceNumber,
+    deliveredAt: o.deliveredAt,
+    returns: returns.map((r) => ({
+      id: r.id,
+      status: r.status,
+      resolution: r.resolution,
+      reason: r.reason,
+      merchantNote: r.merchantNote,
+      refundMinor: r.refundMinor,
+      createdAt: r.createdAt,
+      items: r.items.map((i) => ({ productName: i.productName, quantity: i.quantity })),
+    })),
+    returnPolicy: { windowDays: policy.windowDays, until: policy.until, canRequest: policy.canRequest, reason: policy.reason, items: policy.items },
     items: items.map((i) => ({
+      orderItemId: i.id,
       productName: i.productName,
       variantTitle: i.variantTitle,
       optionValues: i.optionValues,
@@ -742,49 +1070,21 @@ export async function buildBuyerView(db: Db, o: Order): Promise<BuyerOrderView> 
     })),
     // Merchant notes and actors stay private; the buyer sees what happened and when.
     timeline: evs
-      .filter((e) => e.type !== "payment_rejected")
+      .filter((e) => e.type === "placed" || e.type === "status_changed" || e.type === "payment_changed" || e.type === "cancelled")
       .map((e) => ({ status: e.toStatus, paymentStatus: e.paymentTo, at: e.createdAt })),
   };
 }
 
-async function nativeStoreRow(db: Db, storeId: string) {
-  if (!z.uuid().safeParse(storeId).success) return null;
-  const [store] = await db.select({ id: stores.id, tenantId: stores.tenantId, mode: stores.mode }).from(stores).where(eq(stores.id, storeId)).limit(1);
-  return store && store.mode === "native" ? store : null;
-}
-
-const lookupNotFound = () => new DomainError("not_found", "We could not find an order with those details.");
-
 /**
- * Primary buyer lookup: the unguessable token from the order link. Wrong, malformed, retired, other-store
- * and other-tenant tokens are all the same not_found (no enumeration). The token is hashed before it
- * touches the database and the stored hash is compared in constant time. The calling route must rate-limit.
- * Never log the token.
+ * Primary buyer lookup: the unguessable token from the order link (see order-access.ts for the guarantees).
  */
 export async function getOrderByAccessToken(db: Db, storeId: string, token: string): Promise<BuyerOrderView> {
-  if (typeof token !== "string" || !ACCESS_TOKEN_SHAPE.test(token)) throw lookupNotFound();
-  const store = await nativeStoreRow(db, storeId);
-  if (!store) throw lookupNotFound();
-  const hash = hashAccessToken(token);
-  const [o] = await db
-    .select()
-    .from(orders)
-    .where(and(eq(orders.tenantId, store.tenantId), eq(orders.storeId, store.id), eq(orders.accessTokenHash, hash)))
-    .limit(1);
-  if (!o || !o.accessTokenHash || !safeEqual(o.accessTokenHash, hash)) throw lookupNotFound();
-  return buildBuyerView(db, o);
+  return buildBuyerView(db, await findOrderByAccessToken(db, storeId, token));
 }
 
 /** Order id for a valid token (same checks as above). Used by the development-only test payment. */
 export async function orderIdForAccessToken(db: Db, storeId: string, token: string): Promise<string> {
-  const view = await getOrderByAccessToken(db, storeId, token);
-  const store = await nativeStoreRow(db, storeId);
-  const [o] = await db
-    .select({ id: orders.id })
-    .from(orders)
-    .where(and(eq(orders.tenantId, store!.tenantId), eq(orders.storeId, store!.id), eq(orders.orderNumber, view.orderNumber)))
-    .limit(1);
-  return o!.id;
+  return (await findOrderByAccessToken(db, storeId, token)).id;
 }
 
 /**
@@ -796,7 +1096,6 @@ export async function orderIdForAccessToken(db: Db, storeId: string, token: stri
  */
 export async function getOrderForBuyer(db: Db, storeId: string, orderNumber: number | string, proof: string): Promise<BuyerOrderView> {
   const notFound = lookupNotFound;
-  if (!z.uuid().safeParse(storeId).success) throw notFound();
   const num = typeof orderNumber === "string" ? (/^#?\d{1,9}$/.test(orderNumber.trim()) ? Number(orderNumber.trim().replace("#", "")) : NaN) : orderNumber;
   if (!Number.isSafeInteger(num) || num < 1 || num > MAX_MINOR) throw notFound();
   const p = typeof proof === "string" ? proof.trim() : "";

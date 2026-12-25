@@ -38,6 +38,9 @@ export function AddVariantForm({ storeId, productId, currency }: { storeId: stri
       <Field label={`Price override (${currency})`} name="price" error={fe.price} hint="Blank uses the base price">
         <Input name="price" inputMode="decimal" defaultValue={v.price} invalid={!!fe.price} placeholder="Optional" />
       </Field>
+      <Field label="Weight (grams)" name="weightGrams" error={fe.weightGrams} hint="Optional. Needed for delivery rates priced by weight.">
+        <Input name="weightGrams" inputMode="numeric" defaultValue={v.weightGrams ?? ""} invalid={!!fe.weightGrams} placeholder="Optional" />
+      </Field>
       <Field label="Opening stock" name="initialStock" error={fe.initialStock}>
         <Input name="initialStock" inputMode="numeric" defaultValue={v.initialStock ?? "0"} invalid={!!fe.initialStock} />
       </Field>

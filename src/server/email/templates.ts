@@ -173,6 +173,62 @@ export const emailTemplates = {
       ].join("\n"),
     }),
   }),
+  /* Order emails for shoppers. Sent in the store's name; DigiTechzo adds no marketing. */
+  order_placed: def({
+    vars: z.object({ storeName: line(120), recipientName: line(120), orderNumber: line(12), totalText: line(40), paymentText: line(120), orderUrl: link }).strict(),
+    secretVariables: ["orderUrl"],
+    ttlMs: 72 * HOUR,
+    render: (v) => ({
+      subject: `${v.storeName}: we received your order #${v.orderNumber}`,
+      text: [
+        `Hi ${v.recipientName},`,
+        "",
+        `${v.storeName} received your order #${v.orderNumber}.`,
+        `Total: ${v.totalText}`,
+        `Payment: ${v.paymentText}`,
+        "",
+        "Your private order page (status, tracking, invoice and returns):",
+        v.orderUrl,
+        "",
+        "Anyone with this link can see the order, so keep it to yourself.",
+      ].join("\n"),
+    }),
+  }),
+  order_shipped: def({
+    vars: z.object({ storeName: line(120), recipientName: line(120), orderNumber: line(12), carrierText: line(200), trackingUrl: link.optional() }).strict(),
+    secretVariables: [],
+    ttlMs: 72 * HOUR,
+    render: (v) => ({
+      subject: `${v.storeName}: order #${v.orderNumber} has shipped`,
+      text: [
+        `Hi ${v.recipientName},`,
+        "",
+        `${v.storeName} has shipped your order #${v.orderNumber}.`,
+        v.carrierText,
+        ...(v.trackingUrl ? ["Track it here:", v.trackingUrl] : []),
+        "",
+        "You can also open the private order link from your order confirmation email.",
+      ].join("\n"),
+    }),
+  }),
+  order_delivered: def({
+    vars: z.object({ storeName: line(120), recipientName: line(120), orderNumber: line(12), returnsText: line(200) }).strict(),
+    secretVariables: [],
+    ttlMs: 72 * HOUR,
+    render: (v) => ({
+      subject: `${v.storeName}: order #${v.orderNumber} was delivered`,
+      text: [`Hi ${v.recipientName},`, "", `${v.storeName} marked your order #${v.orderNumber} as delivered.`, v.returnsText].join("\n"),
+    }),
+  }),
+  order_refunded: def({
+    vars: z.object({ storeName: line(120), recipientName: line(120), orderNumber: line(12), amountText: line(40), howText: line(240) }).strict(),
+    secretVariables: [],
+    ttlMs: 72 * HOUR,
+    render: (v) => ({
+      subject: `${v.storeName}: refund for order #${v.orderNumber}`,
+      text: [`Hi ${v.recipientName},`, "", `${v.storeName} recorded a refund of ${v.amountText} for order #${v.orderNumber}.`, v.howText].join("\n"),
+    }),
+  }),
 } as const;
 
 export type EmailTemplateId = keyof typeof emailTemplates;

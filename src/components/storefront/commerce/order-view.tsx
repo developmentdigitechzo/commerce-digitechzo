@@ -7,6 +7,7 @@ import { useHydrated } from "@/lib/cart-storage";
 import { lookupOrderAction, lookupOrderByTokenAction, simulateTestPaymentAction, type BuyerOrderDto } from "@/server/actions/checkout";
 import { SfButtonLink, makeHref, type SfClientContext } from "../parts";
 import { SfField, SfInput } from "./fields";
+import { BuyerReturns } from "./order-returns";
 
 type View =
   | { kind: "loading" }
@@ -157,13 +158,39 @@ export function OrderView({ ctx: base, orderNumber, token, signedIn = false }: {
       </ul>
       <dl className="ml-auto mt-4 flex max-w-xs flex-col gap-2 text-sm">
         <Line label="Subtotal" value={formatMinor(o.subtotalMinor, o.currency)} />
-        <Line label="Shipping" value={o.shippingMinor === 0 ? "No charge" : formatMinor(o.shippingMinor, o.currency)} />
-        {o.taxMinor > 0 && <Line label={o.taxInclusive ? "Tax (included)" : "Tax"} value={formatMinor(o.taxMinor, o.currency)} />}
+        {o.discountMinor > 0 && <Line label={o.discountCode ? `Discount (${o.discountCode})` : "Discount"} value={`− ${formatMinor(o.discountMinor, o.currency)}`} testId="order-discount" />}
+        <Line
+          label={o.shippingMethod ? `Shipping (${o.shippingMethod.name})` : "Shipping"}
+          value={o.shippingMinor - o.codFeeMinor === 0 ? "No charge" : formatMinor(o.shippingMinor - o.codFeeMinor, o.currency)}
+          testId="order-shipping"
+        />
+        {o.codFeeMinor > 0 && <Line label="Cash on delivery fee" value={formatMinor(o.codFeeMinor, o.currency)} />}
+        {o.taxLines.map((t) => (
+          <Line
+            key={`${t.label}-${t.ratePpm}`}
+            label={`${t.label} ${Number((t.ratePpm / 10_000).toFixed(3))}%${o.taxInclusive ? " (included)" : ""}`}
+            value={formatMinor(t.amountMinor, o.currency)}
+            testId="order-tax"
+          />
+        ))}
         <div className="flex justify-between border-t border-sf-border pt-2 text-base font-semibold text-sf-text">
           <dt>Total</dt>
           <dd className="tabular-nums" data-testid="order-total">{formatMinor(o.totalMinor, o.currency)}</dd>
         </div>
+        {o.refundedMinor > 0 && (
+          <Line label="Refund recorded by the store" value={formatMinor(o.refundedMinor, o.currency)} testId="order-refunded" />
+        )}
       </dl>
+      {o.refundedMinor > 0 && (
+        <p className="mt-2 text-right text-xs text-sf-muted">The store recorded this refund. The money is sent by the store itself, outside this page.</p>
+      )}
+      {token && (
+        <p className="mt-3 text-right text-sm">
+          <a href={ctx.href(`/invoice/${token}`)} className="inline-flex min-h-11 items-center underline text-sf-text" data-testid="invoice-link">
+            {o.invoiceNumber ? `View invoice #${o.invoiceNumber}` : "View order summary"}
+          </a>
+        </p>
+      )}
 
       <h2 className="mt-8 font-sf-display text-xl text-sf-text">Delivery</h2>
       {a ? (
@@ -176,6 +203,30 @@ export function OrderView({ ctx: base, orderNumber, token, signedIn = false }: {
       ) : (
         <p className="mt-2 text-sm text-sf-muted" data-testid="delivery-hidden">For your privacy, the delivery address is only shown on your private order link.</p>
       )}
+
+      {o.shippingMethod?.etaText && o.status !== "delivered" && o.status !== "cancelled" && (
+        <p className="mt-2 text-sm text-sf-muted">Estimate given by the store: {o.shippingMethod.etaText}</p>
+      )}
+      {o.tracking && (
+        <div className="mt-3 rounded-sf border border-sf-border bg-sf-surface px-4 py-3 text-sm text-sf-text" data-testid="order-tracking">
+          <p className="font-medium">Tracking</p>
+          <p>
+            {[o.tracking.carrier, o.tracking.number].filter(Boolean).join(" · ") || "The store added a tracking link."}
+          </p>
+          {o.tracking.url && (
+            <a href={o.tracking.url} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex min-h-11 items-center underline" data-testid="tracking-link">
+              Track this parcel on the carrier&apos;s site
+            </a>
+          )}
+        </div>
+      )}
+
+      <BuyerReturns
+        slug={ctx.slug}
+        token={token}
+        order={o}
+        onUpdated={(next) => setLoaded({ kind: "order", order: next })}
+      />
 
       {o.timeline.length > 0 && (
         <>
@@ -250,9 +301,9 @@ function Meta({ label, value, testId }: { label: string; value: string; testId?:
     </div>
   );
 }
-function Line({ label, value }: { label: string; value: string }) {
+function Line({ label, value, testId }: { label: string; value: string; testId?: string }) {
   return (
-    <div className="flex justify-between text-sf-text">
+    <div className="flex justify-between gap-4 text-sf-text" data-testid={testId}>
       <dt className="text-sf-muted">{label}</dt>
       <dd className="tabular-nums">{value}</dd>
     </div>

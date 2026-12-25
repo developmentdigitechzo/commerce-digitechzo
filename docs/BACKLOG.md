@@ -548,3 +548,24 @@ Second independent review and bug hunt of the merged domains / SEO / brand pass.
 | BL-BUY-04 | Product reviews: delivered-order buyers only, merchant approve/hide (`reviews.moderate`), average only from approved reviews | done | `reviews.ts`, `/app/stores/[id]/reviews` |
 | BL-BUY-05 | Merchant Customers list + detail (`customers.read`), buyer cancel request shown on the order | done | `customers.ts`, `/app/stores/[id]/customers` |
 | BL-BUY-06 | Not built: review photos, review reply by merchant, address book at more than one country format, social sign-in, phone OTP sign-in, account deletion processing screen for the merchant | todo | Needs founder priority |
+
+## Commerce essentials (BL-CE-01..)
+
+Decisions: D-R1..R3, D-S1, D-T1, D-I1, D-F1. Migration `0027_commerce_essentials`.
+
+| ID | Item | Status |
+|---|---|---|
+| BL-CE-01 | Coupons: percentage/fixed, minimum order, start/end in store time zone, total and per-customer caps, all/products/categories, enable/disable, usage report; apply/remove in cart and checkout | built and tested |
+| BL-CE-02 | Delivery zones (countries, India states, postal-code prefixes), flat / free-over / weight rates, COD extra, store pickup, merchant-entered estimate; variant weight | built and tested |
+| BL-CE-03 | Tax: inclusive/exclusive, India GST (CGST+SGST / IGST, HSN, product and category rates), rates by country/region, immutable order tax lines | built and tested; statutory review D-14 open |
+| BL-CE-04 | Invoice: gap-free number at "shipped", seller details, printable HTML for merchant and buyer (private link) | built and tested |
+| BL-CE-05 | Returns, exchanges, part refunds; restock or write-off; refund recorded (never "sent") | built and tested |
+| BL-CE-06 | Tracking (carrier, number, https link), delivered; order placed/shipped/delivered/refunded emails queued in the outbox | built and tested; no real email provider, so nothing is delivered |
+| BL-CE-07 | Team notes, tags, staff-entered (phone/WhatsApp) orders, cash on delivery only | built and tested |
+| BL-CE-08 | Partial shipments (more than one parcel per order) | deferred |
+| BL-CE-09 | Exchange creates the replacement order automatically | not started |
+| BL-CE-10 | Per-customer coupon cap by verified contact | not started (needs buyer accounts) |
+| BL-CE-11 | Refund sent through a payment provider | not started (D-02) |
+| BL-CE-12 | Preview of totals on the staff order form before saving; choice of delivery method there (today: cheapest valid method) | not started |
+| BL-CE-13 | Fresh reviewer and bug-hunter passes on BL-CE-01..07 | NOT VERIFIED: not run by the author |
+
