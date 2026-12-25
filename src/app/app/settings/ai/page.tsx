@@ -35,7 +35,7 @@ export default async function AiSettingsPage() {
   return (
     <>
       <PageHeader title="AI provider" />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <AiSettingsForm settings={{ ...settings, engine }} />
         <section className="hue-sky h-fit rounded-[var(--radius-card)] bg-hue-soft p-5">
           <h2 className="text-lg font-bold tracking-[-0.02em] text-navy-900">What happens to your data</h2>

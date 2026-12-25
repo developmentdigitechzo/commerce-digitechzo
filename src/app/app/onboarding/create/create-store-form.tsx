@@ -26,7 +26,7 @@ export function CreateStoreForm({ countries, timezones }: { countries: Country[]
   const currencies = Array.from(new Set(countries.map((c) => c.currency))).sort();
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:items-start">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:items-start">
     <ShopSign name={name} place={countries.find((c) => c.code === country)?.name} currency={currency} className="lg:order-last lg:sticky lg:top-24" />
     <Card className="p-5 sm:p-6">
     <form action={action} className="flex flex-col gap-5" noValidate>
@@ -34,7 +34,7 @@ export function CreateStoreForm({ countries, timezones }: { countries: Country[]
       <Field label="Store name" name="name" error={fe.name} hint="Shown to customers.">
         <Input name="name" defaultValue={v.name} invalid={!!fe.name} required maxLength={80} placeholder="Store name" onChange={(e) => setName(e.target.value)} />
       </Field>
-      <div className="grid gap-5 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
         <Field label="Country / region" name="country" error={fe.country}>
           <Select
             name="country"

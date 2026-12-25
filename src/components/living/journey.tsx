@@ -63,7 +63,7 @@ export interface JourneyStep {
 export function JourneyRoad({ steps }: { steps: JourneyStep[] }) {
   const next = steps.findIndex((i) => i.state === "not_started");
   return (
-    <ol className="grid gap-x-6 md:grid-cols-2">
+    <ol className="grid grid-cols-1 gap-x-6 md:grid-cols-2">
       {steps.map((step, n) => {
         const here = n === next;
         return (

@@ -47,7 +47,7 @@ export default async function OnboardingPage() {
     <>
       <PageHeader title="Add a store" breadcrumb={[{ label: "Stores", href: "/app/stores" }, { label: "Add store" }]} />
       <h2 className="mb-4 text-xl font-bold tracking-[-0.025em] text-navy-900">Pick a door</h2>
-      <div className="stagger grid gap-4 md:grid-cols-2">
+      <div className="stagger grid grid-cols-1 gap-4 md:grid-cols-2">
         {doors.map((d) => (
           <Link
             key={d.href}

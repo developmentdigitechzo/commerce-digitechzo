@@ -62,7 +62,7 @@ export default async function DayClosePage({ params, searchParams }: { params: P
         <button type="submit" className={buttonClass("secondary")}>Show day</button>
       </form>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
       {/* The day as a till receipt. */}
       <section aria-label={`Totals for ${status.date}`} className="drop-shadow-[0_6px_14px_rgb(11_27_51/0.12)]">
         <div className={`${life.receipt} relative rounded-t-[var(--radius-card)] bg-white`}>
@@ -163,7 +163,7 @@ export default async function DayClosePage({ params, searchParams }: { params: P
             <p className="text-sm font-medium text-graphite-700">No days closed yet.</p>
           </div>
         ) : (
-          <ul className="stagger grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="closing-history">
+          <ul className="stagger grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="closing-history">
             {history.map((h) => (
               <li key={h.id}>
                 <a href={`?date=${h.businessDate}`} className="flex min-h-16 items-center gap-3 rounded-2xl border border-graphite-200 bg-white px-4 py-3 shadow-e1 transition-transform duration-300 ease-spring hover:-translate-y-1 active:scale-[0.97]">

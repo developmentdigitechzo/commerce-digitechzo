@@ -155,7 +155,7 @@ async function ConnectedStoreView({ store, ctx }: { store: Store; ctx: TenantCon
         />
       </PlugCard>
       <Card>
-        <dl className="grid gap-4 px-5 py-4 sm:grid-cols-2 lg:grid-cols-4">
+        <dl className="grid grid-cols-1 gap-4 px-5 py-4 sm:grid-cols-2 lg:grid-cols-4">
           <KeyValue label="Website">{store.websiteUrl ?? "—"}</KeyValue>
           <KeyValue label="Last event">
             {integration.lastEventAt ? <span title={formatDateTime(integration.lastEventAt)}>{formatRelative(integration.lastEventAt, now)}</span> : "No events yet"}
@@ -387,7 +387,7 @@ function NativeStoreView({
 
       <section>
         <BlockTitle title="Walk your shop" hint="Everything for this store, aisle by aisle" />
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Aisle
             hue="coral"
             scene="orders"

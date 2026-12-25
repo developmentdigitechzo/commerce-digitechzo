@@ -107,7 +107,7 @@ export function StreetShop({ store, hue, children, action }: { store: Store; hue
 /** Row of shops. On phones it is a simple column, so every shop is one thumb away. */
 export function Street({ children, testId }: { children: ReactNode; testId?: string }) {
   return (
-    <ul className="stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-3" data-testid={testId}>
+    <ul className="stagger grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3" data-testid={testId}>
       {children}
     </ul>
   );

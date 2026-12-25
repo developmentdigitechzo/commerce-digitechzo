@@ -101,7 +101,7 @@ function NativeSections({ d }: { d: StoreDashboard }) {
 
       {d.hasAnyOrders && <Pipeline d={d} range={range} />}
 
-      <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
         {d.topProducts && <BestSellers d={d} range={range} />}
         <div className="grid gap-4">
           {d.openPayments && <Wallet d={d} />}
@@ -290,7 +290,7 @@ function Receipts({ d }: { d: StoreDashboard }) {
           </Link>
         }
       />
-      <ul className="stagger grid gap-3 md:grid-cols-2 xl:grid-cols-3" data-testid="recent-orders">
+      <ul className="stagger grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3" data-testid="recent-orders">
         {d.recentOrders.map((o) => (
           <li key={o.id}>
             <Link

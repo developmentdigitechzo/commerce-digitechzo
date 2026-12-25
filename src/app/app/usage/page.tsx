@@ -119,7 +119,7 @@ export default async function UsagePage() {
             </div>
             <Helper className="-mb-4 -mt-2 w-24 rounded-3xl bg-accent-100 p-1 sm:w-28" />
           </div>
-          <dl className="relative mt-5 grid gap-5 sm:grid-cols-3" data-testid="ai-usage">
+          <dl className="relative mt-5 grid grid-cols-1 gap-5 sm:grid-cols-3" data-testid="ai-usage">
             <div>
               <dt className="text-[0.8125rem] font-semibold text-accent-100">AI units used</dt>
               <dd className="tabular text-[2.75rem] font-bold leading-[3.25rem] tracking-[-0.04em]" data-testid="ai-units">{nf.format(u.ai.unitsThisMonth)}</dd>

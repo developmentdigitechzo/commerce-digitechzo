@@ -140,7 +140,7 @@ export function AssistantCardView({ card }: { card: AssistantCard }) {
       return (
         <div className={cx("hue-pink", frame)} data-testid="card-colours">
           <div className={title}>{card.title}</div>
-          <div className="mt-1 grid gap-2 sm:grid-cols-2">
+          <div className="mt-1 grid grid-cols-1 gap-2 sm:grid-cols-2">
             <Swatches colours={card.before} label="Before" />
             <Swatches colours={card.after} label="Now" />
           </div>

@@ -52,7 +52,7 @@ export default async function TeamPage() {
       {/* The crew: everyone who can open this workspace. */}
       <section className="mb-8">
         <BlockTitle title={`Members (${team.members.length})`} />
-        <ul className="stagger grid gap-3 lg:grid-cols-2" data-testid="member-list">
+        <ul className="stagger grid grid-cols-1 gap-3 lg:grid-cols-2" data-testid="member-list">
           {team.members.map((m) => {
             const editable = team.assignable.includes(m.role) && (!m.isYou || ctx.role === "owner");
             return (
@@ -97,7 +97,7 @@ export default async function TeamPage() {
             No pending invitations. Invite someone above.
           </p>
         ) : (
-          <ul className="stagger grid gap-3 lg:grid-cols-2" data-testid="pending-list">
+          <ul className="stagger grid grid-cols-1 gap-3 lg:grid-cols-2" data-testid="pending-list">
             {team.invitations.map((i) => {
               const label = deliveryLabel(i.emailStatus, i.emailProvider);
               return (

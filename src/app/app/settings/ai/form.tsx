@@ -39,7 +39,7 @@ export function AiSettingsForm({ settings }: { settings: AiSettingsView }) {
           <p className="mt-3 text-sm leading-6 text-graphite-700">It works out of the box. If you want it to understand free-form Tamil, Tanglish and English better, connect your own AI provider account below.</p>
         )}
         {settings.configured && (
-          <dl className="mt-4 grid gap-2 sm:grid-cols-2 [&>div]:rounded-2xl [&>div]:bg-white [&>div]:px-4 [&>div]:py-3">
+          <dl className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 [&>div]:rounded-2xl [&>div]:bg-white [&>div]:px-4 [&>div]:py-3">
             <KeyValue label="Saved key">
               <span className="font-mono" data-testid="ai-key-mask">
                 •••• {settings.keyLast4}

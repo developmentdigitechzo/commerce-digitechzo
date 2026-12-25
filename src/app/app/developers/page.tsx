@@ -83,7 +83,7 @@ export default async function DevelopersPage() {
     <>
       <PageHeader title="Developer Center" breadcrumb={[{ label: "Connections" }, { label: "Developer Center" }]} />
       <Trip />
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-start lg:gap-5">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-start lg:gap-5">
         <div className="flex min-w-0 flex-col gap-8">
           <section className="on-dark overflow-hidden rounded-[var(--radius-card)] bg-navy-950 text-white">
             <div className="flex items-center gap-3 border-b border-white/15 px-4 py-2.5">
@@ -100,7 +100,7 @@ export default async function DevelopersPage() {
 
           <section>
             <BlockTitle title="Responses" hint="What our reply means for your code" />
-            <ul className="stagger grid gap-2.5 sm:grid-cols-2">
+            <ul className="stagger grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {responses.map(([code, text, kind]) => {
                 const o = outcomes[kind];
                 const [num, ...rest] = code.split(" ");

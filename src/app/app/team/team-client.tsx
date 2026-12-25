@@ -54,7 +54,7 @@ export function InviteForm({ roles, verified }: { roles: RoleOption[]; verified:
         </Alert>
       )}
       {state.message && (state.ok ? <Alert tone="success">{state.message}</Alert> : <Alert>{state.message}</Alert>)}
-      <div className="grid gap-3 sm:grid-cols-[1fr_12rem_auto] sm:items-end">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_12rem_auto] sm:items-end">
         <Field label="Email address" name="email" error={fe.email}>
           <Input key={state.ok ? "reset" : "keep"} name="email" type="email" autoComplete="off" defaultValue={state.ok ? "" : state.values?.email} invalid={!!fe.email} required disabled={!verified} />
         </Field>
