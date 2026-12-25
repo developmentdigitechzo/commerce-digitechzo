@@ -298,8 +298,10 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest }: { ctx:
           <div>
             <button
               type="submit"
-              disabled={busy || blocked || !chosen || quoting}
-              aria-disabled={busy || blocked || !chosen || quoting}
+              // Not disabled while the total refreshes (a click in that half second would do nothing): the
+              // server prices the order again and answers with the new total if it differs.
+              disabled={busy || blocked || !chosen}
+              aria-disabled={busy || blocked || !chosen}
               data-testid="place-order"
               className="on-primary inline-flex min-h-12 w-full items-center justify-center rounded-sf bg-sf-primary px-6 text-sm font-medium tracking-wide text-sf-on-primary hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
             >
