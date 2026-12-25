@@ -80,9 +80,17 @@ describe("catalogue 2", () => {
     await expect(updateProduct(db, a.ctx, a.store.id, p2.id, { slug: "one" })).rejects.toMatchObject({ code: "conflict" });
     await expect(updateProduct(db, a.ctx, a.store.id, p2.id, { name: "​​" })).rejects.toMatchObject({ code: "validation" });
   });
-  it("concurrent same-slug create: one wins, other conflict (no 500)", async () => {
+  it("concurrent same-name create: every call gets its own handle (same, same-2, ...) and none is a 500", async () => {
     const a = await setup("cs2");
     const r = await Promise.allSettled([1, 2, 3].map(() => createProduct(db, a.ctx, a.store.id, { name: "Same", basePriceMinor: 1 })));
+    expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(3);
+    const slugs = r.flatMap((x) => (x.status === "fulfilled" ? [x.value.slug] : []));
+    expect(new Set(slugs).size).toBe(3);
+    for (const x of r) if (x.status === "rejected") expect(x.reason.code).toBe("conflict");
+  });
+  it("concurrent create with the SAME typed handle: one wins, others conflict (no 500)", async () => {
+    const a = await setup("cs3");
+    const r = await Promise.allSettled([1, 2, 3].map((i) => createProduct(db, a.ctx, a.store.id, { name: `Typed ${i}`, slug: "typed-handle", basePriceMinor: 1 })));
     expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(1);
     for (const x of r) if (x.status === "rejected") expect(x.reason.code).toBe("conflict");
   });
