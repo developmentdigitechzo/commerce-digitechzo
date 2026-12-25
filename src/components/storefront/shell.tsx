@@ -18,6 +18,7 @@ export function StorefrontShell({
   design,
   banner,
   headerActions,
+  bottomBar,
   children,
 }: {
   ctx: SfContext;
@@ -27,6 +28,8 @@ export function StorefrontShell({
   design?: { pack: DesignPack; config: HomeConfig };
   banner?: ReactNode;
   headerActions?: ReactNode;
+  /** Phone bottom navigation (buyer side). Fixed to the viewport; the spacer below keeps the footer readable above it. */
+  bottomBar?: ReactNode;
   children: ReactNode;
 }) {
   const style = (design ? designStyleVars(design.pack, design.config.paletteId) : themeStyleVars(theme.preset)) as CSSProperties;
@@ -94,6 +97,12 @@ export function StorefrontShell({
           </div>
         )}
       </footer>
+      {bottomBar && (
+        <>
+          <div className="h-[calc(3.5rem+env(safe-area-inset-bottom))] md:hidden" aria-hidden="true" />
+          {bottomBar}
+        </>
+      )}
     </div>
   );
 }

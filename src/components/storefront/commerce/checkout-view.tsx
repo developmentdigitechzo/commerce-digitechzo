@@ -15,7 +15,14 @@ import { useQuote } from "./use-quote";
 
 type Fields = Record<string, string>;
 
-export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest }: { ctx: SfClientContext; defaultCountry: string; onlineIsTest: boolean }) {
+export interface CheckoutPrefill {
+  name: string;
+  email: string;
+  phone: string;
+  addresses: { id: string; recipientName: string; line1: string; line2: string; city: string; state: string; postalCode: string; country: string; isDefault: boolean }[];
+}
+
+export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill }: { ctx: SfClientContext; defaultCountry: string; onlineIsTest: boolean; prefill?: CheckoutPrefill }) {
   const ctx = { ...base, href: makeHref(base.basePath) };
   const router = useRouter();
   const { lines } = useCart(ctx.slug);
@@ -28,6 +35,10 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest }: { ctx:
   const [errors, setErrors] = useState<Fields>({});
   const [method, setMethod] = useState<"cod" | "online" | "">("");
   const submitting = useRef(false);
+  // Saved addresses of a signed-in shopper only fill the form; every field stays editable.
+  const saved = prefill?.addresses ?? [];
+  const [addressId, setAddressId] = useState<string>(() => (saved.find((a) => a.isDefault) ?? saved[0])?.id ?? "");
+  const addr = saved.find((a) => a.id === addressId);
 
   if (!hydrated) return <p role="status" className="text-sf-muted">Loading checkout…</p>;
   if (lines.length === 0 && !done) {
@@ -126,14 +137,14 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest }: { ctx:
             <legend className="mb-3 font-sf-display text-xl text-sf-text">Your details</legend>
             <div className="sm:col-span-2">
               <SfField label="Full name" name="name" error={e("customer.name")}>
-                <SfInput name="name" autoComplete="name" maxLength={100} required error={e("customer.name")} />
+                <SfInput name="name" autoComplete="name" maxLength={100} required defaultValue={prefill?.name} error={e("customer.name")} />
               </SfField>
             </div>
             <SfField label="Email" name="email" error={e("customer.email")} hint="Used to find your order. Email or phone is required.">
-              <SfInput name="email" type="email" autoComplete="email" maxLength={254} error={e("customer.email")} hint="Used to find your order. Email or phone is required." />
+              <SfInput name="email" type="email" autoComplete="email" maxLength={254} defaultValue={prefill?.email} error={e("customer.email")} hint="Used to find your order. Email or phone is required." />
             </SfField>
             <SfField label="Phone" name="phone" error={e("customer.phone")}>
-              <SfInput name="phone" type="tel" autoComplete="tel" inputMode="tel" maxLength={40} error={e("customer.phone")} />
+              <SfInput name="phone" type="tel" autoComplete="tel" inputMode="tel" maxLength={40} defaultValue={prefill?.phone} error={e("customer.phone")} />
             </SfField>
             <label className="flex min-h-11 items-start gap-3 text-sm text-sf-text sm:col-span-2">
               <input type="checkbox" name="marketingConsent" className="mt-1 h-5 w-5 shrink-0" />
@@ -141,29 +152,41 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest }: { ctx:
             </label>
           </fieldset>
 
-          <fieldset className="grid gap-4 sm:grid-cols-2">
+          <fieldset key={addressId} className="grid gap-4 sm:grid-cols-2">
             <legend className="mb-3 font-sf-display text-xl text-sf-text">Shipping address</legend>
+            {saved.length > 0 && (
+              <div className="sm:col-span-2">
+                <SfField label="Use a saved address" name="savedAddress">
+                  <select id="savedAddress" value={addressId} onChange={(ev) => setAddressId(ev.target.value)} className={sfInput} data-testid="saved-address">
+                    {saved.map((a) => (
+                      <option key={a.id} value={a.id}>{a.recipientName}, {a.line1}, {a.city}{a.isDefault ? " (default)" : ""}</option>
+                    ))}
+                    <option value="">Enter a different address</option>
+                  </select>
+                </SfField>
+              </div>
+            )}
             <div className="sm:col-span-2">
               <SfField label="Address line 1" name="line1" error={e("shippingAddress.line1")}>
-                <SfInput name="line1" autoComplete="address-line1" maxLength={200} required error={e("shippingAddress.line1")} />
+                <SfInput name="line1" autoComplete="address-line1" maxLength={200} required defaultValue={addr?.line1} error={e("shippingAddress.line1")} />
               </SfField>
             </div>
             <div className="sm:col-span-2">
               <SfField label="Address line 2 (optional)" name="line2" error={e("shippingAddress.line2")}>
-                <SfInput name="line2" autoComplete="address-line2" maxLength={200} error={e("shippingAddress.line2")} />
+                <SfInput name="line2" autoComplete="address-line2" maxLength={200} defaultValue={addr?.line2} error={e("shippingAddress.line2")} />
               </SfField>
             </div>
             <SfField label="City" name="city" error={e("shippingAddress.city")}>
-              <SfInput name="city" autoComplete="address-level2" maxLength={100} required error={e("shippingAddress.city")} />
+              <SfInput name="city" autoComplete="address-level2" maxLength={100} required defaultValue={addr?.city} error={e("shippingAddress.city")} />
             </SfField>
             <SfField label="State / region (optional)" name="state" error={e("shippingAddress.state")}>
-              <SfInput name="state" autoComplete="address-level1" maxLength={100} error={e("shippingAddress.state")} />
+              <SfInput name="state" autoComplete="address-level1" maxLength={100} defaultValue={addr?.state} error={e("shippingAddress.state")} />
             </SfField>
             <SfField label="Postal code" name="postalCode" error={e("shippingAddress.postalCode")}>
-              <SfInput name="postalCode" autoComplete="postal-code" maxLength={20} required error={e("shippingAddress.postalCode")} />
+              <SfInput name="postalCode" autoComplete="postal-code" maxLength={20} required defaultValue={addr?.postalCode} error={e("shippingAddress.postalCode")} />
             </SfField>
             <SfField label="Country" name="country" error={e("shippingAddress.country")}>
-              <select id="country" name="country" defaultValue={defaultCountry} autoComplete="country" className={sfInput}>
+              <select id="country" name="country" defaultValue={addr?.country ?? defaultCountry} autoComplete="country" className={sfInput}>
                 {countryOptions.map((c) => (
                   <option key={c.code} value={c.code}>{c.name}</option>
                 ))}

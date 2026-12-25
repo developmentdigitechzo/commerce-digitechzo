@@ -5,6 +5,7 @@ import { SECTION_LABELS, type SectionConfig } from "@/lib/storefront-themes";
 import type { PublicThemeConfig } from "@/server/modules/storefront";
 import type { ViewData } from "./load";
 import { AddToCart } from "./commerce/add-to-cart";
+import { WishlistToggle } from "./account/wishlist-toggle";
 import { PageBody, PlaceholderTile, Price, ProductGrid, SectionHeading, SfButtonLink, StockNote, type SfContext } from "./parts";
 
 const cx = (...p: (string | false | null | undefined)[]) => p.filter(Boolean).join(" ");
@@ -119,9 +120,11 @@ function HomeSection({ section, ctx, view }: { section: SectionConfig; ctx: SfCo
 
 const SORT_LABELS = { newest: "Newest", price_asc: "Price: low to high", price_desc: "Price: high to low", name: "Name" } as const;
 
-function shopHref(ctx: SfContext, p: { q?: string; category?: string; sort?: string; page?: number }) {
+function shopHref(ctx: SfContext, p: { q?: string; category?: string; sort?: string; page?: number; min?: string; max?: string }) {
   const qs = new URLSearchParams();
   if (p.q) qs.set("q", p.q);
+  if (p.min) qs.set("min", p.min);
+  if (p.max) qs.set("max", p.max);
   if (p.category) qs.set("category", p.category);
   if (p.sort && p.sort !== "newest") qs.set("sort", p.sort);
   if (p.page && p.page > 1) qs.set("page", String(p.page));
@@ -130,9 +133,9 @@ function shopHref(ctx: SfContext, p: { q?: string; category?: string; sort?: str
 }
 
 export function ShopView({ ctx, view }: { ctx: SfContext; view: Extract<ViewData, { kind: "shop" }> }) {
-  const { result, categories, q, category, sort } = view;
+  const { result, categories, q, category, sort, minPrice: min, maxPrice: max } = view;
   const activeCat = categories.find((c) => c.slug === category);
-  const filtered = Boolean(q || category);
+  const filtered = Boolean(q || category || min || max);
   const title = activeCat ? activeCat.name : "Shop";
   return (
     <div className="flex flex-col gap-6">
@@ -150,6 +153,17 @@ export function ShopView({ ctx, view }: { ctx: SfContext; view: Extract<ViewData
             <input id="shop-q" name="q" type="search" defaultValue={q} maxLength={80} placeholder="Search products" className="min-h-11 w-full rounded-sf border border-sf-border bg-sf-bg pl-9 pr-3 text-sm text-sf-text placeholder:text-sf-muted" />
           </div>
         </div>
+        <fieldset className="flex items-end gap-2" data-testid="price-filter">
+          <legend className="sr-only">Price range in {ctx.currency}</legend>
+          <div className="w-full sm:w-24">
+            <label htmlFor="shop-min" className="mb-1 block text-xs font-medium text-sf-muted">Min price</label>
+            <input id="shop-min" name="min" inputMode="decimal" defaultValue={min} maxLength={12} placeholder="0" className="min-h-11 w-full rounded-sf border border-sf-border bg-sf-bg px-3 text-base text-sf-text placeholder:text-sf-muted sm:text-sm" />
+          </div>
+          <div className="w-full sm:w-24">
+            <label htmlFor="shop-max" className="mb-1 block text-xs font-medium text-sf-muted">Max price</label>
+            <input id="shop-max" name="max" inputMode="decimal" defaultValue={max} maxLength={12} placeholder="Any" className="min-h-11 w-full rounded-sf border border-sf-border bg-sf-bg px-3 text-base text-sf-text placeholder:text-sf-muted sm:text-sm" />
+          </div>
+        </fieldset>
         <div className="flex items-end gap-2">
           <div className="min-w-0 flex-1">
             <label htmlFor="shop-sort" className="mb-1 block text-xs font-medium text-sf-muted">Sort by</label>
@@ -169,11 +183,11 @@ export function ShopView({ ctx, view }: { ctx: SfContext; view: Extract<ViewData
         <nav aria-label="Categories">
           <ul className="flex flex-wrap gap-2">
             <li>
-              <CategoryChip href={shopHref(ctx, { q, sort })} active={!category}>All</CategoryChip>
+              <CategoryChip href={shopHref(ctx, { q, sort, min, max })} active={!category}>All</CategoryChip>
             </li>
             {categories.map((c) => (
               <li key={c.slug}>
-                <CategoryChip href={shopHref(ctx, { q, sort, category: c.slug })} active={c.slug === category}>{c.name}</CategoryChip>
+                <CategoryChip href={shopHref(ctx, { q, sort, min, max, category: c.slug })} active={c.slug === category}>{c.name}</CategoryChip>
               </li>
             ))}
           </ul>
@@ -201,7 +215,7 @@ export function ShopView({ ctx, view }: { ctx: SfContext; view: Extract<ViewData
           {result.totalPages > 1 && (
             <nav aria-label="Pagination" className="flex items-center justify-between gap-3 border-t border-sf-border pt-5">
               {result.page > 1 ? (
-                <Link rel="prev" href={shopHref(ctx, { q, category, sort, page: result.page - 1 })} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-sf-text hover:underline">
+                <Link rel="prev" href={shopHref(ctx, { q, category, sort, min, max, page: result.page - 1 })} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-sf-text hover:underline">
                   <Icon name="prev" size="sm" /> Previous
                 </Link>
               ) : (
@@ -209,7 +223,7 @@ export function ShopView({ ctx, view }: { ctx: SfContext; view: Extract<ViewData
               )}
               <span className="text-sm text-sf-muted">Page {result.page} of {result.totalPages}</span>
               {result.page < result.totalPages ? (
-                <Link rel="next" href={shopHref(ctx, { q, category, sort, page: result.page + 1 })} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-sf-text hover:underline">
+                <Link rel="next" href={shopHref(ctx, { q, category, sort, min, max, page: result.page + 1 })} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-sf-text hover:underline">
                   Next <Icon name="next" size="sm" />
                 </Link>
               ) : (
@@ -323,6 +337,10 @@ export function ProductView({ ctx, view }: { ctx: SfContext; view: Extract<ViewD
           left={selected.left}
           mode={ctx.preview ? "preview" : view.ordering === "no_payment" ? "no_payment" : "open"}
         />
+
+        {!ctx.preview && (
+          <WishlistToggle variant="page" slug={ctx.slug} productSlug={product.slug} productName={product.name} loginHref={ctx.href(`/account/login?next=${encodeURIComponent(`/products/${product.slug}`)}`)} />
+        )}
 
         {paragraphs.length > 0 && (
           <div className="flex flex-col gap-3 border-t border-sf-border pt-5 text-base leading-relaxed text-sf-text">

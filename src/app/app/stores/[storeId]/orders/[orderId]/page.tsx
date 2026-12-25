@@ -4,6 +4,7 @@ import { getDb } from "@/server/db/client";
 import { can } from "@/server/tenancy/permissions";
 import { getStore } from "@/server/modules/stores";
 import { getOrder } from "@/server/modules/orders";
+import { getCancelRequestForOrder } from "@/server/modules/buyer-account";
 import { canTransition, orderTransitions } from "@/server/modules/state-machines";
 import { isDomainError } from "@/server/modules/errors";
 import { Alert, ButtonLink, Card, EmptyState, KeyValue, PageHeader, SectionTitle, TableWrap, tableClass, tdClass, thClass, theadClass } from "@/components/ui";
@@ -58,6 +59,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ st
     throw e;
   });
   const { order, items, events } = detail;
+  const cancelRequest = await getCancelRequestForOrder(db, { tenantId: ctx.tenantId, storeId: store.id, orderId: order.id });
   const writable = can(ctx.role, "orders.write");
   const next = NEXT[order.status as keyof typeof NEXT] ?? null;
   const unpaidOnline = order.paymentMethod === "online" && order.paymentStatus !== "paid";
@@ -95,6 +97,14 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ st
               ? "The buyer paid after the payment window closed and the order was cancelled automatically. The order was not reopened and its stock stays released. Refund the buyer, or contact them and place a new order."
               : "The buyer paid after this order was cancelled. Refund the buyer or contact them."}{" "}
             Use Record refund once you have returned the money. DigiTechzo does not move money.
+          </Alert>
+        </div>
+      )}
+      {cancelRequest && order.status !== "cancelled" && (
+        <div className="mb-5" data-testid="order-cancel-request">
+          <Alert tone="warning" title="The customer asked to cancel this order">
+            Asked on {formatDateTime(cancelRequest.createdAt, store.timezone)}
+            {cancelRequest.reason ? `. Their reason: “${cancelRequest.reason}”` : ""}. Nothing was cancelled automatically: cancel the order below if you agree, or contact the customer.
           </Alert>
         </div>
       )}

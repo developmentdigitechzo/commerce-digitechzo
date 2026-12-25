@@ -11,6 +11,7 @@ import { getDb } from "@/server/db/client";
 import { emailDeliveryState } from "@/server/email/provider";
 import { claimGuestOrders, getBuyerOrder, listBuyerAddresses, listBuyerOrders, listWishlistCards, MAX_ADDRESSES } from "@/server/modules/buyer-account";
 import { buyerTokenUsable, getBuyerMarketingConsent, type BuyerContext } from "@/server/modules/buyer-auth";
+import { getPublishedHome } from "@/server/modules/home-design";
 import { isDomainError } from "@/server/modules/errors";
 import { getPublicTheme, listPublicPages } from "@/server/modules/storefront";
 import type { SearchParams } from "../load";
@@ -77,7 +78,7 @@ export async function AccountRoute({ target, segments, sp }: { target: Storefron
 
   const db = await getDb();
   const ctx: SfContext = { storeName: store.name, slug: store.slug ?? "", currency: store.currency ?? "", basePath: target.basePath, href: makeHref(target.basePath) };
-  const [theme, pages, buyer] = await Promise.all([getPublicTheme(db, store), listPublicPages(db, store), getBuyer(store)]);
+  const [theme, pages, buyer, design] = await Promise.all([getPublicTheme(db, store), listPublicPages(db, store), getBuyer(store), getPublishedHome(db, store)]);
 
   if (!buyer && !PUBLIC_VIEWS.has(first)) {
     const next = `/account${first ? `/${first}` : ""}${second ? `/${second}` : ""}`;
@@ -92,7 +93,7 @@ export async function AccountRoute({ target, segments, sp }: { target: Storefron
 
   const chrome = storefrontChrome(ctx);
   return (
-    <StorefrontShell ctx={ctx} theme={theme} pages={pages} headerActions={chrome.headerActions} bottomBar={chrome.bottomBar}>
+    <StorefrontShell ctx={ctx} theme={theme} pages={pages} design={design ? { pack: design.pack, config: design.config } : undefined} headerActions={chrome.headerActions} bottomBar={chrome.bottomBar}>
       {body}
     </StorefrontShell>
   );

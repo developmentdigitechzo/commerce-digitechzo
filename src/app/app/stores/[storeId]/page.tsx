@@ -59,6 +59,8 @@ export default async function StorePage({ params }: { params: Promise<{ storeId:
         <NativeStoreView
           store={store}
           canPublish={can(ctx.role, "store.publish")}
+          canCustomers={can(ctx.role, "customers.read")}
+          canReviews={can(ctx.role, "reviews.moderate")}
           readiness={await loadPublishReadiness(await getDb(), ctx.tenantId, store.id)}
         />
       ) : store.platform === "woocommerce" ? (
@@ -238,10 +240,14 @@ async function ConnectedStoreView({ store, ctx }: { store: Store; ctx: TenantCon
 function NativeStoreView({
   store,
   canPublish,
+  canCustomers,
+  canReviews,
   readiness,
 }: {
   store: Store;
   canPublish: boolean;
+  canCustomers: boolean;
+  canReviews: boolean;
   readiness: PublishReadiness;
 }) {
   const checklist = nativeStoreChecklist(store, readiness.catalogReady, readiness);
@@ -322,6 +328,16 @@ function NativeStoreView({
             <Link href={`/app/stores/${store.id}/orders`} data-testid="orders-link" className={buttonClass("secondary", undefined, "sm")}>
               <Icon name="orders" size="sm" /> Orders
             </Link>
+            {canCustomers && (
+              <Link href={`/app/stores/${store.id}/customers`} data-testid="customers-link" className={buttonClass("secondary", undefined, "sm")}>
+                <Icon name="account" size="sm" /> Customers
+              </Link>
+            )}
+            {canReviews && (
+              <Link href={`/app/stores/${store.id}/reviews`} data-testid="reviews-link" className={buttonClass("secondary", undefined, "sm")}>
+                <Icon name="star" size="sm" /> Reviews
+              </Link>
+            )}
             <Link href={`/app/stores/${store.id}/settings`} data-testid="settings-link" className={buttonClass("secondary", undefined, "sm")}>
               Checkout settings
             </Link>

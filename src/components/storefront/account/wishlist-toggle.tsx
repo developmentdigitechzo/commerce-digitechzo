@@ -5,7 +5,6 @@
  * personal is rendered on the server); after it loads, one request per page asks the server which products the
  * signed-in buyer has saved. Not signed in: the button leads to sign-in. The server re-checks every change.
  */
-import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Icon } from "@/components/icons";
 import { buyerWishlistStateAction, buyerWishlistToggleAction } from "@/server/actions/buyer";
@@ -58,7 +57,6 @@ export function useWishlist(slug: string): WishState {
 }
 
 export function WishlistToggle({ slug, productSlug, productName, loginHref, variant = "card" }: { slug: string; productSlug: string; productName: string; loginHref: string; variant?: "card" | "page" }) {
-  const router = useRouter();
   const state = useWishlist(slug);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -67,7 +65,7 @@ export function WishlistToggle({ slug, productSlug, productName, loginHref, vari
   async function toggle() {
     if (busy) return;
     if (state.loaded && !state.signedIn) {
-      router.push(loginHref);
+      window.location.assign(loginHref);
       return;
     }
     setBusy(true);
@@ -79,7 +77,7 @@ export function WishlistToggle({ slug, productSlug, productName, loginHref, vari
         if (res.data.on) next.add(productSlug);
         else next.delete(productSlug);
         publish(slug, { loaded: true, signedIn: true, slugs: next });
-      } else if (res.code === "unauthenticated") router.push(loginHref);
+      } else if (res.code === "unauthenticated") window.location.assign(loginHref);
       else setError(res.message);
     } catch {
       setError("Could not update your wishlist. Try again.");
