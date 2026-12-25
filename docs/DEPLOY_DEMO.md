@@ -1,6 +1,13 @@
 # Demo deploy checklist (Vercel + external Postgres)
 
-Status: **deployed as a demo** at https://commerce-digitechzo.vercel.app (Vercel Hobby + Neon Free, founder-created database). Vercel Authentication is ON, so only signed-in team members can open it. Verified: `/api/health` returns ok with database ok, `/` and `/signup` render, no runtime errors in the first hour. NOT VERIFIED: sign-up submit, store creation, checkout on the live host, mobile view, Vercel region (iad1) vs Neon region latency.
+Status: **deployed as a demo** at https://commerce-digitechzo.vercel.app (Vercel Hobby + Neon Free, founder-created database). Current version: commit `6783d8e`, deployed 2026-12-25 (deployment `dpl_5CHR2gmzySZ1r1FRBQZe4ub1f5ok`). Vercel Authentication is ON.
+
+Verified on the live host: `/api/health` ok with database ok (start-up migrations ran), `/login` and `/signup` render the new version, no runtime errors. The upgrade was rehearsed first on a throwaway PostgreSQL holding data made by the old version (`a99146b`): the old account signed in, its store pages opened, a new sign-up worked.
+NOT VERIFIED on the live host: submitting sign-up, creating a store, checkout, photo upload, mobile view, speed (functions in iad1).
+
+How it was deployed: Vercel's GitHub connection fails for this repository (`git_info_fail`; the project is not Git-linked and no GitHub account is visible to it), so pushes do NOT deploy. The deployment sends a two-file stub (`package.json`, `vercel.json`) whose install command downloads the exact commit from the public GitHub repository and runs `npm ci`. This stops working if the repository becomes private; then reconnect GitHub in Vercel project settings.
+
+Not set on the demo: `EMAIL_PROVIDER` (no email: confirmation, password reset, invitations), `INTEGRATION_CREDENTIALS_KEY` (merchant AI keys and WooCommerce credentials cannot be saved), `GEMINI_API_KEY`. Vercel limits request bodies to about 4.5 MB, so photos above that fail although the app allows 8 MB. The sample store is not seeded.
 
 | # | Item | Detail |
 |---|---|---|
@@ -13,4 +20,3 @@ Status: **deployed as a demo** at https://commerce-digitechzo.vercel.app (Vercel
 | 7 | Custom-domain routing ON | When `STORE_DOMAIN_TARGET` / custom-domain routing is on, ONLY the `APP_URL` host is exempt and served as the app. Any other hostname that reaches the deployment (the hosting provider's default URL such as `*.vercel.app` when `APP_URL` is a custom host, or a `www` alias of the app host) is treated as a store domain, rewritten to `/d/<host>` and answers 404. Point only the `APP_URL` host and verified store domains at the deployment, or add the alias as a redirect at the DNS/hosting layer. |
 
 Verified locally (PGlite, in-memory): the seed runs and publishes the store through the same rules as the UI.
-NOT VERIFIED: any Vercel build, hosted Postgres migration, or live URL.
