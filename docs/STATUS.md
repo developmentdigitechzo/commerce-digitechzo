@@ -54,7 +54,7 @@ The foundation is built and tested: merchants can sign up, create a draft store 
 | Automated tests (`npm test`) | 53 passed (unit 8, foundation 20, hardening 8, AI 17), about 25 seconds |
 | Production build (`npm run build`) | Passed (one harmless warning about file tracing in the database setup) |
 | Browser tests (`npm run test:e2e`, desktop and phone-size) | **NOT VERIFIED:** not run in this documentation pass (Playwright browsers not confirmed installed). 5 journeys x 2 screen sizes exist in the repo |
-| Real Postgres database | **NOT VERIFIED:** all tests use the embedded PGlite database; the real Postgres/Supabase path has not been exercised |
+| Real Postgres database | Unit and integration suite run on a local PostgreSQL 16 server (see TESTING_REPORT.md). **NOT VERIFIED:** browser journeys on it, and any hosted Postgres |
 | Mobile visual check | **NOT VERIFIED** here; covered only by the e2e suite above, which was not run |
 | Fresh reviewer and bug-hunter agents on this documentation | Not applicable (documents only); they should review code changes, not this pass |
 

@@ -17,6 +17,7 @@ Database: **PGlite** (embedded Postgres, stored in `./.data/pglite`) when `DATAB
 | Production build / start | `npm run build` / `npm start` |
 | Typecheck / lint | `npm run typecheck` / `npm run lint` |
 | Unit + integration tests (53 tests, in-memory PGlite, no network) | `npm test` (`npm run test:watch` while developing) |
+| Same tests on a real PostgreSQL server | `TEST_PG_ADMIN_URL=postgres://… npm test` (creates one throwaway database per test file setup; use a scratch server only) |
 | All static checks + tests | `npm run check` (typecheck, lint, test; does **not** run build or e2e) |
 | End-to-end (desktop + mobile Chrome) | `npm run build && npm run test:e2e` — needs Playwright browsers installed (`npx playwright install chromium`); starts its own server on port 3100 with a fresh DB in `.data/e2e` |
 | Generate a migration after editing a `schema*.ts` | `npm run db:generate`, review the SQL, commit `drizzle/` (including `meta/`) |
