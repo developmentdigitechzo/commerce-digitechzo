@@ -4,6 +4,8 @@ Single UI design definition for DigiTechzo Commerce ("Commerce, Connected."). Au
 
 Visual reference: [design/styleguide.html](design/styleguide.html) (static, no network). Storefront catalogue: [design/storefront-variants.md](design/storefront-variants.md).
 
+Section l (visual system v2, 2026-12) supersedes token, component and shell rows in sections c, d and f where they differ.
+
 Labels used everywhere: **EXISTING** = in `src/app/globals.css`, `src/components/*` or a shipped screen today. **PROPOSED** = defined here, not built. Nothing EXISTING is renamed; a PROPOSED token never shadows an EXISTING name. Unbuilt capabilities are shown as "unavailable", never as complete (CLAUDE.md rule 4).
 
 ## a. Design principles
@@ -561,6 +563,66 @@ Evidence from reading source (no browser run in this pass, so pixel claims are d
 | G-20 | S3 | `src/app/app/layout.tsx` | Account controls (name, email, sign-out) live inside the sidebar; mobile drawer is the only access; no top-bar account menu; no skip link anywhere | Account menu in top bar; skip-to-content link |
 | G-21 | S3 | `ui.tsx` `Skeleton`, `animate-pulse` | Under reduced motion the pulse stops and nothing says "loading" | Pair every skeleton block with visible/`sr-only` "Loading" text |
 | G-22 | S3 | `ui.tsx` `PageHeader` | `eyebrow` slot used on the store detail page for platform label; keeps long header; `description` slot invites G-07 | Deprecate `description` for operational pages; move platform label into a meta line |
+
+## l. Visual system v2 (2026-12, SHIPPED)
+
+Founder feedback: the UI felt basic; it must feel like a corporate, global platform in the spirit of Apple HIG and Material 3 (principles only; no copied designs, fonts or assets). Everything below is EXISTING in code. Where it differs from sections c, d and f above, this section wins.
+
+### l1. Tokens (`src/app/globals.css`)
+
+| Group | Tokens | Notes |
+|---|---|---|
+| Type stacks | `--font-sans` (-apple-system / SF Pro, Segoe UI Variable, system-ui, Roboto, Inter), `--font-display`, `--font-mono` | System fonts only, no download |
+| Type scale | `text-display` (clamp 40 to 76 px, -0.035em), `text-headline` (clamp 28 to 42 px), `text-title-lg` (24/32), `text-title` (17/24), `text-label` (12/16) | Large sizes use tight tracking; app page titles 24 px mobile, 28 px from `sm` |
+| Neutral | added `graphite-600 #4f5761`, `graphite-150 #eaedf1`; `graphite-200/100/50` slightly cooler; `canvas #f6f7f9`, `surface #fff` | Names unchanged (backward compatible) |
+| Semantic | added `success/warning/danger/info-100`, `danger-600` | Text pairs still the 700-on-50 pairs (section c1) |
+| Radius | `--radius-control` 8, `--radius-card` 12, `--radius-dialog` 16, `--radius-panel` 24 | Pills allowed for badges, chips, avatars, tab indicators |
+| Elevation | `shadow-e1` (resting card), `e2` (raised/hover), `e3` (popover), `e4` (dialog/sheet) | Low-opacity navy, layered |
+| Motion | `ease-standard`, `ease-exit`, `--duration-fast/base/slow` 150/200/250 ms; `animate-fade-in`, `animate-rise-in`, `animate-slide-in` | Reduced motion: global override sets durations to ~0 |
+| Utilities | `tabular` (tabular figures), `scrollbar-none` | Money, counts, metrics use `tabular` |
+
+### l2. Components (`src/components/ui.tsx`, all old exports and props kept)
+
+Restyled: `Button`/`ButtonLink`/`buttonClass` (variants primary, secondary, ghost, danger, plus new `danger-solid`, `accent`; size `lg`; press scale; readable disabled state, closes G-15), `Card` (12 px, e1), `SectionTitle` (icon tile), `PageHeader` (new `meta` slot), `Breadcrumb`, `Field` (error icon, closes G-18 inline part), `inputClass`/`Input`/`Select` (graphite-400 border, soft focus ring, 16 px on phones: G-01, G-02), `Alert` (leading icon), `EmptyState`, `Disclosure`, table classes (sentence case, row hover), `Skeleton`, `Logo`, `StatusBadge` (pill).
+
+New: `IconButton`, `CardHeader`, `CardBody`, `CardFooter`, `Section`, `Toolbar`, `Tabs` (routed, `aria-current`), `SegmentedControl`, `Chip`, `Textarea`, `Switch` (`role="switch"` checkbox), `Badge`, `StatTile` + `StatGroup` (null value shows "Not measured", never a fake zero), `Progress` (real totals only), `Stepper`, `DataTable` (table from `md`, stacked list below), `ListRow`, `SkeletonList`, `PageSkeleton` (with `role=status` "Loading" text: G-05, G-21), `StickyActions` (form action bar pinned above the tab bar on phones), `LogoMark`. `src/components/confirm-dialog.tsx`: `ConfirmDialog` on native `<dialog>` (bottom sheet on phones, Cancel first and focused, confirm action passed in as children: G-06 component; the three existing confirm flows are not migrated yet). `src/components/marketing.tsx`: `MarketingHeader`, `MarketingFooter`.
+
+### l3. Shell
+
+| Element | Behaviour |
+|---|---|
+| Desktop (lg+) | Light sidebar 256 px, collapsible to a 72 px icon rail (`dtz_sidebar` UI-only cookie, read on the server so no flash). Groups: Workspace (Overview, Assistant, Stores, Usage and Team by role), the store in context (from URL, else active store: Store overview, Dashboard, Connection for WooCommerce, and for native stores Products, Orders, Storefront, Homepage design, Template, Brand profile, Domains, Search settings, Checkout settings), Connections (Developer Center). Active item: tint + accent bar + `aria-current`. Account block (initials, name, email, Sign out) at the bottom. Closes G-03 |
+| Top bar | Sticky, translucent; menu button (below lg), rail toggle (lg), workspace name, "Ask Assistant" (md+), store switcher (popover, e3). Phones show a compact section title instead of the workspace name |
+| Phones (below md) | Tab bar 64 px + safe-area inset: Home, Orders (or Stores), raised centre Assistant (`AssistantTabButton`, links to `/app/assistant`), Products (or Store / Developers), More. More opens a bottom sheet (native `<dialog>`) with every other destination grouped like settings lists. The menu-button drawer stays for keyboard/e2e parity |
+| Skip link | "Skip to content" to `#main` in the merchant and platform shells (G-20 partly) |
+| Platform console | Same tokens, dark navy-950 slim header with Staff badge and underline tabs, wider 1280 px content (denser operator view) |
+| Install | `src/app/manifest.ts`, `icon.svg`, `apple-icon.png`, `public/icons/*` (brand mark, generated locally), `viewport-fit=cover`. No service worker, no offline claim |
+
+### l4. Marketing and auth
+
+Home: centred hero with the exact line "Commerce, Connected.", the two journeys as the primary choice, a schematic of the shared foundation (labels only, no numbers), capabilities labelled Available / Early version / Planned from docs/STATUS.md, how-it-works steps, principles, closing call to action, footer. No logos, customers, testimonials, metrics, certifications or uptime claims. Pricing keeps its honest empty state and currency logic. Auth: centred 24 px-radius card on a soft canvas.
+
+### l5. Gaps closed or changed
+
+| Gap | State |
+|---|---|
+| G-01, G-02, G-03, G-04, G-08, G-15 | Closed |
+| G-05, G-06 | Reusable pieces built (`SkeletonList`/`PageSkeleton`, `ConfirmDialog`); adoption on orders/products/integration pages still open |
+| G-09 | Category links now 44/36 px chips (pill shape now allowed) |
+| G-12 | `StickyActions` used on create-store and product forms; dirty-state warning and error summary still open |
+| G-18 | Inline error icon done; error summary open |
+| G-20 | Skip link and account block done; top-bar account menu not built |
+| G-21 | Closed for the new skeleton components |
+
+### l6. Guidance applied (bounded research, 3 searches)
+
+| Source | Applied |
+|---|---|
+| Apple HIG, Tab bars (developer.apple.com/design/human-interface-guidelines/tab-bars) | Few tabs, always labelled, overflow into "More" rather than squeezing; six is the ceiling, we use five |
+| Android / Material 3 navigation bar (developer.android.com/develop/ui/compose/components/navigation-bar) | Three to five equally important destinations on compact widths; drawer for the rest; rail/sidebar on large screens |
+| Material bottom sheets (material.io/components/sheets-bottom), NN/g "Bottom sheets" | Modal sheet with scrim for secondary destinations/actions instead of menus; dismiss with Escape/back and scrim tap; never stack sheets |
+
+Open: bottom-sheet filters on mobile list pages, optimistic list updates, view transitions, `Tabs` adoption on orders, Tamil copy checks.
 
 ## k. Definition of Done: UI changes
 
