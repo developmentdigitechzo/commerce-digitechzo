@@ -1,17 +1,17 @@
 import Link from "next/link";
-import { RANGE_OPTIONS, type RangeDays } from "@/lib/dashboard-range";
+import { RANGE_OPTIONS } from "@/lib/dashboard-range";
 import { T } from "@/lib/dashboard-copy";
 import { cx } from "@/components/ui";
 
 /** Plain links (work without JavaScript). The current range is announced with aria-current. */
-export function RangeTabs({ basePath, current }: { basePath: string; current: RangeDays }) {
+export function RangeTabs({ basePath, current, options = RANGE_OPTIONS, query = "" }: { basePath: string; current: number | null; options?: readonly number[]; query?: string }) {
   return (
     <nav aria-label={T.range}>
       <ul className="inline-flex rounded-full bg-white p-1 shadow-e1">
-        {RANGE_OPTIONS.map((n) => (
+        {options.map((n) => (
           <li key={n}>
             <Link
-              href={`${basePath}?range=${n}`}
+              href={`${basePath}?${query}range=${n}`}
               scroll={false}
               aria-current={n === current ? "page" : undefined}
               className={cx(

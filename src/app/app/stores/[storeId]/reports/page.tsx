@@ -4,7 +4,7 @@ import { requireContext } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { isDomainError } from "@/server/modules/errors";
 import { REPORT_EXPORT_MAX_ROWS, TOP_PRODUCTS_ON_SCREEN, getStoreReport, isReportKey, type ReportKey, type ReportTable } from "@/server/modules/reports";
-import { Alert, ButtonLink, Card, CardHeader, DataTable, EmptyState, PageHeader, SegmentedControl, StatGroup, StatTile, cx, type DataColumn } from "@/components/ui";
+import { Alert, ButtonLink, Card, CardHeader, DataTable, EmptyState, PageHeader, StatGroup, StatTile, cx, type DataColumn } from "@/components/ui";
 import { formatMinor } from "@/lib/money";
 import { formatDayKey } from "@/lib/format";
 import { DEFAULT_REPORT_PRESET, REPORT_MAX_DAYS, REPORT_PRESETS } from "@/lib/report-range";
@@ -12,6 +12,7 @@ import { hueClass, type Hue, type SceneName } from "@/lib/page-look";
 import { Scene } from "@/components/art";
 import { Icon } from "@/components/icons";
 import { CustomRangeForm } from "./custom-range-form";
+import { RangeTabs } from "@/components/dashboard/range-tabs";
 import { ReportChart } from "./report-chart";
 
 export const metadata = { title: "Reports" };
@@ -160,10 +161,7 @@ export default async function ReportsPage({ params, searchParams }: { params: Pr
         title="Reports"
         description={`From saved orders only. ${formatDayKey(range.fromDay)} to ${formatDayKey(range.toDay)} (${range.days} ${range.days === 1 ? "day" : "days"}), ${range.timeZone} time.`}
         actions={
-          <SegmentedControl
-            label="Date range"
-            items={REPORT_PRESETS.map((n) => ({ href: `${base}?tab=${tab.id}&range=${n}`, label: `${n} days`, active: range.kind === String(n) }))}
-          />
+          <RangeTabs basePath={base} query={`tab=${tab.id}&`} options={REPORT_PRESETS} current={range.kind === "custom" ? null : Number(range.kind)} />
         }
       />
       {rangeError && (

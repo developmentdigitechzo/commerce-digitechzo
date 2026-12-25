@@ -273,7 +273,7 @@ export function AssistantChat({ variant = "page", autoFocus = false, initialProm
         )}
         {load === "ready" && messages.length === 0 && (
           <div className="mx-auto flex max-w-xl flex-col items-center py-2 text-center" data-testid="assistant-empty">
-            <Helper mood={mood} className="w-28 sm:w-32" />
+            <Helper mood={mood} className="-my-1 w-20 sm:my-0 sm:w-32" />
             <h2 className="mt-2 text-2xl font-bold tracking-[-0.035em] text-navy-900">Tell me what you need</h2>
             <p className="mt-1.5 max-w-md text-sm leading-6 text-graphite-700">
               Type it or send a voice note, in English, Tamil or Tanglish. I can check orders and stock, add products, change prices, update your brand and storefront, and set up or publish your store.
@@ -288,7 +288,7 @@ export function AssistantChat({ variant = "page", autoFocus = false, initialProm
                       type="button"
                       disabled={busy}
                       onClick={() => void send(c)}
-                      className={cx(hueClass[look.hue], page ? "max-sm:last:odd:col-span-2" : "last:odd:col-span-2", "group flex min-h-24 flex-col justify-between gap-2 rounded-2xl bg-hue-soft p-3 text-left text-sm font-semibold leading-5 text-navy-900 shadow-e1 transition-transform duration-300 ease-spring hover:-translate-y-1 active:scale-90 disabled:opacity-50")}
+                      className={cx(hueClass[look.hue], page ? "max-sm:last:odd:col-span-2" : "last:odd:col-span-2", "group flex min-h-20 flex-col justify-between gap-1.5 rounded-2xl sm:min-h-24 bg-hue-soft p-3 text-left text-sm font-semibold leading-5 text-navy-900 shadow-e1 transition-transform duration-300 ease-spring hover:-translate-y-1 active:scale-90 disabled:opacity-50")}
                       data-testid="assistant-chip"
                     >
                       <span aria-hidden="true" className="flex size-9 items-center justify-center rounded-xl bg-white text-hue-ink transition-transform duration-300 ease-spring group-hover:-rotate-6 group-hover:scale-110">
