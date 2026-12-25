@@ -3,7 +3,7 @@
  * table with text calls so the Usage screen, estimated cost and the platform view cover them too.
  * Rows hold counts and categories only: never prompts, image bytes, shopper data or keys.
  */
-import { and, eq, gt, gte, lt, or, sql } from "drizzle-orm";
+import { and, eq, gte, lt, sql } from "drizzle-orm";
 import type { Db } from "@/server/db/factory";
 import { aiTenantLimits, aiUsage } from "@/server/db/schema";
 import { DomainError } from "@/server/modules/errors";
@@ -15,6 +15,9 @@ export const IMAGE_OPERATION = "image_edit";
 /** Technical safety ceiling (AI images per organization per calendar month). NOT a commercial allowance. */
 export const DEFAULT_IMAGE_MONTHLY_CAP = 200;
 
+/** Units held for one image while it is being made: a cautious technical estimate, replaced by the real count. */
+export const IMAGE_RESERVE_UNITS = 4_000;
+
 export function imageMonthlyCap(): number {
   const raw = Number(process.env.AI_IMAGE_MONTHLY_CAP);
   return Number.isSafeInteger(raw) && raw >= 0 ? raw : DEFAULT_IMAGE_MONTHLY_CAP;
@@ -23,23 +26,26 @@ export function imageMonthlyCap(): number {
 /** Throws `limit_reached` when the organization may not start another AI image this month. Nothing is sent. */
 export async function assertImageBudget(db: Db, tenantId: string, now = new Date()): Promise<void> {
   const { start, end } = monthWindow(now);
-  const inMonth = and(eq(aiUsage.tenantId, tenantId), gte(aiUsage.requestedAt, start), lt(aiUsage.requestedAt, end), or(eq(aiUsage.status, "succeeded"), and(eq(aiUsage.status, "reserved"), gt(aiUsage.reservedUntil, now))));
+  const inMonth = and(eq(aiUsage.tenantId, tenantId), gte(aiUsage.requestedAt, start), lt(aiUsage.requestedAt, end));
+  const live = sql`(${aiUsage.status} = 'reserved' and ${aiUsage.reservedUntil} > ${now})`;
   const [row] = await db
     .select({
-      images: sql<number>`count(*) filter (where ${aiUsage.operation} = ${IMAGE_OPERATION})::int`,
-      units: sql<number>`coalesce(sum(${aiUsage.inputUnits} + ${aiUsage.outputUnits}), 0)::float8`,
+      images: sql<number>`count(*) filter (where ${aiUsage.operation} = ${IMAGE_OPERATION} and (${aiUsage.status} = 'succeeded' or ${live}))::int`,
+      // Same rule as text admission (service.ts): finished work not billed to the merchant's key, plus live reservations.
+      units: sql<number>`coalesce(sum(case when ${aiUsage.status} = 'succeeded' and coalesce(${aiUsage.metadata}->>'billing', '') <> 'merchant_key' then ${aiUsage.inputUnits} + ${aiUsage.outputUnits} when ${live} then ${aiUsage.reservedUnits} else 0 end), 0)::float8`,
     })
     .from(aiUsage)
     .where(inMonth);
   const limitReached = new DomainError("limit_reached", "Your monthly AI limit has been reached. Nothing was sent to the AI provider and nothing was charged. Ask a workspace owner to review the limit.");
   if ((row?.images ?? 0) >= imageMonthlyCap()) throw limitReached;
   const [limits] = await db.select().from(aiTenantLimits).where(eq(aiTenantLimits.tenantId, tenantId)).limit(1);
-  if (limits && limits.monthlyUnitCap !== null && limits.overagePolicy !== "allow" && (row?.units ?? 0) >= limits.monthlyUnitCap) throw limitReached;
+  if (limits && limits.monthlyUnitCap !== null && limits.overagePolicy !== "allow" && (row?.units ?? 0) + IMAGE_RESERVE_UNITS > limits.monthlyUnitCap) throw limitReached;
 }
 
-/** Serialises image admissions of one organization until the surrounding transaction ends. */
+/** Serialises AI admissions (image and text: both lock this row) of one organization until the transaction ends. */
 export async function lockImageAdmission(tx: Db, tenantId: string): Promise<void> {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`ai-image:${tenantId}`}))`);
+  await tx.insert(aiTenantLimits).values({ tenantId }).onConflictDoNothing();
+  await tx.select({ id: aiTenantLimits.tenantId }).from(aiTenantLimits).where(eq(aiTenantLimits.tenantId, tenantId)).for("update");
 }
 
 /** Longer than any provider timeout plus processing; an expired reservation stops counting and is swept. */
@@ -62,10 +68,13 @@ export async function reserveImageUse(
       throw new DomainError("limit_reached", "The daily limit for this feature has been reached. Nothing was sent to the AI provider.");
     }
     await assertImageBudget(t, r.tenantId, now);
-    await t
+    const held = await t
       .insert(aiUsage)
-      .values({ ...r, taskType: "image_generation", operation: IMAGE_OPERATION, status: "reserved", reservedUnits: 0, reservedUntil: new Date(now.getTime() + RESERVE_MS), traceId: newTraceId(), requestedAt: now, metadata: { images: 0 } })
-      .onConflictDoNothing({ target: [aiUsage.tenantId, aiUsage.requestId] });
+      .values({ ...r, taskType: "image_generation", operation: IMAGE_OPERATION, status: "reserved", reservedUnits: IMAGE_RESERVE_UNITS, reservedUntil: new Date(now.getTime() + RESERVE_MS), traceId: newTraceId(), requestedAt: now, metadata: { images: 0 } })
+      .onConflictDoNothing({ target: [aiUsage.tenantId, aiUsage.requestId] })
+      .returning({ id: aiUsage.id });
+    // Without its own ledger row a call would never be counted, so it must not happen.
+    if (held.length === 0) throw new DomainError("conflict", "This AI image request was already used. Try again.");
   });
 }
 

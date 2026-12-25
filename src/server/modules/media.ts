@@ -196,6 +196,11 @@ export interface StoreAssetInput extends Scoped {
   createdBy: string | null;
 }
 
+/** Throws `limit_reached` when the organization has no photo storage left at all (cheap check before paid work). */
+export async function assertStorageRoom(db: Db, tenantId: string): Promise<void> {
+  if ((await tenantStorageBytes(db, tenantId)) >= tenantMediaByteCap()) throw new DomainError("limit_reached", "Your photo storage is full. Remove photos you no longer use, then try again. Nothing was made or charged.");
+}
+
 /**
  * Internal: persists a normalised image (rows + bytes) and updates the storage gauge. Enforces the
  * per-tenant byte cap and per-store count cap. Callers must have authorized and resolved the store.

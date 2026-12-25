@@ -148,8 +148,9 @@ async function ask(engine: Engine, ctx: TenantContext, requestId: string, messag
   return parseTurn(res.text);
 }
 
-/** Longer than any turn can run (bounded rounds, each with a provider timeout). */
+/** After this a turn without a reply counts as interrupted; a turn that is still alive then stops before its next step. */
 const TURN_ABANDONED_MS = 10 * 60_000;
+const TURN_STOP_MS = 5 * 60_000;
 
 function composeStatus(c: Collected): TurnStatus {
   if (c.pending) return "needs_confirmation";
@@ -224,6 +225,9 @@ export async function runTurn(db: Db, ctx: TenantContext, env: TurnEnv, input: T
   let calls = 0;
   let onlyReads = true;
   let stop = false;
+  const startedAt = Date.now();
+  /** Too slow, or already closed as interrupted: the merchant may have sent it again, so nothing more may run. */
+  const overtaken = async () => Date.now() - startedAt > TURN_STOP_MS || !!(await findReply(db, ctx, conv.id, userRow.id));
 
   for (let round = 1; round <= MAX_ROUNDS && !stop; round++) {
     let turn: ModelTurn;
@@ -266,6 +270,13 @@ export async function runTurn(db: Db, ctx: TenantContext, env: TurnEnv, input: T
       if (calls >= MAX_TOOL_CALLS) {
         skip("Not run: too many steps in one message.");
         if (!c.texts.some((t) => t.startsWith("I stopped after"))) c.texts.push(`I stopped after ${MAX_TOOL_CALLS} steps to stay safe. Send the rest as a new message.`);
+        continue;
+      }
+      if (await overtaken()) {
+        stop = true;
+        skip("Not run: this message took too long.");
+        c.statuses.push("failed");
+        c.texts.push("I stopped here because this message took too long. Please send the rest again.");
         continue;
       }
       calls++;
@@ -358,6 +369,8 @@ export async function runTurn(db: Db, ctx: TenantContext, env: TurnEnv, input: T
     pending: c.pending,
     notice,
   };
+  const closed = await findReply(db, ctx, conv.id, userRow.id);
+  if (closed) return { conversationId: conv.id, messages: [toView(userRow), toView(closed)] }; // keep the newer turn's state
   const saved = await addAssistantMessage(db, ctx, conv.id, { text: finalText, status: status as TurnStatus, toolName: c.firstAction, result, replyTo: userRow.id });
   await saveConversationState(db, ctx, conv.id, { memory: status === "clarify" ? c.memory : null });
   return { conversationId: conv.id, messages: [toView(userRow), toView(saved)] };

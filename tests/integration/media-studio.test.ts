@@ -19,6 +19,8 @@ import {
   tenantStorageBytes,
   uploadMedia,
 } from "@/server/modules/media";
+import { IMAGE_RESERVE_UNITS, reserveImageUse } from "@/server/ai/image-usage";
+import { setAiLimits } from "@/server/ai/service";
 import { getStudioJob, getStudioOptions, retryStudioJob, runNextStudioItem, runStudioJob, startStudioJob } from "@/server/modules/studio";
 import { draftProductCopy } from "@/server/modules/product-copy";
 import { completeStudioDraft, createStudioDraft, discardStudioDraft, getStudioDraft, saveSizeGuide, saveStudioDraft } from "@/server/modules/product-studio";
@@ -502,6 +504,63 @@ describe("AI features and virtual try-on", () => {
     expect(calls).toHaveLength(2);
     const ledger = await db.select().from(aiUsage).where(and(eq(aiUsage.tenantId, ctx.tenantId), eq(aiUsage.featureKey, "apparel.virtual_try_on")));
     expect(ledger.map((r) => r.status)).toEqual(["succeeded", "succeeded"]);
+  });
+
+  it("a retried image is counted, so the monthly cap holds", async () => {
+    const { ctx, store } = await setup("retrycap");
+    forTenant(ctx.tenantId, imageKey);
+    vi.stubEnv("AI_IMAGE_MONTHLY_CAP", "1");
+    const media = await uploadMedia(db, ctx, store.id, await photo());
+    const direction = (await getStudioOptions(db, ctx, store.id)).ai.directions[0]!.key;
+    const start = (n: number) => startStudioJob(db, ctx, store.id, { sourceAssetId: media.id, idempotencyKey: `retry-cap-${n}`, mode: "ai", directions: [direction] });
+    const jobs = [await start(1), await start(2)];
+    await stubGemini({ failOn: () => 400 });
+    for (const j of jobs) expect((await runStudioJob(db, ctx, store.id, j.id)).status).toBe("failed");
+    const { calls } = await stubGemini();
+    for (const j of jobs) await retryStudioJob(db, ctx, store.id, j.id);
+    expect((await runStudioJob(db, ctx, store.id, jobs[0]!.id)).status).toBe("completed");
+    expect((await runStudioJob(db, ctx, store.id, jobs[1]!.id)).status).toBe("needs_attention");
+    expect(calls).toHaveLength(1);
+    const ledger = await db.select().from(aiUsage).where(eq(aiUsage.tenantId, ctx.tenantId));
+    expect(ledger.map((r) => r.status).sort()).toEqual(["failed", "failed", "succeeded"]);
+  });
+
+  it("full photo storage stops the job before any provider call", async () => {
+    const { ctx, store } = await setup("fullstore");
+    forTenant(ctx.tenantId, imageKey);
+    const { fn } = await stubGemini();
+    const media = await uploadMedia(db, ctx, store.id, await photo());
+    const direction = (await getStudioOptions(db, ctx, store.id)).ai.directions[0]!.key;
+    const job = await startStudioJob(db, ctx, store.id, { sourceAssetId: media.id, idempotencyKey: "full-store-1", mode: "ai", directions: [direction] });
+    vi.stubEnv("MEDIA_TENANT_MAX_BYTES", "1");
+    expect(await runStudioJob(db, ctx, store.id, job.id)).toMatchObject({ status: "needs_attention", attentionReason: expect.stringContaining("storage is full") });
+    expect(fn).not.toHaveBeenCalled();
+    expect(await db.select().from(aiUsage).where(eq(aiUsage.tenantId, ctx.tenantId))).toHaveLength(0);
+  });
+
+  it("images respect the unit cap together with each other and with text calls in flight", async () => {
+    const { ctx, store } = await setup("unitcap");
+    await setAiLimits(db, ctx, { monthlyUnitCap: IMAGE_RESERVE_UNITS * 2 + 100, alertThresholdPct: 80 });
+    const use = (n: number) => reserveImageUse(db, { tenantId: ctx.tenantId, storeId: store.id, userId: null, requestId: `unit-${n}`, featureKey: "studio.image", provider: "x" });
+    const r = await Promise.allSettled([1, 2, 3, 4].map(use));
+    expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(2);
+    await expect(use(r.findIndex((x) => x.status === "fulfilled") + 1)).rejects.toMatchObject({ code: "limit_reached" });
+    await db.update(aiUsage).set({ operation: "text", reservedUnits: IMAGE_RESERVE_UNITS * 2 }).where(eq(aiUsage.tenantId, ctx.tenantId));
+    await expect(use(9)).rejects.toMatchObject({ code: "limit_reached" });
+  });
+
+  it("finishing one product draft keeps the photos another open draft works with", async () => {
+    const { ctx, store } = await setup("shareddraft");
+    const media = await uploadMedia(db, ctx, store.id, await photo());
+    await runStudioJob(db, ctx, store.id, (await startStudioJob(db, ctx, store.id, { sourceAssetId: media.id, idempotencyKey: "shared-draft-1", mode: "local" })).id);
+    const one = await createStudioDraft(db, ctx, store.id);
+    const two = await createStudioDraft(db, ctx, store.id);
+    for (const d of [one, two]) await saveStudioDraft(db, ctx, store.id, d.id, { sourceAssetId: media.id, name: "Shared Kurta", title: "Shared Kurta", price: "499" });
+    const before = (await db.select().from(mediaAssets).where(eq(mediaAssets.storeId, store.id))).length;
+    await completeStudioDraft(db, ctx, store.id, one.id);
+    expect(await db.select().from(mediaAssets).where(eq(mediaAssets.storeId, store.id))).toHaveLength(before);
+    await discardStudioDraft(db, ctx, store.id, two.id);
+    expect((await db.select().from(mediaAssets).where(eq(mediaAssets.storeId, store.id))).length).toBeLessThan(before);
   });
 
   it("saves a size guide from the merchant's numbers and shows it on the product", async () => {

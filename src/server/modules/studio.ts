@@ -26,7 +26,7 @@ import { authorize, type TenantContext } from "@/server/tenancy/permissions";
 import { recordAudit } from "./audit";
 import { DomainError, isDomainError } from "./errors";
 import { resolveIndustryAi } from "./industry-ai";
-import { getMediaMany, readAssetBytes, storeAsset, type MediaView } from "./media";
+import { assertStorageRoom, getMediaMany, readAssetBytes, storeAsset, type MediaView } from "./media";
 import { getStore } from "./stores";
 import { latestVersion } from "./template-provision";
 
@@ -154,10 +154,15 @@ export async function startStudioJob(db: Db, ctx: TenantContext, storeId: string
   const s = { tenantId: ctx.tenantId, storeId: store.id };
 
   const [existing] = await db.select().from(studioJobs).where(and(eq(studioJobs.tenantId, s.tenantId), eq(studioJobs.storeId, s.storeId), eq(studioJobs.idempotencyKey, data.idempotencyKey))).limit(1);
-  const replay = (job: StudioJob) => {
+  const replay = async (job: StudioJob) => {
     // The same key must mean the same request; otherwise the merchant would be shown another photo's results.
-    if (job.sourceAssetId !== data.sourceAssetId || (job.provider === "local") !== (data.mode === "local")) {
-      throw new DomainError("conflict", "That studio request was already used for another photo. Refresh and try again.");
+    const sameDirections = async () => {
+      if (data.mode === "local" || !data.directions?.length) return true;
+      const made = (await itemsOf(db, s, job.id)).map((i) => i.direction).sort().join();
+      return made === [...new Set(data.directions)].sort().join();
+    };
+    if (job.sourceAssetId !== data.sourceAssetId || (job.provider === "local") !== (data.mode === "local") || !(await sameDirections())) {
+      throw new DomainError("conflict", "That studio request was already used for a different photo or style. Refresh and try again.");
     }
     return viewOf(db, ctx, job);
   };
@@ -284,6 +289,9 @@ export async function runNextStudioItem(db: Db, ctx: TenantContext, storeId: str
     db.update(studioJobItems).set({ leaseUntil: null, updatedAt: new Date(), ...patch }).where(and(eq(studioJobItems.tenantId, s.tenantId), eq(studioJobItems.id, claimed.id)));
   const isAi = job.provider !== "local";
   let attention: string | null = null;
+  // Every provider call has its own ledger id. `attempts` restarts on "Try again", so it cannot be part of it.
+  const usage = { ...s, userId: ctx.userId, requestId: `studio:${claimed.id}:${crypto.randomUUID()}`, featureKey: STUDIO_FEATURE_KEY, provider: job.provider };
+  let ledger: "none" | "reserved" | "settled" = "none";
   try {
     const provider = await providerForJob(db, ctx, job);
     const direction = await directionFor(db, job, claimed.direction);
@@ -293,8 +301,12 @@ export async function runNextStudioItem(db: Db, ctx: TenantContext, storeId: str
     } else if (!direction) {
       await release({ status: "failed", errorCategory: "permanent" });
     } else {
-      if (isAi) await reserveImageUse(db, { ...s, userId: ctx.userId, requestId: `studio:${claimed.id}:${claimed.attempts}`, featureKey: STUDIO_FEATURE_KEY, provider: provider.id }, { now });
       const src = await readAssetBytes(db, s, job.sourceAssetId, 1600);
+      if (isAi) {
+        await assertStorageRoom(db, s.tenantId); // do not pay for a picture that cannot be saved
+        await reserveImageUse(db, usage, { now });
+        ledger = "reserved";
+      }
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), PROVIDER_TIMEOUT_MS);
       let result;
@@ -302,6 +314,11 @@ export async function runNextStudioItem(db: Db, ctx: TenantContext, storeId: str
         result = await provider.generate({ source: { bytes: src.bytes, mime: "image/webp" }, direction, signal: controller.signal });
       } finally {
         clearTimeout(timer);
+      }
+      if (isAi) {
+        // Counted as soon as the provider answered: it was billed even if the picture cannot be used or saved.
+        await recordImageUsage(db, { ...usage, model: result.model, ok: true, inputUnits: result.inputUnits, outputUnits: result.outputUnits });
+        ledger = "settled";
       }
       // Whatever a provider returns is treated like an upload: sniffed, size-capped, re-encoded, metadata dropped.
       const image = await normaliseImage(result.image, { maxBytes: 30 * 1024 * 1024 }).catch(() => {
@@ -317,21 +334,17 @@ export async function runNextStudioItem(db: Db, ctx: TenantContext, storeId: str
         createdBy: ctx.userId,
       });
       await release({ status: "completed", errorCategory: null, resultAssetId: asset.id });
-      if (isAi) {
-        await recordImageUsage(db, { ...s, userId: ctx.userId, requestId: `studio:${claimed.id}:${claimed.attempts}`, featureKey: STUDIO_FEATURE_KEY, provider: provider.id, model: result.model, ok: true, inputUnits: result.inputUnits, outputUnits: result.outputUnits });
-      }
     }
   } catch (e) {
-    if (isDomainError(e) && e.code === "limit_reached") {
+    const failure = e instanceof StudioProviderError ? e.category : isDomainError(e) ? e.code : "internal";
+    if (ledger === "reserved") await recordImageUsage(db, { ...usage, model: null, ok: false, errorCategory: failure, inputUnits: 0, outputUnits: 0 });
+    // A limit found BEFORE any provider call: nothing was spent, the item simply waits.
+    if (isDomainError(e) && e.code === "limit_reached" && ledger === "none") {
       attention = e.message;
       await release({ status: "queued", attempts: claimed.attempts - 1 });
     } else {
-      const category = e instanceof StudioProviderError ? e.category : isDomainError(e) ? e.code : "internal";
       const retry = e instanceof StudioProviderError && e.retryable && claimed.attempts < MAX_ATTEMPTS;
-      await release({ status: retry ? "queued" : "failed", errorCategory: category });
-      if (isAi && e instanceof StudioProviderError) {
-        await recordImageUsage(db, { ...s, userId: ctx.userId, requestId: `studio:${claimed.id}:${claimed.attempts}`, featureKey: STUDIO_FEATURE_KEY, provider: job.provider, model: null, ok: false, errorCategory: category, inputUnits: 0, outputUnits: 0 });
-      }
+      await release({ status: retry ? "queued" : "failed", errorCategory: failure });
       if (!(e instanceof StudioProviderError) && !isDomainError(e)) {
         const { logger } = await import("@/server/logging");
         logger.error("studio item failed", { jobId: job.id, itemId: claimed.id, error: e });

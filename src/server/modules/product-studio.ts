@@ -127,6 +127,16 @@ export async function saveStudioDraft(db: Db, ctx: TenantContext, storeId: strin
   return toView(row);
 }
 
+/** Whether an open draft (the finished one is no longer open) works from this photo; its results must then survive. */
+async function usedByOpenDraft(db: Db, s: { tenantId: string; storeId: string }, sourceAssetId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: productStudioDrafts.id })
+    .from(productStudioDrafts)
+    .where(and(eq(productStudioDrafts.tenantId, s.tenantId), eq(productStudioDrafts.storeId, s.storeId), eq(productStudioDrafts.status, "open"), sql`${productStudioDrafts.data}->>'sourceAssetId' = ${sourceAssetId}`))
+    .limit(1);
+  return !!row;
+}
+
 /** Discards a draft: studio candidates that were never kept are deleted, and so is the uploaded photo if nothing uses it. */
 export async function discardStudioDraft(db: Db, ctx: TenantContext, storeId: string, draftId: string): Promise<void> {
   authorize(ctx, "catalogue.write");
@@ -135,15 +145,8 @@ export async function discardStudioDraft(db: Db, ctx: TenantContext, storeId: st
   if (draft.status !== "open") return;
   const data = studioDraftData.parse(draft.data ?? {});
   await db.update(productStudioDrafts).set({ status: "discarded", updatedAt: new Date() }).where(and(eq(productStudioDrafts.tenantId, ctx.tenantId), eq(productStudioDrafts.id, draft.id)));
-  const [shared] = data.sourceAssetId
-    ? await db
-        .select({ id: productStudioDrafts.id })
-        .from(productStudioDrafts)
-        .where(and(eq(productStudioDrafts.tenantId, ctx.tenantId), eq(productStudioDrafts.storeId, store.id), eq(productStudioDrafts.status, "open"), sql`${productStudioDrafts.data}->>'sourceAssetId' = ${data.sourceAssetId}`))
-        .limit(1)
-    : [];
   // Another open draft works from the same photo: leave the photo and its results alone.
-  if (data.sourceAssetId && !shared && can(ctx.role, "media.manage")) {
+  if (data.sourceAssetId && can(ctx.role, "media.manage") && !(await usedByOpenDraft(db, { tenantId: ctx.tenantId, storeId: store.id }, data.sourceAssetId))) {
     await discardUnkeptCandidates(db, { tenantId: ctx.tenantId, storeId: store.id }, data.sourceAssetId);
     await deleteMedia(db, ctx, store.id, data.sourceAssetId).catch(() => undefined); // still used elsewhere: keep it
   }
@@ -311,7 +314,7 @@ export async function completeStudioDraft(db: Db, ctx: TenantContext, storeId: s
     await updateProduct(db, ctx, store.id, productId, { status: "active" });
   }
   await db.update(productStudioDrafts).set({ status: "completed", updatedAt: new Date() }).where(and(eq(productStudioDrafts.tenantId, s.tenantId), eq(productStudioDrafts.id, draft.id)));
-  if (d.sourceAssetId && can(ctx.role, "media.manage")) {
+  if (d.sourceAssetId && can(ctx.role, "media.manage") && !(await usedByOpenDraft(db, s, d.sourceAssetId))) {
     await discardUnkeptCandidates(db, s, d.sourceAssetId);
     // The original photo stays as the protected reference when an image made from it is used; otherwise it is removed if unused.
     if (!d.selected.includes(d.sourceAssetId)) await deleteMedia(db, ctx, store.id, d.sourceAssetId).catch(() => undefined);

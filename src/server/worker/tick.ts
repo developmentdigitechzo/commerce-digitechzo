@@ -12,6 +12,7 @@ import { safeErrorSummary } from "@/server/logging";
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import type { Db } from "@/server/db/factory";
+import { sweepStaleReservations } from "@/server/ai/service";
 import { workerState } from "@/server/db/schema";
 import { processDueRuns, type JobFinishedEvent, type ProcessSummary } from "@/server/modules/automation-engine";
 import { reverifyDueDomains, type DnsResolver, type ReverifySummary } from "@/server/modules/domains";
@@ -215,6 +216,14 @@ export async function runWorkerTick(db: Db, opts: WorkerTickOptions = {}): Promi
       });
     } catch (error) {
       console.error("unpaid order expiry failed", { error: safeErrorSummary(error) });
+    }
+  }
+
+  if (clock() < deadlineAtMs) {
+    try {
+      await sweepStaleReservations(db, new Date(clock())); // AI calls whose server stopped before settling
+    } catch (error) {
+      console.error("AI reservation sweep failed", { error: safeErrorSummary(error) });
     }
   }
 

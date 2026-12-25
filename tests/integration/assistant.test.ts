@@ -4,7 +4,7 @@ import { and, eq } from "drizzle-orm";
 import type { Db } from "@/server/db/factory";
 import { aiUsage, assistantAiSettings, assistantMessages, assistantPendingActions, auditLogs, products, stores, type Role } from "@/server/db/schema";
 import { getRegistry, ActionRegistry } from "@/server/assistant/actions";
-import { claimPending, createPending, getConversation, loadHistory, openConversation } from "@/server/assistant/conversations";
+import { addAssistantMessage, claimPending, createPending, getConversation, loadHistory, openConversation } from "@/server/assistant/conversations";
 import { getHistory, MAX_TOOL_CALLS, runTurn, type OrchestratorDeps, type TurnEnv } from "@/server/assistant/orchestrator";
 import { createAnthropicAdapter } from "@/server/assistant/providers/anthropic";
 import { createGeminiAdapter } from "@/server/assistant/providers/gemini";
@@ -305,6 +305,21 @@ describe("assistant: permissions, isolation, idempotency, bounds", () => {
     const aConv = (await loadHistory(db, a.ctx)).conversationId!;
     await expect(runTurn(db, b, { activeStoreId: bStore.id }, { conversationId: aConv, text: "list products" })).rejects.toMatchObject({ code: "not_found" });
     expect((await db.select().from(assistantMessages).where(eq(assistantMessages.tenantId, b.tenantId))).length).toBe(0);
+  });
+
+  it("a turn that comes back after its message was closed changes nothing", async () => {
+    const w = await workspace("late");
+    const engines = await resolveEngines(db, w.ctx, getRegistry().toolSpecs(), {});
+    const service = Object.create(engines.rules.service) as typeof engines.rules.service;
+    service.invoke = async (...args) => {
+      const res = await engines.rules.service.invoke(...args);
+      const [row] = await db.select().from(assistantMessages).where(and(eq(assistantMessages.tenantId, w.ctx.tenantId), eq(assistantMessages.role, "user")));
+      await addAssistantMessage(db, w.ctx, row!.conversationId, { text: "interrupted", status: "failed", result: {}, replyTo: row!.id });
+      return res;
+    };
+    const late = await say(w, "add a product called Late Product at 100", { engines: { ...engines, primary: null, rules: { ...engines.rules, service } } });
+    expect(late.m.text).toBe("interrupted");
+    expect(await productNames(w)).toEqual([]);
   });
 
   it("a re-sent message is answered from the stored turn and never runs twice", async () => {

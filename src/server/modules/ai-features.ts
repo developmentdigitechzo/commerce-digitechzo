@@ -171,16 +171,19 @@ export async function runTryOn(db: Db, store: PublicStoreRef, input: { productSl
   }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 90_000);
+  let metered = false;
   try {
     const out = await provider.generate({ source: { bytes: garment.bytes, mime: "image/webp" }, references: [{ bytes: shopper, mime: "image/webp" }], direction: TRY_ON_DIRECTION, signal: controller.signal });
+    // Counted as soon as the provider answered: it was billed even if the picture turns out unusable.
+    await recordImageUsage(db, { ...usage, model: out.model, ok: true, inputUnits: out.inputUnits, outputUnits: out.outputUnits, now });
+    metered = true;
     const image = (await normaliseImage(out.image, { maxBytes: 30 * 1024 * 1024, labels: [800] }).catch(() => {
       throw new StudioProviderError("malformed");
     })).renditions[0]!.bytes;
-    await recordImageUsage(db, { ...usage, model: out.model, ok: true, inputUnits: out.inputUnits, outputUnits: out.outputUnits, now });
     return { image, label: TRY_ON_RESULT_LABEL };
   } catch (e) {
+    if (!metered) await recordImageUsage(db, { ...usage, model: null, ok: false, errorCategory: e instanceof StudioProviderError ? e.category : "internal", inputUnits: 0, outputUnits: 0, now });
     if (e instanceof StudioProviderError) {
-      await recordImageUsage(db, { ...usage, model: null, ok: false, errorCategory: e.category, inputUnits: 0, outputUnits: 0, now });
       throw new DomainError("unavailable", e.category === "policy" ? "That photo could not be used. Try a different photo." : "The preview could not be made right now. Please try again in a moment.");
     }
     throw e;
