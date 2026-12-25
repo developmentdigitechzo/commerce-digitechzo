@@ -1,6 +1,6 @@
 # Status
 
-Plain-language snapshot of DigiTechzo Commerce as of 2026-12-13. Everything below was checked by reading the code and running the checks listed. Details: [BACKLOG.md](BACKLOG.md) (task list), [ARCHITECTURE.md](ARCHITECTURE.md), [DECISIONS.md](DECISIONS.md) (what we need from you).
+Plain-language snapshot of DigiTechzo Commerce as of 2026-12-25. Everything below was checked by reading the code and running the checks listed. Details: [BACKLOG.md](BACKLOG.md) (task list), [ARCHITECTURE.md](ARCHITECTURE.md), [DECISIONS.md](DECISIONS.md) (what we need from you).
 
 ## In one paragraph
 
