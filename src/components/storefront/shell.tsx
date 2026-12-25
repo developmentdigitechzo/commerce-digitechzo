@@ -47,7 +47,7 @@ export function StorefrontShell({
   const serif = !/^(ui-)?sans|system-ui/.test(vars["--sf-display"] ?? "");
   const style = { ...vars, "--sf-dw": serif ? 500 : 750 } as CSSProperties;
   const footer = design?.config.footerVariant ?? "columns";
-  const link = "inline-flex min-h-11 items-center rounded-full px-3 text-sm font-semibold text-sf-text transition-colors hover:bg-sf-surface";
+  const link = "inline-flex min-h-11 items-center rounded-full px-2 sm:px-3 text-sm font-semibold text-sf-text transition-colors hover:bg-sf-surface";
   return (
     <div className="sf-root flex min-h-dvh flex-col bg-sf-bg font-sf-body text-sf-text [&_.font-sf-display]:tracking-tight [&_.font-sf-display]:[font-weight:var(--sf-dw)]" style={style} data-testid="storefront" data-theme-preset={theme.preset} data-design-pack={design?.pack.id} data-footer={footer}>
       {banner}

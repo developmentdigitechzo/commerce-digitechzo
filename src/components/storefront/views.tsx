@@ -205,13 +205,13 @@ export function ShopView({ ctx, view }: { ctx: SfContext; view: Extract<ViewData
         </fieldset>
         <div className="min-w-0">
           <label htmlFor="shop-sort" className="mb-1 block px-1 text-xs font-semibold text-sf-muted">Sort by</label>
-          <select id="shop-sort" name="sort" defaultValue={sort} className={filterField}>
+          <select id="shop-sort" name="sort" defaultValue={sort} className={cx(filterField, "max-md:!px-1.5 max-md:text-[15px]")}>
             {Object.entries(SORT_LABELS).map(([k, label]) => (
               <option key={k} value={k}>{label}</option>
             ))}
           </select>
         </div>
-        <button type="submit" className={cx(sfPrimary, "!min-h-11 !rounded-full max-md:!px-3.5")}>Apply</button>
+        <button type="submit" className={cx(sfPrimary, "!min-h-11 !rounded-full max-md:!px-3")}>Apply</button>
       </form>
 
       {result.items.length === 0 ? (
