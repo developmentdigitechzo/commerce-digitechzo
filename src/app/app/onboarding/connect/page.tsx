@@ -1,14 +1,23 @@
 import { requireContext } from "@/server/auth/session";
 import { can } from "@/server/tenancy/permissions";
 import { platformCatalog } from "@/server/modules/integrations";
-import { Alert, Card, PageHeader, SectionTitle, cx } from "@/components/ui";
-import { Icon } from "@/components/icons";
+import { Alert, Card, PageHeader, cx } from "@/components/ui";
+import { Icon, type IconName } from "@/components/icons";
+import { Scene } from "@/components/art";
+import { BlockTitle } from "@/components/living/pieces";
+import { hueClass, type Hue } from "@/lib/page-look";
 import { getAppUrl } from "@/lib/app-url";
 import Link from "next/link";
 import { ConnectStoreForm } from "./connect-store-form";
 import { WooConnectForm } from "./woo-connect-form";
 
 export const metadata = { title: "Connect an existing store" };
+
+const platformLook: Record<string, { hue: Hue; icon: IconName }> = {
+  custom: { hue: "sky", icon: "developers" },
+  woocommerce: { hue: "violet", icon: "stores" },
+  shopify: { hue: "green", icon: "orders" },
+};
 
 export default async function ConnectStorePage({ searchParams }: { searchParams: Promise<{ platform?: string }> }) {
   const { ctx } = await requireContext();
@@ -22,20 +31,27 @@ export default async function ConnectStorePage({ searchParams }: { searchParams:
         breadcrumb={[{ label: "Stores", href: "/app/stores" }, { label: "Add store", href: "/app/onboarding" }, { label: "Connect" }]}
       />
 
-      <SectionTitle className="mb-2">Platform</SectionTitle>
-      <div className="mb-6 grid gap-3 sm:grid-cols-3">
+      <BlockTitle title="What is your website built on?" />
+      <div className="stagger mb-8 grid grid-cols-3 gap-2.5 sm:gap-4">
         {platformCatalog.map((p) => {
           const isSelected = p.key === selected;
+          const look = platformLook[p.key] ?? { hue: "sky" as const, icon: "globe" as const };
           const body = (
             <>
-              <span className="flex min-w-0 items-center gap-2 font-medium text-navy-900">
-                <Icon name="integrations" size="sm" className="text-graphite-500" />
-                <span className="truncate">{p.name}</span>
+              <span
+                aria-hidden="true"
+                className={cx(
+                  "flex h-14 w-14 items-center justify-center rounded-[1.25rem] transition-transform duration-300 ease-spring sm:h-16 sm:w-16",
+                  p.available ? "bg-white text-hue-ink group-hover:-rotate-6 group-hover:scale-110" : "bg-graphite-150 text-graphite-600",
+                )}
+              >
+                <Icon name={look.icon} size="lg" />
               </span>
+              <span className="w-full text-xs font-bold leading-5 tracking-[-0.02em] text-navy-900 min-[380px]:text-[0.8125rem] sm:text-base">{p.name}</span>
               <span
                 className={cx(
-                  "shrink-0 rounded-md px-2 py-0.5 text-xs font-medium",
-                  isSelected ? "bg-accent-50 text-accent-700" : p.available ? "bg-graphite-100 text-graphite-700" : "bg-white text-graphite-500",
+                  "rounded-full px-2.5 py-1 text-xs font-semibold leading-4",
+                  isSelected ? "bg-navy-900 text-white" : p.available ? "bg-white text-hue-ink" : "text-graphite-600",
                 )}
               >
                 {isSelected ? "Selected" : p.available ? "Choose" : "Not available yet"}
@@ -43,8 +59,8 @@ export default async function ConnectStorePage({ searchParams }: { searchParams:
             </>
           );
           const cls = cx(
-            "flex min-h-14 items-center justify-between gap-2 rounded-[var(--radius-card)] border px-4 py-3",
-            isSelected ? "border-2 border-navy-900 bg-white" : p.available ? "border-graphite-300 bg-white hover:border-navy-900" : "border-graphite-200 bg-graphite-100",
+            "group flex min-w-0 flex-col items-center gap-2 rounded-[var(--radius-card)] border-2 px-2 py-4 text-center transition-[transform,border-color] duration-300 ease-spring",
+            p.available ? cx(hueClass[look.hue], "bg-hue-soft active:scale-95", isSelected ? "border-navy-900" : "border-transparent hover:-translate-y-1") : "border-dashed border-graphite-300",
           );
           return p.available ? (
             <Link
@@ -65,16 +81,25 @@ export default async function ConnectStorePage({ searchParams }: { searchParams:
         })}
       </div>
 
-      <SectionTitle className="mb-2">Store details</SectionTitle>
-      <Card className="max-w-2xl p-5">
-        {!allowed ? (
-          <Alert tone="warning">Your role cannot connect stores. Ask the workspace owner.</Alert>
-        ) : selected === "woocommerce" ? (
-          <WooConnectForm baseUrl={getAppUrl()} />
-        ) : (
-          <ConnectStoreForm baseUrl={getAppUrl()} />
-        )}
-      </Card>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+        <section>
+          <BlockTitle title="Store details" />
+          <Card className="p-5 sm:p-6">
+            {!allowed ? (
+              <Alert tone="warning">Your role cannot connect stores. Ask the workspace owner.</Alert>
+            ) : selected === "woocommerce" ? (
+              <WooConnectForm baseUrl={getAppUrl()} />
+            ) : (
+              <ConnectStoreForm baseUrl={getAppUrl()} />
+            )}
+          </Card>
+        </section>
+        <aside className="hue-violet rounded-[var(--radius-card)] bg-hue-soft p-5 text-center lg:mt-12">
+          <Scene name="connect" className="mx-auto w-40" />
+          <h2 className="mt-2 text-lg font-bold tracking-[-0.02em] text-navy-900">Your website stays yours</h2>
+          <p className="mt-1 text-sm leading-6 text-graphite-700">Nothing moves and nothing on your site is changed.</p>
+        </aside>
+      </div>
     </>
   );
 }

@@ -103,12 +103,12 @@
 }
 .left {
   transform-origin: left;
-  --ajar: -24deg;
+  --ajar: -58deg;
   --open: -108deg;
 }
 .right {
   transform-origin: right;
-  --ajar: 24deg;
+  --ajar: 58deg;
   --open: 108deg;
 }
 .doorCard:hover .leaf,
