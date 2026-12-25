@@ -249,8 +249,13 @@ export async function applyStockAudit(db: Db, ctx: TenantContext, storeId: strin
     if (!a) throw new DomainError("conflict", "This stock audit was already applied or changed. Refresh to see its current state.");
     const lines = (await loadLines(t, ctx, storeId, auditId)).sort((x, y) => (x.variantId < y.variantId ? -1 : 1));
     let moved = 0;
+    const stillTracked = new Set(
+      (await t.select({ id: variants.id }).from(variants).where(and(eq(variants.tenantId, ctx.tenantId), eq(variants.storeId, storeId), eq(variants.trackStock, true), inArray(variants.id, lines.map((x) => x.variantId))))).map((r) => r.id),
+    );
     for (const l of lines) {
       if (l.countedQty === null) continue;
+      // A variant switched to "do not track stock" after the snapshot keeps its quantity untouched.
+      if (!stillTracked.has(l.variantId)) continue;
       const delta = l.countedQty - l.systemQty;
       await t.update(stockAuditLines).set({ appliedDelta: delta, updatedAt: now }).where(and(eq(stockAuditLines.tenantId, ctx.tenantId), eq(stockAuditLines.storeId, storeId), eq(stockAuditLines.id, l.id)));
       if (delta === 0) continue;

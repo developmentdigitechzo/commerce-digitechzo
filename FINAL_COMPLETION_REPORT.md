@@ -51,7 +51,6 @@ See docs/TESTING_REPORT.md. Summary: tsc clean; eslint clean; vitest 1379 passed
 
 ## 13. Known remaining bugs / gaps (logged, not fixed)
 - Stock audit refuses stores with more than 2000 tracked variants (no category-by-category audit yet).
-- A stock audit applied after a variant was switched to untracked still moves its stock.
 - Per-customer coupon limits can be dodged by typing the phone number in another format.
 - Studio and try-on daily caps can overshoot under heavy concurrency; unpaid orders can hoard stock (no per-contact cap).
 - Assistant: a crash between storing the user message and the reply leaves that message stuck "being worked on"; studio draft discard can delete a photo shared with another draft; insights day windows are wrong on midnight-DST time zones.
