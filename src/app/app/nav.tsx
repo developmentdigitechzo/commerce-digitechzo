@@ -79,7 +79,13 @@ function buildGroups(store: NavStore | null, vis: NavVisibility = {}): { label: 
     }
     groups.push({ label: store.name, items });
   }
-  groups.push({ label: "Connections", items: [{ href: "/app/developers", label: "Developer Center", icon: "developers" }] });
+  groups.push({
+    label: "Connections",
+    items: [
+      { href: "/app/developers", label: "Developer Center", icon: "developers" },
+      { href: "/app/settings/ai", label: "AI provider", icon: "settings" },
+    ],
+  });
   return groups;
 }
 

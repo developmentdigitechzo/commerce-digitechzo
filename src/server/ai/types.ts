@@ -79,6 +79,8 @@ export interface ProviderAdapter {
   readonly models: ModelInfo[];
   /** Data classes this provider/tier is APPROVED to receive (data-handling review is a human gate). */
   readonly approvedSensitivity: DataSensitivity[];
+  /** Extra ledger metadata for every succeeded call (e.g. { billing: "merchant_key" }). Never secrets. */
+  readonly usageMetadata?: Record<string, string | number | boolean>;
   complete(req: ProviderRequest): Promise<ProviderResult>;
 }
 

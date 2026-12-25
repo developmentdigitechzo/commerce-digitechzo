@@ -11,6 +11,7 @@ import { Icon } from "@/components/icons";
 import { ASSISTANT_HREF, BottomNav, MobileNav, NavLinks, SidebarToggle, TopBarTitle, type NavStore } from "./nav";
 import { StoreSwitcher } from "./store-switcher";
 import { VerifyBanner } from "./verify-banner";
+import { AssistantLauncher } from "@/components/assistant/launcher";
 
 const platformLabel = { native: "DigiTechzo", custom: "Custom", woocommerce: "WooCommerce", shopify: "Shopify" } as const;
 
@@ -120,6 +121,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {children}
         </main>
       </div>
+      <AssistantLauncher />
       <BottomNav stores={navStores} activeStoreId={active?.id ?? null} showUsage={showUsage} showTeam={showTeam} />
     </div>
   );

@@ -22,6 +22,14 @@ const choices: { href: string; title: string; body: string; cta: string; testId:
     testId: "choose-connect",
     icon: "integrations",
   },
+  {
+    href: "/app/assistant?start=create-store",
+    title: "Set up by chat",
+    body: "Tell the assistant your store name and country, by typing or voice. It creates the same draft store.",
+    cta: "Start chatting",
+    testId: "choose-chat",
+    icon: "ai",
+  },
 ];
 
 export default async function OnboardingPage() {
@@ -29,7 +37,7 @@ export default async function OnboardingPage() {
   return (
     <>
       <PageHeader title="Add a store" breadcrumb={[{ label: "Stores", href: "/app/stores" }, { label: "Add store" }]} />
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {choices.map((c) => (
           <Link
             key={c.href}

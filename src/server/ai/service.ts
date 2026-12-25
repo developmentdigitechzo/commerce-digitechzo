@@ -7,7 +7,7 @@ import { DomainError } from "@/server/modules/errors";
 import { getStore } from "@/server/modules/stores";
 import { zodFieldErrors } from "@/server/modules/validation";
 import { newTraceId } from "@/server/security/crypto";
-import { authorize, type TenantContext } from "@/server/tenancy/permissions";
+import { authorize, type Action, type TenantContext } from "@/server/tenancy/permissions";
 import { costMicros, findPricing, type PriceRow } from "./pricing";
 import { redact } from "./redact";
 import { CircuitBreaker, selectCandidates, type Candidate, type RoutingConfig } from "./router";
@@ -60,6 +60,12 @@ export interface AiServiceOptions {
    * commercial allowance. A tenant is never unlimited by omission.
    */
   platformDefaultCap?: number;
+  /**
+   * Skip the monthly unit cap for this service instance. ONLY for engines that cost the platform nothing:
+   * the built-in rules engine (0 units) and a merchant's own provider key (the merchant pays their provider).
+   * Usage is still written to the ledger.
+   */
+  capExempt?: boolean;
   sleep?: (ms: number) => Promise<void>;
   now?: () => Date;
 }
@@ -104,7 +110,7 @@ export class AiService {
   private readonly o: Required<
     Pick<AiServiceOptions, "timeoutMs" | "maxRetries" | "tenantConcurrency" | "totalDeadlineMs" | "platformDefaultCap">
   > &
-    Pick<AiServiceOptions, "routing" | "sleep" | "now">;
+    Pick<AiServiceOptions, "routing" | "sleep" | "now" | "capExempt">;
 
   constructor(
     private readonly db: Db,
@@ -121,6 +127,7 @@ export class AiService {
       platformDefaultCap: opts.platformDefaultCap ?? 50_000,
       sleep: opts.sleep,
       now: opts.now,
+      capExempt: opts.capExempt,
     };
   }
 
@@ -128,8 +135,12 @@ export class AiService {
     return this.o.now?.() ?? new Date();
   }
 
-  async invoke(ctx: TenantContext, input: AiTaskRequest): Promise<AiResponse> {
-    authorize(ctx, "ai.use");
+  /**
+   * `opts.permission` lets a feature with its own permission (the assistant: "assistant.use") reuse the
+   * gateway without granting the broader "ai.use". Default stays "ai.use".
+   */
+  async invoke(ctx: TenantContext, input: AiTaskRequest, opts: { permission?: Action } = {}): Promise<AiResponse> {
+    authorize(ctx, opts.permission ?? "ai.use");
     const parsed = requestSchema.safeParse(input);
     if (!parsed.success) {
       throw new DomainError("validation", "The AI request is invalid.", zodFieldErrors(parsed.error));
@@ -259,11 +270,11 @@ export class AiService {
 
       // Never unlimited by omission: no configured cap means the platform safety cap applies.
       const cap = limits?.monthlyUnitCap ?? this.o.platformDefaultCap;
-      if (limits?.overagePolicy !== "allow") {
+      if (limits?.overagePolicy !== "allow" && !this.o.capExempt) {
         const { start, end } = monthWindow(now);
         const [row] = await tx
           .select({
-            used: sql<number>`coalesce(sum(case when ${aiUsage.status} = 'succeeded' then ${aiUsage.inputUnits} + ${aiUsage.outputUnits} when ${aiUsage.status} = 'reserved' and ${aiUsage.reservedUntil} > ${now} then ${aiUsage.reservedUnits} else 0 end), 0)::float8`,
+            used: sql<number>`coalesce(sum(case when ${aiUsage.status} = 'succeeded' and coalesce(${aiUsage.metadata}->>'billing', '') <> 'merchant_key' then ${aiUsage.inputUnits} + ${aiUsage.outputUnits} when ${aiUsage.status} = 'reserved' and ${aiUsage.reservedUntil} > ${now} then ${aiUsage.reservedUnits} else 0 end), 0)::float8`,
           })
           .from(aiUsage)
           .where(
@@ -463,6 +474,7 @@ export class AiService {
       completedAt: this.now(),
       metadata: {
         pricing: price ? "configured" : "unavailable",
+        ...(used.provider.usageMetadata ?? {}),
         ...(result.outputUnits > maxOut ? { output_over_limit: true } : {}),
       },
     };

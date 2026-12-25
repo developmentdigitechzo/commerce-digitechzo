@@ -41,6 +41,8 @@ export const actions = [
   "storefront.publish",
   "connector.sync",
   "connector.data.read",
+  "assistant.use",
+  "ai.settings.manage",
 ] as const;
 export type Action = (typeof actions)[number];
 
@@ -115,6 +117,10 @@ for (const r of ["admin", "manager"] as const) (matrix[r] as Set<Action>).add("s
  * the imported (read-only) mirror. */
 for (const r of ["admin", "manager"] as const) (matrix[r] as Set<Action>).add("connector.sync");
 for (const r of ["admin", "manager", "staff", "analyst"] as const) (matrix[r] as Set<Action>).add("connector.data.read");
+/* Chat Everything assistant: every role may talk to it; each tool still enforces its own permission. */
+for (const r of ["admin", "manager", "staff", "analyst"] as const) (matrix[r] as Set<Action>).add("assistant.use");
+/* Merchant-owned AI provider key ("bring your own key"): owner and admin only. */
+(matrix.admin as Set<Action>).add("ai.settings.manage");
 
 export interface TenantContext {
   userId: string;

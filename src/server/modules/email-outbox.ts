@@ -155,6 +155,14 @@ export async function drainEmailOutbox(db: Db, opts: DrainOptions = {}): Promise
   const provider = opts.provider ?? resolveEmailProvider();
   const summary: DrainSummary = { claimed: 0, sent: 0, retried: 0, failed: 0, needsAttention: 0, deferred: 0 };
 
+  // A lease that expired on the LAST attempt (crash or timeout) would otherwise stay queued forever with its
+  // secret link still stored. Mark it for attention and drop the variables.
+  await db.execute(sql`
+    UPDATE email_outbox
+    SET status = 'needs_attention', variables = '{}'::jsonb, locked_until = NULL,
+        last_error = COALESCE(last_error, 'lease_expired_on_last_attempt'), updated_at = ${ts(now)}
+    WHERE status = 'queued' AND attempts >= max_attempts AND locked_until IS NOT NULL AND locked_until < ${ts(now)}`);
+
   const claimed = rowsOf<Claimed>(
     await db.execute(sql`
       UPDATE email_outbox o

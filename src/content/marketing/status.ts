@@ -31,8 +31,8 @@ export const CAP = {
   tenantIsolation: "available",
   auditRecording: "available",
   auditViewer: "planned",
-  teamInvites: "in_development",
-  passwordReset: "in_development",
+  teamInvites: "early",
+  passwordReset: "early",
   // Native store
   twoPaths: "available",
   nativeStore: "available",
@@ -44,7 +44,7 @@ export const CAP = {
   orders: "available",
   orderLink: "available",
   storefront: "available",
-  storefrontDesign: "in_development",
+  storefrontDesign: "early",
   storeAddress: "available",
   customDomains: "in_development",
   searchSettings: "available",
@@ -60,7 +60,7 @@ export const CAP = {
   connectionStatus: "available",
   eventLog: "available",
   eventProcessing: "planned",
-  wooCommerce: "in_development",
+  wooCommerce: "early",
   shopify: "planned",
   outboundWebhooks: "planned",
   // Industry templates

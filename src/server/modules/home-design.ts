@@ -320,7 +320,7 @@ export async function publishHome(db: Db, ctx: TenantContext, storeId: string): 
 /** Restores an earlier version as a NEW live version (history is never rewritten) and resets the draft to it. */
 export async function rollbackHome(db: Db, ctx: TenantContext, storeId: string, toVersion: number): Promise<{ version: number }> {
   const store = await nativeStore(db, ctx, storeId, "storefront.publish");
-  if (!Number.isInteger(toVersion) || toVersion < 1) throw new DomainError("not_found", "That version does not exist.");
+  if (!Number.isInteger(toVersion) || toVersion < 1 || toVersion > 2_000_000_000) throw new DomainError("not_found", "That version does not exist.");
   const [target]: StoreHomeVersion[] = await db
     .select()
     .from(storeHomeVersions)

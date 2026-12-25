@@ -174,14 +174,10 @@ async function findByIdempotencyKey(db: Db, storeId: string, key: string, reques
   if (existing.requestHash !== requestHash) {
     throw new DomainError("conflict", "This idempotency key was already used for a different order. Start a new checkout.");
   }
-  // The raw token was never stored, so a replay hands out a new one (the old link stops working).
-  const accessToken = newAccessToken();
-  const [rotated] = await db
-    .update(orders)
-    .set({ accessTokenHash: hashAccessToken(accessToken) })
-    .where(and(eq(orders.tenantId, existing.tenantId), eq(orders.storeId, existing.storeId), eq(orders.id, existing.id)))
-    .returning();
-  return loadPlaced(db, rotated ?? existing, true, accessToken);
+  // The raw token was never stored, so a replay cannot return it. It must NOT rotate the token either: a double
+  // submit would kill the link the first response already holds. The empty token tells the client to use the
+  // order-number lookup instead (limited view, no name or address).
+  return loadPlaced(db, existing, true, "");
 }
 
 async function upsertCustomer(
