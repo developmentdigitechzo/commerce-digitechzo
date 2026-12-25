@@ -1,26 +1,59 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireContext } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { isDomainError } from "@/server/modules/errors";
 import { REPORT_EXPORT_MAX_ROWS, TOP_PRODUCTS_ON_SCREEN, getStoreReport, isReportKey, type ReportKey, type ReportTable } from "@/server/modules/reports";
-import { Alert, ButtonLink, Card, CardHeader, DataTable, EmptyState, PageHeader, SegmentedControl, StatGroup, StatTile, Tabs, type DataColumn } from "@/components/ui";
+import { Alert, ButtonLink, Card, CardHeader, DataTable, EmptyState, PageHeader, SegmentedControl, StatGroup, StatTile, cx, type DataColumn } from "@/components/ui";
 import { formatMinor } from "@/lib/money";
 import { formatDayKey } from "@/lib/format";
 import { DEFAULT_REPORT_PRESET, REPORT_MAX_DAYS, REPORT_PRESETS } from "@/lib/report-range";
+import { hueClass, type Hue, type SceneName } from "@/lib/page-look";
+import { Scene } from "@/components/art";
+import { Icon } from "@/components/icons";
 import { CustomRangeForm } from "./custom-range-form";
+import { ReportChart } from "./report-chart";
 
 export const metadata = { title: "Reports" };
 export const dynamic = "force-dynamic";
 
-const TABS: { id: string; label: string; reports: ReportKey[] }[] = [
-  { id: "sales", label: "Sales", reports: ["sales"] },
-  { id: "status", label: "Order status", reports: ["status"] },
-  { id: "products", label: "Products", reports: ["products_revenue", "products_units"] },
-  { id: "payments", label: "Payments", reports: ["payments"] },
-  { id: "coupons", label: "Coupons", reports: ["coupons"] },
-  { id: "refunds", label: "Refunds", reports: ["refunds"] },
-  { id: "customers", label: "Customers", reports: ["customers"] },
+const TABS: { id: string; label: string; reports: ReportKey[]; hue: Hue; scene: SceneName }[] = [
+  { id: "sales", label: "Sales", reports: ["sales"], hue: "green", scene: "money" },
+  { id: "status", label: "Order status", reports: ["status"], hue: "coral", scene: "orders" },
+  { id: "products", label: "Products", reports: ["products_revenue", "products_units"], hue: "marigold", scene: "products" },
+  { id: "payments", label: "Payments", reports: ["payments"], hue: "teal", scene: "connect" },
+  { id: "coupons", label: "Coupons", reports: ["coupons"], hue: "pink", scene: "shop" },
+  { id: "refunds", label: "Refunds", reports: ["refunds"], hue: "sky", scene: "delivery" },
+  { id: "customers", label: "Customers", reports: ["customers"], hue: "violet", scene: "customers" },
 ];
+
+/** Report picker: a row of picture tiles that scrolls sideways on phones. */
+function ReportPicker({ current, href }: { current: string; href: (id: string) => string }) {
+  return (
+    <nav aria-label="Reports" className="-mx-4 mb-5 overflow-x-auto px-4 py-1 scrollbar-none sm:mx-0 sm:px-0">
+      <ul className="stagger flex min-w-max gap-2.5 lg:grid lg:min-w-0 lg:grid-cols-7">
+        {TABS.map((t) => {
+          const active = t.id === current;
+          return (
+            <li key={t.id} className={hueClass[t.hue]}>
+              <Link
+                href={href(t.id)}
+                aria-current={active ? "page" : undefined}
+                className={cx(
+                  "group flex w-[6.25rem] flex-col items-center gap-0.5 rounded-2xl border-2 px-2 pb-2.5 pt-1.5 text-center text-[0.8125rem] font-bold leading-5 transition-[transform,border-color] duration-300 ease-spring active:scale-90 lg:w-auto",
+                  active ? "border-navy-900 bg-hue-soft text-navy-900" : "border-transparent bg-hue-soft text-hue-ink hover:-translate-y-1",
+                )}
+              >
+                <Scene name={t.scene} className="h-14 transition-transform duration-300 ease-spring group-hover:scale-110" />
+                {t.label}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
 
 type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null;
@@ -51,22 +84,25 @@ function toColumns(t: ReportTable): DataColumn<ReportTable["rows"][number]>[] {
   }));
 }
 
-function ReportCard({ table, qs, storeId, titleSuffix }: { table: ReportTable; qs: string; storeId: string; titleSuffix?: string }) {
+function ReportCard({ table, qs, storeId, hue, titleSuffix }: { table: ReportTable; qs: string; storeId: string; hue: Hue; titleSuffix?: string }) {
   const csv = `/api/app/stores/${storeId}/reports/${table.key}?${qs}`;
   return (
-    <Card className="mb-5" as="section">
+    <Card className={cx(hueClass[hue], "mb-5 overflow-hidden")} as="section">
       <CardHeader
-        title={`${table.title}${titleSuffix ?? ""}`}
+        className="border-b-0"
+        title={<span className="text-lg font-bold tracking-[-0.02em] text-navy-900">{`${table.title}${titleSuffix ?? ""}`}</span>}
         description={table.definition}
         actions={
           table.rows.length > 0 ? (
-            <a href={csv} download data-testid={`csv-${table.key}`} className="inline-flex min-h-11 items-center rounded-lg border border-graphite-300 bg-white px-3.5 text-sm font-medium text-graphite-900 hover:bg-graphite-50 md:min-h-9">
-              Download CSV
+            <a href={csv} download data-testid={`csv-${table.key}`} className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-hue-soft px-4 text-sm font-semibold text-hue-ink transition-transform duration-200 ease-spring hover:-translate-y-0.5 active:scale-95 md:min-h-9">
+              <Icon name="docs" size="sm" /> Download CSV
             </a>
           ) : undefined
         }
       />
       <div data-testid={`report-${table.key}`}>
+        <ReportChart table={table} />
+        {table.rows.length > 0 && <div className="border-t border-graphite-200" />}
         <DataTable
           caption={table.title}
           columns={toColumns(table)}
@@ -74,7 +110,7 @@ function ReportCard({ table, qs, storeId, titleSuffix }: { table: ReportTable; q
           rowKey={(r) => table.columns.map((c) => String(r[c.key] ?? "")).join("|") + String(r.currency ?? "")}
           empty={
             <div className="p-4">
-              <EmptyState title="No data yet" body="No saved orders match this report in the chosen dates." />
+              <EmptyState icon="analytics" title="No data yet" body="No saved orders match this report in the chosen dates." />
             </div>
           }
         />
@@ -137,9 +173,12 @@ export default async function ReportsPage({ params, searchParams }: { params: Pr
           </Alert>
         </div>
       )}
-      <Tabs label="Reports" items={TABS.map((t) => ({ href: `${base}?${new URLSearchParams({ tab: t.id, ...Object.fromEntries(new URLSearchParams(qs)) }).toString()}`, label: t.label, active: t.id === tab.id }))} />
-      <details className="mb-5 rounded-[var(--radius-control)] border border-graphite-200 bg-white" open={range.kind === "custom"}>
-        <summary className="flex min-h-11 cursor-pointer items-center px-3.5 text-sm font-medium text-graphite-900">Custom dates</summary>
+      <ReportPicker current={tab.id} href={(id) => `${base}?${new URLSearchParams({ tab: id, ...Object.fromEntries(new URLSearchParams(qs)) }).toString()}`} />
+      <details className="group mb-5 overflow-hidden rounded-2xl border border-graphite-200 bg-white" open={range.kind === "custom"}>
+        <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2.5 rounded-2xl px-4 text-sm font-semibold text-navy-900 hover:bg-graphite-50 [&::-webkit-details-marker]:hidden">
+          <Icon name="pending" size="sm" className="text-graphite-600" /> Custom dates
+          <Icon name="expand" size="sm" className="ml-auto text-graphite-600 transition-transform duration-200 group-open:rotate-180" />
+        </summary>
         <div className="border-t border-graphite-200 p-3.5">
           <CustomRangeForm tab={tab.id} from={range.kind === "custom" ? range.fromDay : ""} to={range.kind === "custom" ? range.toDay : ""} maxDays={REPORT_MAX_DAYS} />
         </div>
@@ -154,7 +193,7 @@ export default async function ReportsPage({ params, searchParams }: { params: Pr
         </div>
       )}
       {tables.map((t) => (
-        <ReportCard key={t.key} table={t} qs={qs} storeId={storeId} titleSuffix={t.key.startsWith("products") ? ` (top ${TOP_PRODUCTS_ON_SCREEN})` : undefined} />
+        <ReportCard key={t.key} table={t} hue={tab.hue} qs={qs} storeId={storeId} titleSuffix={t.key.startsWith("products") ? ` (top ${TOP_PRODUCTS_ON_SCREEN})` : undefined} />
       ))}
       <p className="text-xs text-graphite-500">CSV downloads hold up to {REPORT_EXPORT_MAX_ROWS.toLocaleString("en-US")} rows per report. Amounts in a CSV are plain numbers in the order currency.</p>
       <div className="mt-3">
