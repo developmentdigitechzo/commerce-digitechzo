@@ -12,6 +12,19 @@ import { recordAudit } from "./audit";
 import { DomainError } from "./errors";
 import { MAX_MINOR, merchantNativeStore, parse } from "./order-core";
 
+/** How long an online order may wait for payment before it is cancelled and its stock released. */
+export const PAYMENT_EXPIRY = { defaultMinutes: 30, minMinutes: 5, maxMinutes: 10_080 } as const;
+
+/** Platform default from ORDER_PAYMENT_EXPIRY_MINUTES (clamped); 30 minutes when unset or invalid. A store's own value wins. */
+export function platformExpiryMinutes(env: Record<string, string | undefined> = process.env): number {
+  const n = Number((env.ORDER_PAYMENT_EXPIRY_MINUTES ?? "").trim());
+  if (!Number.isFinite(n) || n <= 0) return PAYMENT_EXPIRY.defaultMinutes;
+  return Math.min(Math.max(Math.trunc(n), PAYMENT_EXPIRY.minMinutes), PAYMENT_EXPIRY.maxMinutes);
+}
+export function effectiveExpiryMinutes(storeValue: number | null | undefined, defaultMinutes = platformExpiryMinutes()): number {
+  return storeValue ?? defaultMinutes;
+}
+
 const minor = (what: string) =>
   z
     .number({ error: `Enter ${what}.` })
@@ -27,6 +40,12 @@ const settingsPatch = z
     taxInclusive: z.boolean(),
     codEnabled: z.boolean(),
     onlinePaymentEnabled: z.boolean(),
+    unpaidOrderExpiryMinutes: z
+      .number({ error: "Enter a number of minutes." })
+      .int("Use whole minutes.")
+      .min(PAYMENT_EXPIRY.minMinutes, `Use at least ${PAYMENT_EXPIRY.minMinutes} minutes.`)
+      .max(PAYMENT_EXPIRY.maxMinutes, "Use 7 days (10080 minutes) at most.")
+      .nullable(),
   })
   .partial();
 export type CommerceSettingsPatch = z.input<typeof settingsPatch>;
@@ -34,7 +53,7 @@ export type CommerceSettingsPatch = z.input<typeof settingsPatch>;
 export type CommerceSettingsView = Pick<
   StoreCommerceSettings,
   "shippingFlatMinor" | "freeShippingOverMinor" | "taxRateBp" | "taxInclusive" | "codEnabled" | "onlinePaymentEnabled"
->;
+> & { unpaidOrderExpiryMinutes?: number | null };
 
 /** Used by public pricing when a store never saved settings: same inert defaults as the table. */
 export const DEFAULT_COMMERCE_SETTINGS: CommerceSettingsView = {
@@ -44,6 +63,7 @@ export const DEFAULT_COMMERCE_SETTINGS: CommerceSettingsView = {
   taxInclusive: false,
   codEnabled: false,
   onlinePaymentEnabled: false,
+  unpaidOrderExpiryMinutes: null,
 };
 
 type Exec = Db;

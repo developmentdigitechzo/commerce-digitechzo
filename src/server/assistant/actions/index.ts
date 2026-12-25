@@ -6,13 +6,13 @@
  * else needs to change: the orchestrator, the model tool list, permission checks, confirmation cards,
  * audit rows and the help text are all driven from this list.
  *
- * Waiting to be registered after their modules merge: homepage design engine, team invites,
- * dashboard analytics, WooCommerce.
+ * Not registered yet (their modules exist but have no assistant file): team invites, dashboard analytics.
  */
 import { z } from "zod";
 import type { ActionModule, AnyAction, ToolSpec } from "../types";
 import { brandActions } from "./brand";
 import { catalogueActions } from "./catalogue";
+import { designActions } from "./design";
 import { domainActions } from "./domains";
 import { navigationActions } from "./navigation";
 import { ordersActions } from "./orders";
@@ -20,8 +20,9 @@ import { seoActions } from "./seo";
 import { settingsActions } from "./settings";
 import { storefrontActions } from "./storefront";
 import { storeActions } from "./stores";
+import { wooActions } from "./woocommerce";
 
-const MODULES: ActionModule[] = [ordersActions, catalogueActions, brandActions, storefrontActions, seoActions, settingsActions, storeActions, domainActions];
+const MODULES: ActionModule[] = [ordersActions, catalogueActions, brandActions, storefrontActions, seoActions, settingsActions, storeActions, domainActions, designActions, wooActions];
 
 export class ActionRegistry {
   private readonly byName = new Map<string, AnyAction>();

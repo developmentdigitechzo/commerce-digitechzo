@@ -62,10 +62,11 @@ describe("platform fixes (review + bug hunt)", () => {
     for (const p of ["/platformer", "/s/platform", "/%"]) expect(isPlatformPath(p)).toBe(false);
   });
 
-  it("production refuses the portal without an explicit no-2FA acknowledgement", () => {
+  it("production refuses the portal without PLATFORM_TOTP_KEY; the old no-2FA switch no longer helps", () => {
     const base = { NODE_ENV: "production", DATABASE_URL: "postgres://u:p@h/db", APP_URL: "https://example.test", STORE_ROOT_DOMAIN: "example.test", PLATFORM_ADMIN_ENABLED: "true" };
-    expect(() => loadConfig(base)).toThrow(/two-step/i);
-    expect(() => loadConfig({ ...base, PLATFORM_ADMIN_ALLOW_NO_2FA: "true" })).not.toThrow();
+    expect(() => loadConfig(base)).toThrow(/PLATFORM_TOTP_KEY/);
+    expect(() => loadConfig({ ...base, PLATFORM_ADMIN_ALLOW_NO_2FA: "true" })).toThrow(/PLATFORM_TOTP_KEY/);
+    expect(() => loadConfig({ ...base, PLATFORM_TOTP_KEY: Buffer.alloc(32, 1).toString("base64") })).not.toThrow();
     expect(() => loadConfig({ ...base, PLATFORM_ADMIN_ENABLED: "" })).not.toThrow();
   });
 

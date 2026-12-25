@@ -138,8 +138,50 @@
     {
       "idx": 19,
       "version": "7",
-      "when": 1797701110805,
-      "tag": "0019_pale_alice",
+      "when": 1797700070436,
+      "tag": "0019_narrow_rawhide_kid",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797701484362,
+      "tag": "0020_tenant_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797701750093,
+      "tag": "0021_account_lifecycle",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797702207016,
+      "tag": "0022_platform_2fa",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797702400924,
+      "tag": "0023_home_design",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797870346314,
+      "tag": "0024_woocommerce_connector",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797871504098,
+      "tag": "0025_assistant",
       "breakpoints": true
     }
   ]

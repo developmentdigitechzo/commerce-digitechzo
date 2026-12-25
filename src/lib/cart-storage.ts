@@ -19,7 +19,6 @@ export interface CartLine {
 const EVENT = "dtz-cart-change";
 const cartKey = (slug: string) => `dtz-cart:v1:${slug}`;
 const checkoutKeyName = (slug: string) => `dtz-checkout-key:v1:${slug}`;
-const proofKeyName = (slug: string, orderNumber: number | string) => `dtz-order-proof:v1:${slug}:${orderNumber}`;
 
 const memory = new Map<string, string>();
 
@@ -139,15 +138,6 @@ export function getCheckoutKey(slug: string): string {
 
 export function clearCheckoutKey(slug: string) {
   writeRaw("session", checkoutKeyName(slug), null);
-}
-
-/** The buyer's own email/phone, kept for this tab only so the confirmation page can prove ownership of the order. */
-export function saveOrderProof(slug: string, orderNumber: number | string, proof: string) {
-  writeRaw("session", proofKeyName(slug, orderNumber), proof);
-}
-
-export function readOrderProof(slug: string, orderNumber: number | string): string {
-  return readRaw("session", proofKeyName(slug, orderNumber));
 }
 
 const noopSubscribe = () => () => {};

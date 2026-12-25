@@ -55,9 +55,10 @@ describe("platform flag and routing", () => {
   it("startup config does not break when PLATFORM_ADMIN_ENABLED is unset, in production too", () => {
     const prod = { NODE_ENV: "production", DATABASE_URL: "postgres://u:p@h:5432/d", APP_URL: "https://app.example.test", STORE_ROOT_DOMAIN: "shops.example.test" };
     expect(loadConfig(prod).platformAdminEnabled).toBe(false);
-    // Turning the portal on in production now needs an explicit "no two-step sign-in yet" acknowledgement.
-    expect(() => loadConfig({ ...prod, PLATFORM_ADMIN_ENABLED: "true" })).toThrow(/two-step/i);
-    expect(loadConfig({ ...prod, PLATFORM_ADMIN_ENABLED: "true", PLATFORM_ADMIN_ALLOW_NO_2FA: "true" }).platformAdminEnabled).toBe(true);
+    // Turning the portal on in production needs the key that encrypts staff two-step secrets (BL-PLT-23).
+    expect(() => loadConfig({ ...prod, PLATFORM_ADMIN_ENABLED: "true" })).toThrow(/PLATFORM_TOTP_KEY/);
+    const key = Buffer.alloc(32, 7).toString("base64");
+    expect(loadConfig({ ...prod, PLATFORM_ADMIN_ENABLED: "true", PLATFORM_TOTP_KEY: key }).platformAdminEnabled).toBe(true);
     expect(loadConfig({}).platformAdminEnabled).toBe(false);
   });
 

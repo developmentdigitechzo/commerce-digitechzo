@@ -10,14 +10,22 @@ import { logger } from "@/server/logging";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { getDb } from "@/server/db/client";
-import { payments, orders } from "@/server/db/schema";
+import { payments } from "@/server/db/schema";
 import { and, eq } from "drizzle-orm";
 import { isLookupSlug } from "@/lib/storefront-routing";
 import { fakePaymentProvider, fakeProviderAvailable } from "@/server/payments";
 import { confirmOnlinePayment } from "@/server/modules/order-payments";
 import { MAX_LINE_QUANTITY, MAX_LINES, MAX_MINOR } from "@/server/modules/order-core";
 import { CartNotOrderableError, quoteCart, type Quote } from "@/server/modules/order-quote";
-import { getOrderForBuyer, placeOrder, type BuyerOrderView } from "@/server/modules/orders";
+import {
+  getOrderByAccessToken,
+  getOrderForBuyer,
+  orderIdForAccessToken,
+  placeOrder,
+  toLimitedBuyerView,
+  type BuyerOrderView,
+  type LimitedBuyerOrderView,
+} from "@/server/modules/orders";
 import { isDomainError } from "@/server/modules/errors";
 import { getPublicStoreBySlug } from "@/server/modules/stores";
 import { checkoutLimiters } from "@/server/security/public-limiters";
@@ -56,6 +64,7 @@ const placeInput = z.object({
   expectedTotalMinor: z.number().int().min(0).max(MAX_MINOR).optional(),
 });
 const lookupInput = z.object({ slug: slugSchema, orderNumber: z.union([z.number().int(), short(12)]), proof: short(254) });
+const tokenInput = z.object({ slug: slugSchema, token: short(64) });
 
 async function limited(limiter: RateLimiter): Promise<boolean> {
   return limiter.takeAsync(clientIp(await headers()));
@@ -93,6 +102,8 @@ export async function quoteCartAction(input: unknown): Promise<PublicResult<Quot
 }
 
 export interface PlacedOrderDto {
+  /** The unguessable order link token. Returned ONLY here (and by a replay of the same checkout), never stored raw. */
+  accessToken: string;
   orderNumber: number;
   paymentMethod: "cod" | "online";
   paymentStatus: string;
@@ -114,6 +125,7 @@ export async function placeOrderAction(input: unknown): Promise<PublicResult<Pla
     return {
       ok: true,
       data: {
+        accessToken: placed.accessToken,
         orderNumber: placed.order.orderNumber,
         paymentMethod: placed.order.paymentMethod,
         paymentStatus: placed.payment.status,
@@ -127,33 +139,61 @@ export async function placeOrderAction(input: unknown): Promise<PublicResult<Pla
   }
 }
 
-export interface BuyerOrderDto extends Omit<BuyerOrderView, "placedAt" | "cancelledAt" | "timeline"> {
+export interface BuyerOrderDto extends Omit<LimitedBuyerOrderView, "placedAt" | "cancelledAt" | "timeline" | "paymentDeadline"> {
+  /** Null on the guessable fallback lookup: it never returns the buyer's name or address. */
+  contactName: string | null;
+  shippingAddress: BuyerOrderView["shippingAddress"] | null;
   placedAt: string;
   cancelledAt: string | null;
+  paymentDeadline: string | null;
   timeline: { status: string | null; paymentStatus: string | null; at: string }[];
   /** True only in development with the fake provider while an online payment is still pending. */
   testPaymentAvailable: boolean;
 }
 
-function toDto(v: BuyerOrderView): BuyerOrderDto {
+function toDto(v: BuyerOrderView | LimitedBuyerOrderView): BuyerOrderDto {
+  const full = "contactName" in v ? v : null;
   return {
     ...v,
+    contactName: full?.contactName ?? null,
+    shippingAddress: full?.shippingAddress ?? null,
     placedAt: v.placedAt.toISOString(),
     cancelledAt: v.cancelledAt?.toISOString() ?? null,
+    paymentDeadline: v.paymentDeadline?.toISOString() ?? null,
     timeline: v.timeline.map((t) => ({ ...t, at: t.at.toISOString() })),
     testPaymentAvailable: v.paymentMethod === "online" && v.paymentStatus === "awaiting_payment" && v.status !== "cancelled" && fakeProviderAvailable(),
   };
 }
 
-/** Reads the persisted order. The order number alone proves nothing: the email or phone used at checkout is required. */
+/** The buyer's order page: the unguessable link token IS the proof. Wrong, missing and foreign tokens look identical. */
+export async function lookupOrderByTokenAction(input: unknown): Promise<PublicResult<BuyerOrderDto>> {
+  if (!(await limited(checkoutLimiters.token))) return tooMany;
+  const p = tokenInput.safeParse(input);
+  if (!p.success) return notFoundOrder;
+  try {
+    const store = await storeFor(p.data.slug);
+    if (!store) return notFoundOrder;
+    return { ok: true, data: toDto(await getOrderByAccessToken(await getDb(), store.id, p.data.token)) };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+const notFoundOrder: PublicResult<never> = { ok: false, code: "not_found", message: "We could not find an order with those details." };
+
+/**
+ * FALLBACK for a buyer who lost the link: order number + the email or phone used at checkout. Strictly
+ * rate limited, the same answer for every miss, and the result is limited to status and totals (no name,
+ * no address), so guessing it never exposes personal data.
+ */
 export async function lookupOrderAction(input: unknown): Promise<PublicResult<BuyerOrderDto>> {
   if (!(await limited(checkoutLimiters.lookup))) return tooMany;
   const p = lookupInput.safeParse(input);
   if (!p.success) return badRequest;
   try {
     const store = await storeFor(p.data.slug);
-    if (!store) return notFound;
-    return { ok: true, data: toDto(await getOrderForBuyer(await getDb(), store.id, p.data.orderNumber, p.data.proof)) };
+    if (!store) return notFoundOrder;
+    return { ok: true, data: toDto(toLimitedBuyerView(await getOrderForBuyer(await getDb(), store.id, p.data.orderNumber, p.data.proof))) };
   } catch (e) {
     return fail(e);
   }
@@ -167,23 +207,22 @@ export async function lookupOrderAction(input: unknown): Promise<PublicResult<Bu
 export async function simulateTestPaymentAction(input: unknown): Promise<PublicResult<BuyerOrderDto>> {
   if (!fakeProviderAvailable()) return { ok: false, code: "unavailable", message: "Test payments are not available." };
   if (!(await limited(checkoutLimiters.simulate))) return tooMany;
-  const p = lookupInput.safeParse(input);
-  if (!p.success) return badRequest;
+  const p = tokenInput.safeParse(input);
+  if (!p.success) return notFoundOrder;
   try {
     const store = await storeFor(p.data.slug);
-    if (!store) return notFound;
+    if (!store) return notFoundOrder;
     const db = await getDb();
-    const view = await getOrderForBuyer(db, store.id, p.data.orderNumber, p.data.proof); // proof check
+    const orderId = await orderIdForAccessToken(db, store.id, p.data.token); // proof check
     const [pay] = await db
       .select({ reference: payments.providerReference })
       .from(payments)
-      .innerJoin(orders, and(eq(orders.tenantId, payments.tenantId), eq(orders.storeId, payments.storeId), eq(orders.id, payments.orderId)))
-      .where(and(eq(payments.tenantId, store.tenantId), eq(payments.storeId, store.id), eq(orders.orderNumber, view.orderNumber), eq(payments.provider, "fake")))
+      .where(and(eq(payments.tenantId, store.tenantId), eq(payments.storeId, store.id), eq(payments.orderId, orderId), eq(payments.provider, "fake")))
       .limit(1);
     if (!pay?.reference) return { ok: false, code: "not_found", message: "There is no pending test payment for this order." };
     const evidence = fakePaymentProvider.issueConfirmation(pay.reference, { outcome: "paid" });
     await confirmOnlinePayment(db, { storeId: store.id, provider: "fake", evidence });
-    return { ok: true, data: toDto(await getOrderForBuyer(db, store.id, p.data.orderNumber, p.data.proof)) };
+    return { ok: true, data: toDto(await getOrderByAccessToken(db, store.id, p.data.token)) };
   } catch (e) {
     return fail(e);
   }

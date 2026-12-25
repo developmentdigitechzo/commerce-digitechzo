@@ -5,7 +5,7 @@ import { decodeState, decodeToolResults, encodeState, encodeToolResults, parseTu
 import { RulesProvider } from "@/server/assistant/providers/rules";
 import { platformConfig } from "@/server/assistant/providers/resolve";
 import { defineAction } from "@/server/assistant/types";
-import { decryptSecret, encryptSecret, needsRotation, rotateSecret, SecretBoxError, loadSecretKeys, isSecretBoxConfigured } from "@/server/security/secret-box";
+import { decryptSecret, encryptSecret, SecretBoxError } from "@/server/security/secret-box";
 import { isBlockedAddress, parseSafeUrl, safePostJson, SafeHttpError, type Transport } from "@/server/security/safe-http";
 import { actions, can } from "@/server/tenancy/permissions";
 import { browserStt, mapSttError, serverStt, type RecognitionLike } from "@/lib/speech";
@@ -132,32 +132,21 @@ describe("permissions", () => {
   });
 });
 
-describe("secret box", () => {
-  const keys = { current: randomBytes(32), previous: null };
+describe("secret box (shared helper) as used for AI keys", () => {
+  const key = randomBytes(32);
   it("round-trips, binds to the tenant and detects tampering", () => {
-    const sealed = encryptSecret("sk-test-secret-value-1234", "tenant-a", keys);
+    const sealed = encryptSecret("sk-test-secret-value-1234", "tenant-a:ai-provider-key", key);
     expect(sealed).toMatch(/^v1\./);
     expect(sealed).not.toContain("secret-value");
-    expect(decryptSecret(sealed, "tenant-a", keys)).toBe("sk-test-secret-value-1234");
-    expect(encryptSecret("sk-test-secret-value-1234", "tenant-a", keys)).not.toBe(sealed); // fresh IV
-    expect(() => decryptSecret(sealed, "tenant-b", keys)).toThrow(SecretBoxError);
+    expect(decryptSecret(sealed, "tenant-a:ai-provider-key", key)).toBe("sk-test-secret-value-1234");
+    expect(encryptSecret("sk-test-secret-value-1234", "tenant-a:ai-provider-key", key)).not.toBe(sealed); // fresh IV
+    expect(() => decryptSecret(sealed, "tenant-b:ai-provider-key", key)).toThrow(SecretBoxError);
+    expect(() => decryptSecret(sealed, "tenant-a:woocommerce", key)).toThrow(SecretBoxError);
     const parts = sealed.split(".");
-    parts[3] = parts[3]!.slice(0, -2) + (parts[3]!.endsWith("AA") ? "BB" : "AA");
-    expect(() => decryptSecret(parts.join("."), "tenant-a", keys)).toThrow(SecretBoxError);
-    expect(() => decryptSecret("garbage", "tenant-a", keys)).toThrow(SecretBoxError);
-    expect(() => decryptSecret(sealed, "tenant-a", { current: randomBytes(32), previous: null })).toThrow(SecretBoxError);
-  });
-  it("rotates to a new key and reports a missing server key", () => {
-    const sealed = encryptSecret("abc12345", "t", keys);
-    const next = { current: randomBytes(32), previous: keys.current };
-    expect(needsRotation(sealed, next)).toBe(true);
-    const rotated = rotateSecret(sealed, "t", next);
-    expect(needsRotation(rotated, next)).toBe(false);
-    expect(decryptSecret(rotated, "t", { current: next.current, previous: null })).toBe("abc12345");
-    expect(isSecretBoxConfigured({})).toBe(false);
-    expect(() => loadSecretKeys({})).toThrow(/INTEGRATION_CREDENTIALS_KEY/);
-    expect(() => loadSecretKeys({ INTEGRATION_CREDENTIALS_KEY: "c2hvcnQ=" })).toThrow(SecretBoxError);
-    expect(isSecretBoxConfigured({ INTEGRATION_CREDENTIALS_KEY: randomBytes(32).toString("base64") })).toBe(true);
+    parts[4] = (parts[4]![0] === "A" ? "B" : "A") + parts[4]!.slice(1);
+    expect(() => decryptSecret(parts.join("."), "tenant-a:ai-provider-key", key)).toThrow(SecretBoxError);
+    expect(() => decryptSecret("garbage", "tenant-a:ai-provider-key", key)).toThrow(SecretBoxError);
+    expect(() => decryptSecret(sealed, "tenant-a:ai-provider-key", randomBytes(32))).toThrow(SecretBoxError);
   });
 });
 

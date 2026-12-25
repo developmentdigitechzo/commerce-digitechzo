@@ -119,12 +119,25 @@ Referenced from `src/server/db/schema.ts`. Requirements: R-TEN-01, R-TEN-02.
 
 Rationale: the PRD envelope wins over the Blueprint's field list (conflict C-04).
 
+### 7a. Store connectors: WooCommerce (`src/server/connectors/`, `src/server/modules/woocommerce.ts`)
+
+| Part | Where | Behaviour |
+|---|---|---|
+| Contract | `connectors/types.ts` | `StoreConnector { testConnection, fetchPage }`; Shopify/custom implement the same shape |
+| Outbound HTTP | `connectors/safe-http.ts` | https only, SSRF guard after DNS (all answers public), IP pinning, no redirects, timeout, size cap, bounded retries; resolver/transport injectable (ADR-CON-4) |
+| Credentials | `security/secret-box.ts`, table `integration_credentials` | AES-256-GCM, AAD `tenant:store:kind`, hint = last 4 (ADR-CON-5) |
+| Connection state | `connector_connections` | site URL, last test result/reason, currency, webhook secret issued, last webhook |
+| Import | `operations` kind `woocommerce.import`; worker tick step `connectorImportLimit` (default 3) | bounded resumable steps, lease-guarded writes (`locked_until` equality), progress after every page (ADR-CON-3) |
+| Mirror | `connector_products`, `connector_categories`, `connector_orders` | read-only, upsert by external id, older copies never overwrite newer (ADR-CON-1) |
+| Webhooks | `POST /api/v1/connectors/woocommerce/webhooks/{site id}`, ledger `connector_webhook_deliveries` | signature, idempotency, order events into `events` (source `woocommerce_webhook`) (ADR-CON-6) |
+| Permissions | `integration.manage` (connect, keys, test, webhook secret, disconnect: owner/admin), `connector.sync` (import: owner/admin/manager), `connector.data.read` (all roles) | |
+
 ## 8. Status and state machines (`state-machines.ts`)
 
 | Entity | States | Notes |
 |---|---|---|
 | Store | draft, pending_connection, active, paused, archived | transitions exist; pause/resume/archive have no UI yet (BL-ONB-08) |
-| Integration | not_connected, authorization_pending, validating, syncing, connected, attention_required, degraded, reconnecting, disconnected | 9 states (C-12). Producers today: authorization_pending, connected, disconnected |
+| Integration | not_connected, authorization_pending, validating, syncing, connected, attention_required, degraded, reconnecting, disconnected | 9 states (C-12). Producers today: authorization_pending, connected, disconnected (custom); validating ("not tested yet"), connected, attention_required, disconnected (WooCommerce, ADR-CON-7) |
 | Operation | queued, in_progress, waiting_external, completed, partially_completed, failed, needs_attention, paused, cancelled | terminal states have no exits |
 
 Truthfulness rules: "Connected" only after a real event; "Live" only after verified publish (native publish verification pending, BL-ONB-09); `StatusBadge` always shows text plus icon; status page polls `/api/app/stores/[storeId]/status` (3 s growing to 30 s, stops when hidden or settled) and shows a "Data as of" timestamp. The status route is tenant-scoped and returns 404 for foreign stores.
@@ -177,7 +190,7 @@ Nothing here is approved. Hosting, domain and any paid service need founder appr
 | Baseline | Design for the 1 GB RAM / 1 CPU host named in the specs until real hosting is measured (conflict C-05); the build sandbox (about 16 GB, 4 CPUs) is not a sizing reference | Prevents under-sizing |
 | Background | Single worker process using the DB-backed runner (BL-PLT-02) before introducing Redis or a queue service | No extra service |
 | Backups | Scheduled logical dump to a separate location, retention policy, restore drill recorded (BL-PLT-10) | Restore, not backup, is the requirement |
-| Secrets | Server environment or host secret store; never in repo, DB plaintext or logs. External platform tokens need envelope encryption (BL-INT-05) | R-PLT-08 |
+| Secrets | Server environment or host secret store; never in repo, DB plaintext or logs. External platform credentials are AES-256-GCM encrypted with `INTEGRATION_CREDENTIALS_KEY` (BL-INT-05, ADR-CON-5); master-key rotation is BL-INT-13 | R-PLT-08 |
 | Multi-process | Requires shared rate limits (BL-PLT-07) and persisted breaker state (BL-AIG-09) first | Today's limiters are per process |
 | Delivery | CI (BL-PLT-12), staging, runbook and rollback (BL-PLT-11) | No CI exists today |
 
@@ -203,3 +216,7 @@ Nothing here is approved. Hosting, domain and any paid service need founder appr
 | No email/notification channel, so no verification or reset | BL-ACC-04, -05 |
 | Turbopack warns about dynamic path tracing in `factory.ts` (migrations folder join); build still succeeds | informational |
 | `playwright.config.ts` says e2e builds first, but `npm run test:e2e` does not | run `npm run build` first |
+
+## 15. Dashboard time rule (BL-ANL-01)
+
+A "day" is a calendar day in the store's time zone (UTC if missing). Today = local midnight until now; 7/30/90 days = today plus the previous N-1 whole local days (newest bucket partial). Windows are half-open instants, so DST days (23/25 h) stay one bucket. Orders are grouped by (local day, currency) in one bounded query; periods derive from those buckets. "Orders" exclude cancelled; "order value" is the order total; money is never summed across currencies. No new indexes: range queries use `orders_store_placed_idx`, best sellers join via `order_items_order_idx`, events use `events_store_received_idx`. The open-payments query scans one store's orders; add a partial index only if measured slow. Usage limits live in `tenant_limits` (platform-set, read-only to merchants, warn only).

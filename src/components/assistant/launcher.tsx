@@ -37,11 +37,12 @@ export function AssistantLauncher() {
           type="button"
           onClick={() => setOpen(true)}
           aria-haspopup="dialog"
-          className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 z-30 inline-flex min-h-12 items-center gap-2 rounded-full bg-navy-900 px-4 text-sm font-medium text-white shadow-lg shadow-navy-950/20 hover:bg-navy-800"
+          aria-label="Ask assistant"
+          className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 z-30 inline-flex h-12 min-w-12 items-center justify-center gap-2 rounded-full bg-navy-900 px-3 text-sm font-medium text-white shadow-lg shadow-navy-950/20 hover:bg-navy-800 sm:px-4"
           data-testid="assistant-launcher"
         >
           <Icon name="ai" className="text-accent-500" />
-          Ask assistant
+          <span className="hidden sm:inline">Ask assistant</span>
         </button>
       )}
       {open && (

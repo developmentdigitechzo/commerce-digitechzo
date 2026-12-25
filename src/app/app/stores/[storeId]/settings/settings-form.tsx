@@ -12,6 +12,7 @@ export interface SettingsFormValues {
   taxInclusive: boolean;
   codEnabled: boolean;
   onlinePaymentEnabled: boolean;
+  unpaidExpiryMinutes: string;
   reviewedAt: string | null;
 }
 
@@ -21,6 +22,7 @@ export function SettingsForm({
   initial,
   canEdit,
   onlineAvailable,
+  defaultExpiryMinutes,
 }: {
   storeId: string;
   currency: string;
@@ -28,6 +30,8 @@ export function SettingsForm({
   canEdit: boolean;
   /** True only when a payment provider exists (dev test provider today; never in production). */
   onlineAvailable: boolean;
+  /** The platform default window, shown as a hint for the empty field. */
+  defaultExpiryMinutes: number;
 }) {
   const [state, action] = useActionState(saveCommerceSettingsAction, { ok: false });
   const fe = state.fieldErrors ?? {};
@@ -63,6 +67,16 @@ export function SettingsForm({
           </span>
         </label>
         {fe.onlinePaymentEnabled && <p className="text-xs font-medium text-danger-700" role="alert">{fe.onlinePaymentEnabled}</p>}
+        <div className="max-w-xs">
+          <Field
+            label="Hold unpaid online orders for (minutes)"
+            name="unpaidExpiryMinutes"
+            error={fe.unpaidExpiryMinutes}
+            hint={`Online orders still unpaid after this long are cancelled and their stock is released. Empty = ${defaultExpiryMinutes} minutes. Cash on delivery is never cancelled this way.`}
+          >
+            <Input name="unpaidExpiryMinutes" inputMode="numeric" defaultValue={text("unpaidExpiryMinutes", "unpaidExpiryMinutes")} invalid={!!fe.unpaidExpiryMinutes} />
+          </Field>
+        </div>
       </fieldset>
 
       <fieldset disabled={!canEdit} className="grid gap-4 sm:grid-cols-2">

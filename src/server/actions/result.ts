@@ -10,6 +10,8 @@ export interface FormState {
   /** Echo of submitted (non-secret) values so the form keeps user input after an error. */
   values?: Record<string, string>;
   referenceId?: string;
+  /** Extra non-error output of a successful action (for example a one-time link shown once). */
+  data?: Record<string, string>;
 }
 
 export const initialFormState: FormState = { ok: false };

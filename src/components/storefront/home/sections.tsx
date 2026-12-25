@@ -1,0 +1,403 @@
+import Link from "next/link";
+import { Icon } from "@/components/icons";
+import { SF_COPY } from "@/lib/design/copy";
+import type { HomeSectionConfig } from "@/lib/design/types";
+import type { PublicCategory, PublicProductCard } from "@/server/modules/storefront";
+import { Price } from "../parts";
+import { CardGrid, CardRail, DesignCard } from "./cards";
+import { ConfiguredCta, cx, H1_STYLE, H2_STYLE, Heading, Label, LetterPanel, SectionBox, type R } from "./common";
+
+type S = HomeSectionConfig;
+
+const catHref = (r: R, c: PublicCategory) => r.ctx.href(`/shop?category=${encodeURIComponent(c.slug)}`);
+const orderedCategories = (r: R, s: S): PublicCategory[] => {
+  const picked = s.content.categorySlugs ?? [];
+  if (picked.length === 0) return r.data.categories.slice(0, 8);
+  return picked.map((slug) => r.data.categories.find((c) => c.slug === slug)).filter((c): c is PublicCategory => Boolean(c));
+};
+const richestThree = (r: R) => [...r.data.categories].sort((a, b) => b.productCount - a.productCount || a.name.localeCompare(b.name)).slice(0, 3);
+
+/* ----------------------------------------------------------------- hero */
+
+export function HeroSection({ s, r }: { s: S; r: R }) {
+  const { pack, ctx, data } = r;
+  const c = s.content;
+  const title = c.headline?.trim() || r.storeName;
+  const showStore = title !== r.storeName;
+  const compact = pack.mobile.compactHero;
+  const h1Style = H1_STYLE;
+  let variant = s.variant;
+  if (variant === "trio" && data.categories.length < 3) variant = "statement";
+  const spotlight = variant === "spotlight" ? ((c.productSlugs?.[0] && data.chosen[c.productSlugs[0]]) || data.latest[0] || null) : null;
+  if (variant === "spotlight" && !spotlight) variant = "statement";
+
+  const copy = (align: "left" | "center") => (
+    <div className={cx("min-w-0", align === "center" && "mx-auto max-w-2xl text-center")}>
+      {showStore && <Label pack={pack}>{r.storeName}</Label>}
+      <h1 id="sf-hero" className={cx("font-sf-display font-normal text-sf-text", showStore && "mt-3")} style={h1Style} data-testid="hero-title">
+        {title}
+      </h1>
+      {c.body && <p className={cx("mt-4 max-w-xl text-sf-muted", align === "center" && "mx-auto")} style={{ fontSize: "var(--sf-fs-lead)" }}>{c.body}</p>}
+      <div className={cx("mt-7 flex flex-wrap gap-3", align === "center" && "justify-center")}>
+        <ConfiguredCta ctx={ctx} content={c} />
+      </div>
+    </div>
+  );
+
+  if (variant === "fullbleed")
+    return (
+      <SectionBox type="hero" variant="fullbleed" labelledBy="sf-hero" className="relative -mx-4 overflow-hidden border-y border-sf-border bg-sf-surface px-4 py-16 sm:-mx-6 sm:px-10 sm:py-28">
+        <span aria-hidden="true" className="pointer-events-none absolute -right-4 top-1/2 -translate-y-1/2 select-none font-sf-display text-[14rem] leading-none text-sf-accent/25 sm:text-[22rem]">
+          {r.storeName.trim().charAt(0).toUpperCase()}
+        </span>
+        <div className="relative max-w-3xl">{copy("left")}</div>
+      </SectionBox>
+    );
+  if (variant === "statement")
+    return (
+      <SectionBox type="hero" variant="statement" labelledBy="sf-hero" className="border-y border-sf-border px-2 py-14 sm:py-24">
+        {copy("center")}
+      </SectionBox>
+    );
+  if (variant === "offer")
+    return (
+      <SectionBox type="hero" variant="offer" labelledBy="sf-hero" className="-mx-4 bg-sf-primary px-4 py-8 text-sf-on-primary sm:-mx-6 sm:px-10 sm:py-10">
+        <div className="mx-auto flex max-w-4xl flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="min-w-0">
+            {showStore && <span className="block text-xs opacity-80" style={{ letterSpacing: "var(--sf-track-label)" }}>{r.storeName}</span>}
+            <h1 id="sf-hero" className="font-sf-display font-normal" style={{ fontSize: "var(--sf-fs-h2)", letterSpacing: "var(--sf-track-display)" }} data-testid="hero-title">
+              {title}
+            </h1>
+            {c.body && <p className="mt-1 text-sm opacity-90">{c.body}</p>}
+          </div>
+          <ConfiguredCta ctx={ctx} content={c} variant="inverse" className="shrink-0" />
+        </div>
+      </SectionBox>
+    );
+  if (variant === "trio") {
+    const three = richestThree(r);
+    return (
+      <SectionBox type="hero" variant="trio" labelledBy="sf-hero">
+        <div className="mb-8">{copy("left")}</div>
+        <ul className="grid gap-3 sm:grid-cols-3 sm:gap-5" data-testid="hero-trio">
+          {three.map((cat) => (
+            <li key={cat.slug}>
+              <Link href={catHref(r, cat)} className="group relative block min-h-44 overflow-hidden rounded-sf border border-sf-border bg-sf-surface p-5 sm:min-h-64">
+                <span aria-hidden="true" className="absolute right-3 top-1 font-sf-display text-8xl text-sf-accent/40">{cat.name.trim().charAt(0).toUpperCase()}</span>
+                <span className="absolute bottom-5 left-5 right-5">
+                  <span className="block font-sf-display text-xl text-sf-text group-hover:underline sm:text-2xl">{cat.name}</span>
+                  <span className="text-xs text-sf-muted">{SF_COPY.products(cat.productCount)}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </SectionBox>
+    );
+  }
+  if (variant === "spotlight" && spotlight)
+    return (
+      <SectionBox type="hero" variant="spotlight" labelledBy="sf-hero" className="grid items-center gap-8 rounded-sf border border-sf-border bg-sf-surface p-5 sm:p-10 md:grid-cols-2">
+        <div className="min-w-0">
+          <Label pack={pack}>{SF_COPY.heroSpotlightLabel}</Label>
+          <h1 id="sf-hero" className="mt-3 font-sf-display font-normal text-sf-text" style={h1Style} data-testid="hero-title">
+            {c.headline?.trim() || spotlight.name}
+          </h1>
+          {c.body && <p className="mt-4 max-w-md text-sf-muted" style={{ fontSize: "var(--sf-fs-lead)" }}>{c.body}</p>}
+          <p className="mt-4 text-lg text-sf-text">
+            <Price minor={spotlight.priceMinor} currency={spotlight.currency} from={spotlight.hasPriceRange} />
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Link href={ctx.href(`/products/${spotlight.slug}`)} className="on-primary inline-flex min-h-11 items-center justify-center gap-2 rounded-sf bg-sf-primary px-5 text-sm font-medium text-sf-on-primary hover:opacity-90">
+              {SF_COPY.viewProduct} <Icon name="next" size="sm" />
+            </Link>
+            <ConfiguredCta ctx={ctx} content={c} variant="outline" />
+          </div>
+        </div>
+        <LetterPanel name={spotlight.name} aspect={pack.productCard.aspect} />
+      </SectionBox>
+    );
+  // split (default)
+  return (
+    <SectionBox type="hero" variant="split" labelledBy="sf-hero" className="grid items-center gap-8 md:grid-cols-[1.25fr_1fr] md:gap-12">
+      {copy("left")}
+      <LetterPanel name={r.storeName} aspect={compact ? "4 / 3" : "4 / 5"} large className="md:!aspect-[4/5]" />
+    </SectionBox>
+  );
+}
+
+/* --------------------------------------------------------- category nav */
+
+export function CategoryNavSection({ s, r }: { s: S; r: R }) {
+  const cats = orderedCategories(r, s);
+  if (cats.length === 0) return null;
+  const heading = s.content.headline?.trim();
+  const scroll = r.pack.mobile.categoryScroll;
+  return (
+    <SectionBox type="category_nav" variant={s.variant} labelledBy={heading ? "sf-cats" : undefined}>
+      {heading && <Heading id="sf-cats">{heading}</Heading>}
+      {s.variant === "circles" && (
+        <ul className={cx("flex gap-5 sm:gap-8", scroll ? "-mx-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0 md:flex-wrap md:overflow-visible" : "flex-wrap")} data-testid="category-circles">
+          {cats.map((c) => (
+            <li key={c.slug} className="shrink-0">
+              <Link href={catHref(r, c)} className="group flex min-h-11 w-24 flex-col items-center gap-2 sm:w-28">
+                <span className="flex h-20 w-20 items-center justify-center rounded-full border border-sf-border bg-sf-surface font-sf-display text-2xl text-sf-accent-text group-hover:border-sf-primary sm:h-24 sm:w-24">
+                  {c.name.trim().charAt(0).toUpperCase()}
+                </span>
+                <span className="break-words text-center text-sm text-sf-text group-hover:underline">{c.name}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {(s.variant === "tiles" || s.variant === "with_counts") && (
+        <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 sm:gap-4" data-testid="category-tiles">
+          {cats.map((c) => (
+            <li key={c.slug}>
+              <Link href={catHref(r, c)} className="group relative flex aspect-[3/2] flex-col justify-end overflow-hidden rounded-sf border border-sf-border bg-sf-surface p-3 sm:p-4">
+                <span aria-hidden="true" className="absolute right-2 top-0 font-sf-display text-6xl text-sf-accent/40 sm:text-7xl">{c.name.trim().charAt(0).toUpperCase()}</span>
+                <span className="relative break-words font-sf-display text-base text-sf-text group-hover:underline sm:text-xl">{c.name}</span>
+                {s.variant === "with_counts" && <span className="relative text-xs text-sf-muted">{SF_COPY.products(c.productCount)}</span>}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {s.variant === "text_list" && (
+        <ul className="divide-y divide-sf-border border-y border-sf-border" data-testid="category-list">
+          {cats.map((c) => (
+            <li key={c.slug}>
+              <Link href={catHref(r, c)} className="flex min-h-14 items-center justify-between gap-4 py-3 font-sf-display text-xl text-sf-text hover:underline">
+                <span className="break-words">{c.name}</span>
+                <Icon name="next" size="sm" className="shrink-0 text-sf-muted" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </SectionBox>
+  );
+}
+
+/* ----------------------------------------------------- product sections */
+
+function viewAll(r: R, s: S) {
+  const cta = s.content;
+  if (cta.ctaLabel && cta.ctaHref) return <ConfiguredCta ctx={r.ctx} content={cta} variant="outline" className="hidden sm:inline-flex" />;
+  return (
+    <Link href={r.ctx.href("/shop")} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-sf-text hover:underline">
+      {SF_COPY.viewAll} <Icon name="next" size="sm" />
+    </Link>
+  );
+}
+
+function ProductSectionFrame({ s, r, id, defaultHeading, items, children }: { s: S; r: R; id: string; defaultHeading: string; items: PublicProductCard[]; children: React.ReactNode }) {
+  if (items.length === 0) return null;
+  const mobileCta = s.content.ctaLabel && s.content.ctaHref ? <div className="mt-6 sm:hidden"><ConfiguredCta ctx={r.ctx} content={s.content} variant="outline" className="w-full" /></div> : null;
+  return (
+    <SectionBox type={s.key} variant={s.variant} labelledBy={id}>
+      <Heading id={id} action={viewAll(r, s)}>
+        {s.content.headline?.trim() || defaultHeading}
+      </Heading>
+      {children}
+      {mobileCta}
+    </SectionBox>
+  );
+}
+
+export function FeaturedSection({ s, r }: { s: S; r: R }) {
+  const picked = (s.content.productSlugs ?? []).map((slug) => r.data.chosen[slug]).filter((p): p is PublicProductCard => Boolean(p));
+  const items = (picked.length > 0 ? picked : r.data.latest).slice(0, 8);
+  const label = s.content.headline?.trim() || "Featured products";
+  return (
+    <ProductSectionFrame s={s} r={r} id="sf-featured" defaultHeading="Featured products" items={items}>
+      {s.variant === "rail" ? (
+        <CardRail items={items} r={r} label={label} />
+      ) : s.variant === "lookbook" && items.length >= 3 ? (
+        <div className="grid gap-6 lg:grid-cols-2 lg:gap-10" data-testid="lookbook">
+          <ul>
+            <DesignCard product={items[0]!} r={r} />
+          </ul>
+          <CardGrid items={items.slice(1, 5)} r={{ ...r, pack: { ...r.pack, mobile: { ...r.pack.mobile, productColumns: 2 } } }} cols={3} />
+        </div>
+      ) : (
+        <CardGrid items={items} r={r} />
+      )}
+    </ProductSectionFrame>
+  );
+}
+
+export function CollectionSection({ s, r }: { s: S; r: R }) {
+  const slug = s.content.categorySlugs?.[0];
+  const cat = slug ? r.data.categories.find((c) => c.slug === slug) : undefined;
+  const items = (slug ? r.data.byCategory[slug] : undefined) ?? [];
+  if (!cat) return null;
+  const href = r.ctx.href(`/shop?category=${encodeURIComponent(cat.slug)}`);
+  return (
+    <SectionBox type="collection_grid" variant={s.variant} labelledBy="sf-collection">
+      <Heading
+        id="sf-collection"
+        action={
+          <Link href={href} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-sf-text hover:underline">
+            {s.content.ctaLabel?.trim() || SF_COPY.viewAll} <Icon name="next" size="sm" />
+          </Link>
+        }
+      >
+        {s.content.headline?.trim() || cat.name}
+      </Heading>
+      {items.length === 0 ? null : s.variant === "list" ? (
+        <ul className="divide-y divide-sf-border border-y border-sf-border" data-testid="collection-list">
+          {items.map((p) => (
+            <li key={p.slug} data-testid="product-card">
+              <Link href={r.ctx.href(`/products/${p.slug}`)} className="flex min-h-16 items-center gap-4 py-3" aria-label={`${p.name}, ${p.stockLabel}`}>
+                <LetterPanel name={p.name} aspect="1 / 1" className="!w-16 shrink-0 sm:!w-20" />
+                <span className="min-w-0 flex-1 break-words text-sf-text hover:underline">{p.name}</span>
+                <span className="shrink-0 text-sm text-sf-text"><Price minor={p.priceMinor} currency={p.currency} from={p.hasPriceRange} /></span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <CardGrid items={items} r={r} staggered={s.variant === "staggered"} />
+      )}
+    </SectionBox>
+  );
+}
+
+export function NewArrivalsSection({ s, r }: { s: S; r: R }) {
+  const items = r.data.newArrivals;
+  return (
+    <ProductSectionFrame s={s} r={r} id="sf-new" defaultHeading="New arrivals" items={items}>
+      {s.variant === "rail" ? <CardRail items={items} r={r} label={s.content.headline?.trim() || "New arrivals"} /> : <CardGrid items={items} r={r} />}
+    </ProductSectionFrame>
+  );
+}
+
+export function BestSellersSection({ s, r }: { s: S; r: R }) {
+  const items = r.data.bestSellers;
+  return (
+    <ProductSectionFrame s={s} r={r} id="sf-best" defaultHeading="Best sellers" items={items}>
+      {s.variant === "ranked" ? (
+        <ol className="divide-y divide-sf-border border-y border-sf-border" data-testid="best-ranked">
+          {items.slice(0, 5).map((p, i) => (
+            <li key={p.slug} data-testid="product-card">
+              <Link href={r.ctx.href(`/products/${p.slug}`)} className="flex min-h-16 items-center gap-4 py-3" aria-label={`${SF_COPY.rankLabel(i + 1)}: ${p.name}`}>
+                <span className="w-8 shrink-0 text-center font-sf-display text-2xl text-sf-accent-text" aria-hidden="true">{i + 1}</span>
+                <span className="min-w-0 flex-1 break-words text-sf-text hover:underline">{p.name}</span>
+                <span className="shrink-0 text-sm"><Price minor={p.priceMinor} currency={p.currency} from={p.hasPriceRange} /></span>
+              </Link>
+            </li>
+          ))}
+        </ol>
+      ) : s.variant === "rail" ? (
+        <CardRail items={items} r={r} label={s.content.headline?.trim() || "Best sellers"} />
+      ) : (
+        <CardGrid items={items} r={r} />
+      )}
+    </ProductSectionFrame>
+  );
+}
+
+/* ------------------------------------------------------ message sections */
+
+export function PromoSection({ s, r }: { s: S; r: R }) {
+  const c = s.content;
+  if (!c.headline?.trim()) return null;
+  const text = (inverse: boolean) => (
+    <div className="min-w-0">
+      <h2 id="sf-promo" className="font-sf-display font-normal" style={{ fontSize: "var(--sf-fs-h3)", letterSpacing: "var(--sf-track-display)" }}>
+        {c.headline}
+      </h2>
+      {c.body && <p className={cx("mt-1 text-sm", inverse ? "opacity-90" : "text-sf-muted")}>{c.body}</p>}
+    </div>
+  );
+  if (s.variant === "band")
+    return (
+      <SectionBox type="promo_banner" variant="band" labelledBy="sf-promo" className="-mx-4 bg-sf-primary px-4 py-8 text-sf-on-primary sm:-mx-6 sm:px-10">
+        <div className="mx-auto flex max-w-4xl flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+          {text(true)}
+          <ConfiguredCta ctx={r.ctx} content={c} variant="inverse" className="shrink-0" />
+        </div>
+      </SectionBox>
+    );
+  if (s.variant === "card")
+    return (
+      <SectionBox type="promo_banner" variant="card" labelledBy="sf-promo" className="flex flex-col items-start justify-between gap-4 rounded-sf border border-sf-primary bg-sf-surface p-6 text-sf-text sm:flex-row sm:items-center sm:p-8">
+        {text(false)}
+        <ConfiguredCta ctx={r.ctx} content={c} className="shrink-0" />
+      </SectionBox>
+    );
+  return (
+    <SectionBox type="promo_banner" variant="outline" labelledBy="sf-promo" className="border-y border-sf-border py-8 text-center text-sf-text">
+      {text(false)}
+      <div className="mt-4"><ConfiguredCta ctx={r.ctx} content={c} variant="outline" /></div>
+    </SectionBox>
+  );
+}
+
+export function StorySection({ s, r }: { s: S; r: R }) {
+  const c = s.content;
+  const body = c.body?.trim() || r.data.aboutTeaser;
+  if (!body) return null;
+  const title = c.headline?.trim() || "Our story";
+  const cta = <ConfiguredCta ctx={r.ctx} content={c} variant="outline" />;
+  if (s.variant === "split_quote")
+    return (
+      <SectionBox type="brand_story" variant="split_quote" labelledBy="sf-story" className="grid gap-6 border-t border-sf-border pt-10 md:grid-cols-[1fr_1.3fr] md:gap-14">
+        <h2 id="sf-story" className="font-sf-display text-sf-text" style={{ fontSize: "var(--sf-fs-h2)", lineHeight: 1.2 }}>{title}</h2>
+        <div>
+          <p className="whitespace-pre-line text-base leading-relaxed text-sf-text sm:text-lg">{body}</p>
+          <div className="mt-5">{cta}</div>
+        </div>
+      </SectionBox>
+    );
+  if (s.variant === "centered")
+    return (
+      <SectionBox type="brand_story" variant="centered" labelledBy="sf-story" className="mx-auto max-w-2xl text-center">
+        <h2 id="sf-story" className="font-sf-display font-normal text-sf-text" style={H2_STYLE}>{title}</h2>
+        <span className="mx-auto mt-3 block h-0.5 w-10 bg-sf-accent" aria-hidden="true" />
+        <p className="mt-5 whitespace-pre-line text-base leading-relaxed text-sf-text">{body}</p>
+        <div className="mt-5">{cta}</div>
+      </SectionBox>
+    );
+  return (
+    <SectionBox type="brand_story" variant="text" labelledBy="sf-story" className="max-w-2xl">
+      <Heading id="sf-story">{title}</Heading>
+      <p className="whitespace-pre-line text-base leading-relaxed text-sf-text">{body}</p>
+      <div className="mt-4">{cta}</div>
+    </SectionBox>
+  );
+}
+
+export function TrustSection({ s, r }: { s: S; r: R }) {
+  const facts = r.data.trustFacts;
+  if (facts.length === 0) return null;
+  const heading = s.content.headline?.trim() || SF_COPY.trustItems;
+  const item = (f: (typeof facts)[number]) =>
+    f.href ? (
+      <Link href={r.ctx.href(f.href)} className="inline-flex min-h-11 items-center text-sm text-sf-text underline-offset-2 hover:underline">{f.label}</Link>
+    ) : (
+      <span className="inline-flex min-h-11 items-center text-sm text-sf-text">{f.label}</span>
+    );
+  return (
+    <SectionBox type="trust" variant={s.variant} labelledBy="sf-trust" className="rounded-sf border border-sf-border bg-sf-surface px-5 py-6 sm:px-8">
+      <h2 id="sf-trust" className="mb-3 font-sf-display font-normal text-sf-text" style={{ fontSize: "var(--sf-fs-h3)" }}>{heading}</h2>
+      {s.variant === "icons_row" ? (
+        <ul className="grid gap-x-8 gap-y-1 sm:grid-cols-2 lg:grid-cols-4">
+          {facts.map((f) => (
+            <li key={f.id} className="flex items-center gap-2">
+              <Icon name="check" size="sm" className="shrink-0 text-sf-accent-text" />
+              {item(f)}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <ul className="flex flex-col">
+          {facts.map((f) => (
+            <li key={f.id}>{item(f)}</li>
+          ))}
+        </ul>
+      )}
+    </SectionBox>
+  );
+}

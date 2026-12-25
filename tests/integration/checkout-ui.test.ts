@@ -295,23 +295,25 @@ describe("public checkout actions", () => {
   });
 
   it("online order stays 'awaiting payment' until the (dev-only) provider confirmation is verified; never in production", async () => {
-    const { placeOrderAction, lookupOrderAction, simulateTestPaymentAction } = await actions();
+    const { placeOrderAction, lookupOrderByTokenAction, simulateTestPaymentAction } = await actions();
     const s = await shop({ cod: false, online: true });
     const input = placeInput(s, { paymentMethod: "online" });
     const placed = await placeOrderAction(input);
     if (!placed.ok) throw new Error(`setup: ${placed.message}`);
     expect(placed.data).toMatchObject({ paymentMethod: "online", paymentStatus: "awaiting_payment" });
-    const proof = input.customer.email!;
-    const view = await lookupOrderAction({ slug: s.slug, orderNumber: placed.data.orderNumber, proof });
+    const token = placed.data.accessToken;
+    const view = await lookupOrderByTokenAction({ slug: s.slug, token });
     expect(view).toMatchObject({ ok: true, data: { paymentStatus: "awaiting_payment", testPaymentAvailable: true } });
+    // The pending order tells the buyer when it will be cancelled.
+    if (view.ok) expect(view.data.paymentDeadline).not.toBeNull();
 
-    // Wrong proof cannot trigger the simulation.
-    expect(await simulateTestPaymentAction({ slug: s.slug, orderNumber: placed.data.orderNumber, proof: "x@example.test" })).toMatchObject({ ok: false, code: "not_found" });
+    // A wrong token cannot trigger the simulation.
+    expect(await simulateTestPaymentAction({ slug: s.slug, token: "A".repeat(32) })).toMatchObject({ ok: false, code: "not_found" });
     vi.stubEnv("NODE_ENV", "production");
-    expect(await simulateTestPaymentAction({ slug: s.slug, orderNumber: placed.data.orderNumber, proof })).toMatchObject({ ok: false, code: "unavailable" });
+    expect(await simulateTestPaymentAction({ slug: s.slug, token })).toMatchObject({ ok: false, code: "unavailable" });
     vi.unstubAllEnvs();
 
-    const paid = await simulateTestPaymentAction({ slug: s.slug, orderNumber: placed.data.orderNumber, proof });
+    const paid = await simulateTestPaymentAction({ slug: s.slug, token });
     expect(paid).toMatchObject({ ok: true, data: { paymentStatus: "paid", testPaymentAvailable: false } });
   });
 });

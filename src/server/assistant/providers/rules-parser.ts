@@ -89,7 +89,11 @@ const L = {
   search: lex(["search", "find", "look up", "lookup", "தேடு", "thedu"]),
   team: lex(["invite", "team member", "staff member", "add user", "add staff"]),
   analytics: lex(["analytics", "conversion", "visitors", "traffic", "dashboard"]),
-  woo: lex(["woocommerce", "shopify", "woo commerce"]),
+  woo: lex(["woocommerce", "woo commerce", "woo"]),
+  shopify: lex(["shopify"]),
+  importWord: lex(["import", "sync", "pull", "fetch", "இம்போர்ட்", "import pannu"]),
+  homeDesign: lex(["homepage design", "home page design", "homepage", "home page", "design pack", "ஹோம்பேஜ்", "முகப்பு பக்க"]),
+  restore: lex(["restore", "roll back", "rollback", "revert", "previous version", "earlier version", "pazhaya version"]),
   customers: lex(["customer", "customers", "வாடிக்கையாளர்"]),
   restock: lex(["restock", "restocked", "new stock", "stock arrived", "purchase", "புதிய ஸ்டாக்"]),
   damaged: lex(["damaged", "damage", "broken", "spoiled", "சேதம்", "udanjiduchu", "kettupochu"]),
@@ -323,7 +327,7 @@ const call = (name: string, input: Record<string, unknown> = {}): ModelTurn => (
 const cannot = (reply: string): ModelTurn => ({ toolCalls: [], reply, replyKind: "not_available", remember: null });
 
 export const CAPABILITIES_TEXT =
-  "Here is what I can do right now: tell you today's orders, list or find orders, show low stock, add a product, change a price, update stock, archive a product, create a category, change brand colours, change the storefront theme and sections, edit search titles, change checkout settings, create or publish your store, or open any screen for you. Say \"help\" for the full list.";
+  "Here is what I can do right now: tell you today's orders, list or find orders, show low stock, add a product, change a price, update stock, archive a product, create a category, change brand colours, change the storefront theme and sections, edit search titles, change checkout settings, create or publish your store, compose or publish the homepage design, check a WooCommerce import, or open any screen for you. Say \"help\" for the full list.";
 
 export const UNKNOWN_REPLY = `I can't do that yet, or I did not understand it. ${CAPABILITIES_TEXT}`;
 
@@ -395,6 +399,17 @@ export function parseIntent(text: string, memory: RulesMemory | null = null): Mo
   return fresh(m);
 }
 
+const DESIGN_SECTIONS = [
+  { key: "best_sellers", re: lex(["best sellers", "best seller", "bestsellers"]) },
+  { key: "new_arrivals", re: lex(["new arrivals", "new arrival"]) },
+  { key: "promo_banner", re: lex(["promo banner", "promo", "offer banner"]) },
+  { key: "brand_story", re: lex(["brand story", "our story"]) },
+  { key: "trust", re: lex(["trust section", "trust badges", "trust"]) },
+  { key: "featured_products", re: lex(["featured products", "featured"]) },
+  { key: "collection_grid", re: lex(["collection grid", "collections"]) },
+  { key: "category_nav", re: lex(["category navigation", "category nav", "category menu"]) },
+];
+
 function fresh(m: Masked): ModelTurn {
   const t = m.t;
   const has = (re: RegExp) => test(re, t);
@@ -410,7 +425,29 @@ function fresh(m: Masked): ModelTurn {
     return cannot("I only change one product at a time, so nothing was changed. Tell me which single product you mean.");
   }
   if (has(L.team)) return cannot("Inviting team members by chat is not available yet.");
-  if (has(L.woo)) return cannot("WooCommerce and Shopify connections are not available yet.");
+  if (has(L.shopify)) return cannot("Shopify connections are not available yet.");
+  if (has(L.woo)) {
+    if (has(L.importWord)) return call("woocommerce.import");
+    if (/connect|disconnect|key|secret|webhook/.test(t)) return cannot("Connecting WooCommerce and its keys are handled on the store's Integration page, never in chat. I can show the status or start an import.");
+    return call("woocommerce.status");
+  }
+  /* Homepage design engine: drafts by chat, anything live asks to confirm. */
+  if (has(L.homeDesign)) {
+    if (has(L.restore)) {
+      const n = numbers(t).find((x) => Number.isInteger(x.value));
+      return call("design.rollback", n ? { version: n.value } : {});
+    }
+    if (has(L.publish)) return call("design.publish");
+    if (has(L.add) || /compose|generate|build|design pannu/.test(t)) return call("design.compose");
+    if (!has(L.hide) && !has(L.shuffle) && !has(L.first) && !has(L.colour) && !(has(L.show) && has(L.section))) return call("design.status");
+  }
+  {
+    /* Sections that only exist in the design engine ("hide best sellers", "new arrivals first"). */
+    const keys = DESIGN_SECTIONS.filter((d) => test(d.re, t)).map((d) => d.key);
+    if (keys.length > 0 && (has(L.hide) || has(L.first) || has(L.show))) {
+      return call("design.sections", has(L.hide) ? { hide: keys } : has(L.first) ? { order: keys } : { show: keys });
+    }
+  }
 
   if (has(L.help) && words <= 8) return call("help");
   if (words <= 3 && has(L.greet) && !has(L.order) && !has(L.product)) {

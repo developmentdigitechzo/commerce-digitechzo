@@ -29,16 +29,19 @@ function routingConfig(): RoutingConfig {
 const PREVIEW_PATH = /^\/app\/stores\/[^/]+\/preview(?:\/|$)/;
 
 /** Adds CSP (per-request nonce) and the static security headers to any response. */
-function withSecurity(res: NextResponse, csp: string): NextResponse {
+function withSecurity(res: NextResponse, csp: string, frameSelf = false): NextResponse {
   res.headers.set("Content-Security-Policy", csp);
   const hsts = process.env.HSTS_ENABLED === "true";
   for (const [k, v] of Object.entries(staticSecurityHeaders({ hsts }))) res.headers.set(k, v);
+  // Only the authenticated preview may be framed, and only by the same origin (the homepage designer).
+  if (frameSelf) res.headers.set("X-Frame-Options", "SAMEORIGIN");
   return res;
 }
 
 export function proxy(request: NextRequest) {
   const nonce = newCspNonce();
-  const csp = buildCsp({ nonce, dev: process.env.NODE_ENV !== "production" });
+  const dev = process.env.NODE_ENV !== "production";
+  const csp = buildCsp({ nonce, dev });
   const headers = new Headers(request.headers);
   // Next.js reads the nonce from the request's CSP header and stamps it on its own scripts.
   headers.set("content-security-policy", csp);
@@ -85,7 +88,13 @@ export function proxy(request: NextRequest) {
     );
   }
   // The authenticated storefront preview renders full-bleed (no admin chrome).
-  if (PREVIEW_PATH.test(pathname)) headers.set("x-sf-chrome", "none");
+  if (PREVIEW_PATH.test(pathname)) {
+    headers.set("x-sf-chrome", "none");
+    // The preview may be framed by the merchant app (same origin only) so the designer can show a phone-width preview.
+    const framed = buildCsp({ nonce, dev, frameSelf: true });
+    headers.set("content-security-policy", framed);
+    return withSecurity(NextResponse.next({ request: { headers } }), framed, true);
+  }
   return withSecurity(NextResponse.next({ request: { headers } }), csp);
 }
 

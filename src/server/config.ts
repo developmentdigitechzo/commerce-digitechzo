@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { parseTotpKey } from "@/server/platform/secret-box";
+import { parseCredentialsKey } from "@/server/security/secret-box";
 
 /**
  * Validated runtime configuration. Pure `loadConfig(env)` so it is unit-testable; `getConfig()` caches
@@ -24,10 +26,14 @@ const rawSchema = z.object({
   HSTS_ENABLED: flag,
   WORKER_ROUTE_ENABLED: flag,
   PLATFORM_ADMIN_ENABLED: flag,
+  /** OBSOLETE since BL-PLT-23 (two-step sign-in is always on). Still accepted so old env files do not break; ignored. */
   PLATFORM_ADMIN_ALLOW_NO_2FA: flag,
+  PLATFORM_TOTP_KEY: z.string().optional(),
   WORKER_SECRET: z.string().optional(),
   RATE_LIMIT_STORE: z.string().optional(),
   LOG_LEVEL: z.string().optional(),
+  INTEGRATION_CREDENTIALS_KEY: z.string().optional(),
+  CONNECTOR_INSECURE_TEST_HOST: z.string().optional(),
 });
 
 export interface AppConfig {
@@ -118,9 +124,14 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     problems.push("RATE_LIMIT_STORE=database needs a shared DATABASE_URL.");
   }
 
-  if (prod && raw.PLATFORM_ADMIN_ENABLED && !raw.PLATFORM_ADMIN_ALLOW_NO_2FA) {
+  // Staff two-step sign-in (BL-PLT-23) is always on. Its secrets are encrypted with PLATFORM_TOTP_KEY.
+  const totpKeyRaw = raw.PLATFORM_TOTP_KEY?.trim() ?? "";
+  if (totpKeyRaw && !parseTotpKey(totpKeyRaw)) {
+    problems.push("PLATFORM_TOTP_KEY must be 32 random bytes in standard base64, e.g. from `openssl rand -base64 32` (value hidden).");
+  }
+  if (prod && raw.PLATFORM_ADMIN_ENABLED && !totpKeyRaw) {
     problems.push(
-      "PLATFORM_ADMIN_ENABLED=true in production needs two-step sign-in (BL-PLT-23), which is not built yet. Set PLATFORM_ADMIN_ALLOW_NO_2FA=true only to accept a password-only staff portal knowingly.",
+      "PLATFORM_TOTP_KEY is required when PLATFORM_ADMIN_ENABLED=true in production (it encrypts staff two-step secrets). Generate one with `openssl rand -base64 32` and keep it in your secret store. PLATFORM_ADMIN_ALLOW_NO_2FA is obsolete and no longer has any effect.",
     );
   }
 
@@ -129,6 +140,16 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
 
   if (raw.HSTS_ENABLED && appUrl && appUrl.startsWith("http://") && !/localhost|127\.0\.0\.1/.test(appUrl)) {
     problems.push("HSTS_ENABLED=true requires APP_URL to use https://.");
+  }
+
+  // Store connectors (WooCommerce): credentials are AES-256-GCM encrypted with this key. Optional at start-up (no
+  // connector may be in use); when set it must be valid, and in production saving credentials without it fails closed.
+  if (raw.INTEGRATION_CREDENTIALS_KEY?.trim() && !parseCredentialsKey(raw.INTEGRATION_CREDENTIALS_KEY)) {
+    problems.push("INTEGRATION_CREDENTIALS_KEY must be 32 random bytes encoded as base64 (value hidden).");
+  }
+  // Plain-http exemption for ONE loopback host, used only by the local e2e fake WooCommerce server.
+  if (raw.CONNECTOR_INSECURE_TEST_HOST?.trim() && prod && !raw.ALLOW_EMBEDDED_DB) {
+    problems.push("CONNECTOR_INSECURE_TEST_HOST is for local end-to-end tests only and is refused on a production database.");
   }
 
   if (problems.length > 0) throw new ConfigError(problems);

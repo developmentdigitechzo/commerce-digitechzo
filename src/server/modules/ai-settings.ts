@@ -10,7 +10,11 @@ import { z } from "zod";
 import { AI_PROVIDER_TYPES, type AiProviderType, type AiSettingsView, type AiTestResult } from "@/lib/ai-provider-options";
 import type { Db } from "@/server/db/factory";
 import { assistantAiSettings } from "@/server/db/schema";
-import { decryptSecret, encryptSecret, isSecretBoxConfigured, loadSecretKeys, SECRET_KEY_ENV, SecretBoxError, type SecretKeys } from "@/server/security/secret-box";
+import { decryptSecret, encryptSecret, parseCredentialsKey, SecretBoxError } from "@/server/security/secret-box";
+
+const SECRET_KEY_ENV = "INTEGRATION_CREDENTIALS_KEY";
+/** AAD purpose tag: an AI key ciphertext can never be decrypted as another credential kind, or for another tenant. */
+const aad = (tenantId: string) => `${tenantId}:ai-provider-key`;
 import { parseSafeUrl, SafeHttpError } from "@/server/security/safe-http";
 import { authorize, type TenantContext } from "@/server/tenancy/permissions";
 import { recordAudit } from "./audit";
@@ -32,12 +36,16 @@ const saveSchema = z.object({
 export type SaveAiSettingsInput = z.input<typeof saveSchema>;
 
 export interface AiSettingsDeps {
-  keys?: SecretKeys;
+  keys?: { current: Buffer };
   env?: Record<string, string | undefined>;
 }
 
-const keysOf = (deps: AiSettingsDeps) => deps.keys ?? (deps.env ? loadSecretKeys(deps.env) : undefined);
-const ready = (deps: AiSettingsDeps) => (deps.keys ? true : isSecretBoxConfigured(deps.env));
+/**
+ * Merchant AI keys are only ever sealed with the REAL server key. Unlike store connectors in development,
+ * there is no fallback to the public development key: without INTEGRATION_CREDENTIALS_KEY nothing is saved.
+ */
+const keyOf = (deps: AiSettingsDeps): Buffer | null => deps.keys?.current ?? parseCredentialsKey((deps.env ?? process.env)[SECRET_KEY_ENV]);
+const ready = (deps: AiSettingsDeps) => keyOf(deps) !== null;
 
 function normaliseBaseUrl(type: AiProviderType, raw: string | undefined): string | null {
   const v = raw?.trim();
@@ -99,7 +107,7 @@ export async function saveAiSettings(db: Db, ctx: TenantContext, input: SaveAiSe
       throw new DomainError("unavailable", `Keys cannot be saved yet because the server's encryption key (${SECRET_KEY_ENV}) is not set. Nothing was saved. Ask whoever runs this installation to set it.`);
     }
     try {
-      sealed = { keyCiphertext: encryptSecret(apiKey, ctx.tenantId, keysOf(deps)), keyLast4: apiKey.slice(-4) };
+      sealed = { keyCiphertext: encryptSecret(apiKey, aad(ctx.tenantId), keyOf(deps)!), keyLast4: apiKey.slice(-4) };
     } catch (e) {
       if (e instanceof SecretBoxError) throw new DomainError("unavailable", "The key could not be encrypted, so nothing was saved. The server's encryption key is not usable.");
       throw e;
@@ -167,8 +175,10 @@ export interface TenantProvider {
 export async function loadTenantProvider(db: Db, tenantId: string, deps: AiSettingsDeps = {}): Promise<TenantProvider | "unreadable" | null> {
   const row = await getAiSettingsRow(db, tenantId);
   if (!row) return null;
+  const key = keyOf(deps);
+  if (!key) return "unreadable";
   try {
-    return { providerType: row.providerType as AiProviderType, model: row.model, baseUrl: row.baseUrl, apiKey: decryptSecret(row.keyCiphertext, tenantId, keysOf(deps)) };
+    return { providerType: row.providerType as AiProviderType, model: row.model, baseUrl: row.baseUrl, apiKey: decryptSecret(row.keyCiphertext, aad(tenantId), key) };
   } catch {
     return "unreadable";
   }

@@ -20,6 +20,8 @@ import { createProduct, createVariant, listProducts } from "@/server/modules/cat
 import { updateCommerceSettings } from "@/server/modules/order-settings";
 import { placeOrder } from "@/server/modules/orders";
 import { createNativeStore } from "@/server/modules/stores";
+import { getHomeDesignAdminView } from "@/server/modules/home-design";
+import { connectWooStore } from "@/server/modules/woocommerce";
 import type { Transport, TransportRequest } from "@/server/security/safe-http";
 import type { TenantContext } from "@/server/tenancy/permissions";
 import { z } from "zod";
@@ -32,7 +34,7 @@ beforeAll(async () => {
 
 const profile = { name: "Aurora Goods", country: "IN", currency: "INR", timezone: "Asia/Kolkata" };
 const asRole = <T extends { role: Role }>(ctx: T, role: Role): T => ({ ...ctx, role });
-const keys = { current: randomBytes(32), previous: null };
+const keys = { current: randomBytes(32) };
 const pub = async () => [{ address: "93.184.216.34", family: 4 as const }];
 let n = 0;
 
@@ -462,10 +464,10 @@ describe("assistant: model engine behind the gateway", () => {
     expect(own.primary).toMatchObject({ kind: "merchant_key" });
     expect(own.primary!.label).not.toContain("SECRET");
     // The saved key cannot be read with a different server key: not used, merchant is told, platform is next.
-    const lost = await resolveEngines(db, w.ctx, tools, { keys: { current: randomBytes(32), previous: null }, env });
+    const lost = await resolveEngines(db, w.ctx, tools, { keys: { current: randomBytes(32) }, env });
     expect(lost.primary).toMatchObject({ kind: "platform" });
     expect(lost.warning).toMatch(/could not be read/);
-    expect((await resolveEngines(db, w.ctx, tools, { keys: { current: randomBytes(32), previous: null }, env: {} })).primary).toBeNull();
+    expect((await resolveEngines(db, w.ctx, tools, { keys: { current: randomBytes(32) }, env: {} })).primary).toBeNull();
   });
 
   it("the registry is extensible: a module registered in one file is callable with its own permission", async () => {
@@ -772,5 +774,80 @@ describe("AI provider settings (bring your own key)", () => {
     expect((await say(w, "how many orders today?")).m.status).toBe("done");
     const { getUsageSummary } = await import("@/server/ai/service");
     expect((await getUsageSummary(db, w.ctx)).costByCurrency).toEqual([]);
+  });
+});
+
+/* ------------------------------------------------------------------ modules registered after merge */
+
+describe("assistant: homepage design engine and WooCommerce", () => {
+  it("homepage design: status, compose (confirm), sections on the draft, publish only after Confirm, restore", async () => {
+    const w = await workspace("design");
+    const none = await say(w, "show my homepage design");
+    expect(none.m.status).toBe("done");
+    expect(none.m.text).toMatch(/no homepage design draft yet/);
+
+    const ask = await say(w, "create a homepage design");
+    expect(ask.m.status).toBe("needs_confirmation");
+    expect(ask.m.pending!.card.title).toBe("Create a homepage draft?");
+    expect((await getHomeDesignAdminView(db, w.ctx, w.store.id)).hasDraft).toBe(false);
+    expect((await confirm(w, ask.conversationId, ask.m.pending!.id)).status).toBe("done");
+    const v1 = await getHomeDesignAdminView(db, w.ctx, w.store.id);
+    expect(v1.hasDraft).toBe(true);
+    expect(v1.published).toBeNull();
+
+    const key = v1.draft!.sections.find((s) => s.key === "trust" && s.visible) ? "trust" : null;
+    if (key) {
+      const hid = await say(w, "hide the trust section");
+      expect(hid.m.status).toBe("done");
+      expect(hid.m.text).toMatch(/draft/);
+      expect((await getHomeDesignAdminView(db, w.ctx, w.store.id)).draft!.sections.find((s) => s.key === "trust")!.visible).toBe(false);
+    }
+
+    const pub = await say(w, "publish my homepage design");
+    expect(pub.m.status).toBe("needs_confirmation");
+    expect((await getHomeDesignAdminView(db, w.ctx, w.store.id)).published).toBeNull();
+    expect((await confirm(w, pub.conversationId, pub.m.pending!.id)).text).toMatch(/version 1 is live/);
+    expect((await getHomeDesignAdminView(db, w.ctx, w.store.id)).published!.version).toBe(1);
+    expect((await say(w, "publish my homepage design")).m.status).toBe("not_available"); // nothing new
+    expect((await say(w, "restore the previous homepage design")).m.status).toBe("not_available"); // no earlier version
+
+    // Roles: a manager edits drafts but cannot publish; staff cannot touch the design.
+    expect((await say({ ctx: asRole(w.ctx, "manager"), env: w.env }, "publish my homepage design")).m.status).toBe("not_permitted");
+    expect((await say({ ctx: asRole(w.ctx, "manager"), env: w.env }, "show my homepage design")).m.status).toBe("done");
+    expect((await say({ ctx: asRole(w.ctx, "staff"), env: w.env }, "show my homepage design")).m.status).toBe("not_permitted");
+    // Another tenant sees none of it.
+    const other = await workspace("design-b");
+    expect((await say(other, "show my homepage design")).m.text).toMatch(/no homepage design draft yet/);
+    const audit = (await audits(w.ctx.tenantId)).map((r) => (r.summary as { action: string }).action);
+    expect(audit).toEqual(expect.arrayContaining(["design.compose", "design.publish"]));
+  });
+
+  it("WooCommerce: honest about stores that are not connected; keys never handled in chat", async () => {
+    const w = await workspace("woo");
+    expect((await say(w, "woocommerce status")).m.status).toBe("not_available");
+    expect((await say(w, "import from woocommerce")).m.status).toBe("not_available");
+    const keysAsk = await say(w, "connect woocommerce with key ck_1234567890abcdef");
+    expect(keysAsk.m.status).toBe("not_available");
+    expect(keysAsk.m.text).toMatch(/never in chat/);
+    expect((await say(w, "connect my shopify store")).m.text).toMatch(/Shopify connections are not available yet/);
+    expect(await audits(w.ctx.tenantId)).toHaveLength(0);
+  });
+
+  it("WooCommerce: status and a queued (not 'finished') import on a connected store, with per-role permission", async () => {
+    const ctx = await makeTenant(db, "woo2");
+    const { store } = await connectWooStore(db, ctx, { name: "Synthetic Woo Shop", siteUrl: "https://shop.example.com/", consumerKey: `ck_${"a".repeat(40)}`, consumerSecret: `cs_${"b".repeat(40)}` });
+    const w = { ctx, env: { activeStoreId: store.id } as TurnEnv };
+    const st = await say(w, "woocommerce status");
+    expect(st.m.status).toBe("done");
+    expect(st.m.text).toMatch(/Imported so far: 0 products, 0 orders/);
+    expect(JSON.stringify(st.m)).not.toMatch(/ck_a|cs_b|aaaa|bbbb|shop\.example\.com/);
+    const imp = await say(w, "import from woocommerce");
+    // Either refused with the module's reason (no keys saved yet) or queued; never reported as finished.
+    expect(["not_available", "done"]).toContain(imp.m.status);
+    expect(imp.m.text).not.toMatch(/import(ed)? (is )?(complete|finished)\b/i);
+    expect((await say({ ctx: asRole(ctx, "staff"), env: w.env }, "import from woocommerce")).m.status).toBe("not_permitted");
+    const native = await say(w, "add a product called Blue Kurta at 499"); // catalogue lives on WooCommerce
+    expect(native.m.status).not.toBe("done");
+    expect(native.m.text).toMatch(/connected store/);
   });
 });

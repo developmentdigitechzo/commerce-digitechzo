@@ -38,7 +38,7 @@ Honest limit (from the standard, section 23): zero bugs cannot be promised. The 
 |---|---|---|---|
 | D-01 | S2 | Fake payment provider was gated only by `NODE_ENV`; a staging server without it could confirm fake payments | Fixed: needs `ALLOW_FAKE_PAYMENTS=true` outside tests; test added |
 | D-02 | S3 | Buyer order lookup rejected a phone typed without the leading "+" | Fixed; test added |
-| D-03 | S2 | Buyer lookup proof is order number plus email/phone (sequential numbers) | Open: rate-limited only. Plan: signed link or random token |
+| D-03 | S2 | Buyer lookup proof is order number plus email/phone (sequential numbers) | Fixed: unguessable order link token (192 bits, hash stored, constant-time compare, one not_found for every miss, rate limited). The number + email/phone fallback stays but is strictly rate limited and returns status and totals only (no name or address) |
 | D-04 | S3 | Cancelling an order when stock is at the cap fails | Open, logged |
 | D-05 | S3 | Storefront "From" price counts sold-out variants | Open, logged |
 | D-06 | S3 | Bidirectional control characters accepted in text | Open, logged |
@@ -64,7 +64,7 @@ Independent audit of the merged tree (13 Dec 2026): no S0/S1; authorization, ten
 | A1 | S2 | Failed database queries were logged with bound values (emails, phones, password hash) | Fixed: DB errors log name + SQLSTATE + constraint only; test added |
 | A2 | S3 | Two processes migrating together on real Postgres could fail | Fixed with an advisory lock. NOT VERIFIED on real Postgres (auditor's repro needs a Postgres server) |
 | A3 | S3 | Checkout and worker-tick limiters ignored `RATE_LIMIT_STORE=database` | Fixed: named limiters, shared take |
-| A4 | S3 | Buyer lookup guessable by number + known email/phone | Open (same as D-03); plan: unguessable order token |
+| A4 | S3 | Buyer lookup guessable by number + known email/phone | Fixed (same as D-03); tests in `order-token-expiry.test.ts` |
 | A5 | S3 | Buyer can get stuck on "key already used" after a lost response | Open |
 | A6 | S3 | Provider payment session created inside the DB transaction | Open, latent until a real provider exists |
 | A7 | S3 | Some audit rows written outside the transaction of the change | Open |
