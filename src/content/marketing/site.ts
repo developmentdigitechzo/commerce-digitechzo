@@ -97,7 +97,6 @@ export const FOOTER = {
 
 export const COMMON = {
   illustrationNote: "Illustration of the product screen with sample data.",
-  previewNote: "Design preview of a feature in development. Not a shipped screen.",
   legendTitle: "What the labels mean",
   breadcrumbLabel: "Breadcrumb",
   home: "Home",

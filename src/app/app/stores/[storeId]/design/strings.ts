@@ -34,7 +34,7 @@ export const S = {
   imageryHero: "Hero",
   imageryProduct: "Products",
   imageryCategory: "Categories",
-  imageNotAvailable: "Picture upload is not available yet. Sections use lettered panels instead of photos. Nothing is shown that you did not provide.",
+  imageNotAvailable: "Separate pictures for homepage sections are not available yet. Sections use your product photos, and lettered panels where a product has no photo.",
 
   sketchTitle: "Your page, sketched",
   sketchNote: "Follows every change you make, saved or not. It shows order and layout only; the preview below shows the saved draft with your real products.",
@@ -77,7 +77,7 @@ export const S = {
   noCategories: "No category has products yet.",
 
   unavailableTitle: "Not available yet",
-  unavailableNote: "These are not built, so they are not offered and never shown to shoppers.",
+  unavailableNote: "These homepage sections are not built, so they are never shown on your homepage.",
 
   save: "Save draft",
   saving: "Saving…",

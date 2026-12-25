@@ -11,7 +11,7 @@ const DRAFT_NOTICE = {
   body: "It describes how the service works today and how we intend to operate it. It is not yet in force and may change after legal review.",
 };
 
-const UPDATED = "Draft dated 19 December 2026";
+const UPDATED = "Draft dated 25 December 2026";
 const CONTACT = `Email ${COMPANY.email}.`;
 
 export const legalPrivacy: MarketingPageContent = {
@@ -52,7 +52,9 @@ export const legalPrivacy: MarketingPageContent = {
           bullets: [
             "Account details: name, email address and a password, which is stored only as a salted hash.",
             "Workspace and store details: business and store names, country, currency, time zone, team roles, settings, policies and brand profile.",
-            "Commerce content: products, prices, stock entries and storefront content the merchant enters.",
+            "Commerce content: products, prices, photos, stock entries, blog posts and storefront content the merchant enters.",
+            "Assistant messages typed or dictated by the merchant's team, and the results of the requests. The service does not record or store audio. The browser may use its own speech service to turn speech into text.",
+            "Connection keys the merchant saves, such as an AI provider key or WooCommerce keys, stored encrypted.",
             "Technical records: sign-in sessions, API key hashes, audit records of key actions, request logs with secrets masked, and usage counts.",
             "Website visitors: a currency preference, if chosen on the pricing page.",
           ],
@@ -62,6 +64,9 @@ export const legalPrivacy: MarketingPageContent = {
           bullets: [
             "Order details a shopper enters at checkout on a store created on the service, such as name, contact details, delivery address and the items ordered.",
             "Event data a merchant's own website sends through the event API, which may include order and customer identifiers chosen by the merchant.",
+            "Shopper account details when a shopper signs up with a store: name, email address, a password stored only as a salted hash, saved addresses, wishlist and product reviews.",
+            "Products and recent orders copied from a merchant's WooCommerce store, when the merchant connects it.",
+            "A photo a shopper chooses to upload for virtual try-on, only in stores that switch it on. It is sent to the merchant's AI provider for that one request and is not stored by the service.",
             "Card numbers are not collected or stored by the service. Online card payments are not available today.",
           ],
         },
@@ -78,23 +83,24 @@ export const legalPrivacy: MarketingPageContent = {
         {
           title: "6. AI features",
           paragraphs: [
-            "AI features are in development and no live AI provider is connected to the service today. When they are released, a merchant will be able to use an AI provider of its choice with its own key.",
-            "In that case the text needed for a request is sent to the provider the merchant selected, under that provider's terms with the merchant. Before any text is sent, the service masks secrets such as keys, passwords and card numbers. AI use is subject to a spending limit and is recorded.",
+            "AI features are an early version. The service does not switch on a live AI provider by default. A built-in assistant answers common requests without sending anything to an AI provider. A merchant can save its own key for an AI provider of its choice.",
+            "When a merchant uses its own key, the text or picture needed for a request is sent to the provider the merchant selected, under that provider's terms with the merchant. Before any text is sent, the service masks secrets such as keys, passwords and card numbers. AI use is recorded. Monthly limits apply, except to chat on the merchant's own key.",
           ],
         },
         {
           title: "7. Cookies and browser storage",
           bullets: [
             "A session cookie keeps a merchant signed in. It expires after 30 days.",
+            "A separate session cookie keeps a shopper signed in to one store, if the shopper has an account there.",
             "A preference cookie remembers a currency chosen on the pricing page.",
-            "On a storefront, the shopper's browser stores the cart as product variant identifiers and quantities.",
+            "On a storefront, the shopper's browser stores the cart as product variant identifiers and quantities, and a list of recently viewed products.",
             "The service loads no third-party scripts and sets no advertising or third-party tracking cookies.",
           ],
         },
         {
           title: "8. Sharing and sub-processors",
           paragraphs: [
-            "No third-party sub-processors are engaged for the service today. Production hosting, payment, email and messaging providers have not been selected.",
+            "No third-party sub-processors are engaged for the service today. Production hosting, payment, email and messaging providers have not been selected. An AI provider that a merchant connects with its own key is the merchant's choice and works under the merchant's own agreement.",
             "This section will list each provider, and what it is used for, before the service relies on it. Information may also be disclosed where the law requires it.",
           ],
         },
@@ -201,8 +207,8 @@ export const legalTerms: MarketingPageContent = {
         {
           title: "6. AI features and your AI key",
           paragraphs: [
-            "AI features are in development. When released, they may let you use an AI provider of your choice with your own key. Your use of that provider is governed by your agreement with it, and its charges are yours.",
-            "AI output can be wrong. You are responsible for reviewing AI output and for confirming changes before they are applied to your store.",
+            "AI features are an early version. You can use an AI provider of your choice with your own key. Your use of that provider is governed by your agreement with it, and its charges are yours.",
+            "AI output can be wrong. You are responsible for reviewing AI output and the changes you ask the assistant to make. Some changes wait for your confirmation. Smaller changes are applied at once and reported to you.",
           ],
         },
         {

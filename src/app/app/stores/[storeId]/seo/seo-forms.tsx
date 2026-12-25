@@ -103,7 +103,7 @@ export function SeoEditor({
           <Field label="Social description" name="ogDescription" error={fe.ogDescription} hint="Empty = the description above.">
             <Input name="ogDescription" defaultValue={initial.ogDescription} maxLength={META_DESCRIPTION_MAX} invalid={!!fe.ogDescription} />
           </Field>
-          <Field label="Social image address" name="ogImageUrl" error={fe.ogImageUrl} hint="A full https:// link to an image you host. Uploading images is not available yet.">
+          <Field label="Social image address" name="ogImageUrl" error={fe.ogImageUrl} hint="A full https:// link to an image you host. Uploading an image here is not available yet.">
             <Input name="ogImageUrl" defaultValue={initial.ogImageUrl} invalid={!!fe.ogImageUrl} inputMode="url" autoComplete="off" />
           </Field>
           <Field label="Canonical address" name="canonicalUrl" error={fe.canonicalUrl} hint="Leave empty unless you know you need it. It must use this store's own address or one of its verified domains.">

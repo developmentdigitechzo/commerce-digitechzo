@@ -2,11 +2,11 @@
  * Typed content model for the public marketing site. All visible copy lives in `src/content/marketing/*.ts`
  * (one module per page) so another language can be added later without touching components.
  *
- * Truthfulness (CLAUDE.md rules 4 and 9): every capability carries a status taken from docs/STATUS.md.
+ * Truthfulness (CLAUDE.md rules 4 and 9): every capability carries a status checked against the code (status.ts).
  */
 import type { IconName } from "@/components/icons";
 
-/** available = built and tested; early = works with stated limits; in_development = being built; planned = not started. */
+/** available = built and tested; early = works with stated limits; in_development = partly built, not usable yet; planned = not started. */
 export type CapabilityStatus = "available" | "early" | "in_development" | "planned";
 
 /** Framed, CSS-built illustrations of product screens (src/components/marketing/visuals.tsx). */

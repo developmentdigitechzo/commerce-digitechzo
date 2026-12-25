@@ -6,7 +6,7 @@ export const developers: MarketingPageContent = {
     path: "/developers",
     title: "Developers",
     description:
-      "Send commerce events from any website with one authenticated request. API keys are shown once and stored as hashes. Outbound webhooks and platform connectors are planned.",
+      "Send commerce events from any website with one authenticated request. API keys are shown once and stored as hashes. Outbound webhooks and read APIs are planned.",
   },
   hero: {
     eyebrow: "Developers",
@@ -78,11 +78,11 @@ Content-Type: application/json
           ],
         },
         {
-          title: "Not built yet",
+          title: "Connectors and what is next",
           icon: "integrations",
           rows: [
+            { name: "WooCommerce connector", detail: "Read-only REST keys, an import and signed webhooks. No plugin. Tested with a simulated store so far.", status: CAP.wooCommerce },
             { name: "Outbound webhooks", detail: "Signed notifications from the platform to your endpoint.", status: CAP.outboundWebhooks },
-            { name: "WooCommerce connector", detail: "A plugin-based connection for WooCommerce stores.", status: CAP.wooCommerce },
             { name: "Shopify connector", detail: "A connection for Shopify stores.", status: CAP.shopify },
             { name: "Read APIs and SDKs", detail: "Reading data back out, and client libraries.", status: "planned" },
           ],
@@ -107,7 +107,7 @@ Content-Type: application/json
       title: "Questions from developers",
       items: [
         { q: "Is there a sandbox?", a: "There is no separate sandbox yet. You can create a connected store in your workspace and send test events to it." },
-        { q: "Are webhooks available?", a: "Not yet. Outbound webhooks are planned. Today data flows from your website to the platform." },
+        { q: "Are webhooks available?", a: "The platform accepts signed webhooks from WooCommerce. Outbound webhooks, from the platform to your systems, are planned." },
         { q: "Where is the full reference?", a: "The Developer Center inside the app shows the sample request, all event names, response codes and rules. It needs a sign-in." },
       ],
     },

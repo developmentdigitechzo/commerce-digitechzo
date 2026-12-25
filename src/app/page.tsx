@@ -12,27 +12,28 @@ import { industries } from "@/content/marketing";
 import type { SceneName } from "@/lib/page-look";
 import css from "@/components/marketing/marketing.module.css";
 
-type Availability = "available" | "early" | "planned";
+type Availability = "available" | "early" | "in_development" | "planned";
 
-const availability: Record<Availability, { label: string; tone: "success" | "info" | "neutral" }> = {
+const availability: Record<Availability, { label: string; tone: "success" | "info" | "warning" | "neutral" }> = {
   available: { label: "Available", tone: "success" },
   early: { label: "Early version", tone: "info" },
+  in_development: { label: "In development", tone: "warning" },
   planned: { label: "Planned", tone: "neutral" },
 };
 
-/** Only what is implemented and tested is "Available" (docs/STATUS.md). Everything else says so. */
+/** Only what is implemented and tested is "Available" (same facts as content/marketing/status.ts). Everything else says so. */
 const capabilities: { title: string; body: string; scene: SceneName; span: string; wide?: boolean; state: Availability; note?: string }[] = [
   {
     title: "Store and catalogue",
-    body: "Products, variants, stock levels, categories and an industry template for your storefront.",
+    body: "Products with photos, variants, stock levels, categories, a homepage designer, a blog and an industry template.",
     scene: "products",
     span: "lg:col-span-4",
     wide: true,
     state: "available",
   },
   {
-    title: "Cart, checkout and orders",
-    body: "Checkout with cash on delivery, an orders list and clear order and payment status.",
+    title: "Online orders and counter bills",
+    body: "Cash on delivery checkout, counter billing, coupons, delivery zones, invoices and returns.",
     scene: "orders",
     span: "lg:col-span-2",
     state: "available",
@@ -44,31 +45,32 @@ const capabilities: { title: string; body: string; scene: SceneName; span: strin
     scene: "connect",
     span: "lg:col-span-2",
     state: "available",
-    note: "WooCommerce and Shopify connectors are planned.",
+    note: "WooCommerce is an early version. Shopify is planned.",
   },
   {
-    title: "Domains and search settings",
-    body: "Add your own domain with DNS checks, set page titles and descriptions, and publish a sitemap.",
+    title: "Search settings and domains",
+    body: "Set page titles and descriptions, publish a sitemap, and add your own domain with DNS checks.",
     scene: "globe",
     span: "lg:col-span-4",
     wide: true,
     state: "available",
+    note: "Your own domain cannot go live until hosting is chosen.",
   },
   {
     title: "Intelligent automation",
     body: "Trigger, condition, delay and action rules that are consent-aware and traceable.",
     scene: "delivery",
     span: "lg:col-span-3",
-    state: "early",
-    note: "Runs with a test outbox only; live messaging is not connected yet.",
+    state: "in_development",
+    note: "The engine is tested. There is no screen to create rules yet, and no message is sent.",
   },
   {
     title: "Commerce intelligence",
-    body: "Store activity and workflow outcomes with clear definitions.",
+    body: "A dashboard and reports built from saved orders only, with CSV download.",
     scene: "money",
     span: "lg:col-span-3",
-    state: "planned",
-    note: "Dashboards are not available yet.",
+    state: "available",
+    note: "Forecasts are planned.",
   },
 ];
 
@@ -92,7 +94,7 @@ const worlds: {
     href: "/signup?path=create",
     scene: "shop",
     friends: ["products", "money"],
-    points: ["Catalogue, stock and storefront", "Checkout with cash on delivery", "Your own domain"],
+    points: ["Catalogue, stock and storefront", "Checkout with cash on delivery", "Counter billing on the same stock"],
     steps: [
       { text: "Create a draft store with country, currency and time zone", scene: "settings" },
       { text: "Add products and set checkout, shipping and tax", scene: "products" },
@@ -107,7 +109,7 @@ const worlds: {
     href: "/signup?path=connect",
     scene: "connect",
     friends: ["globe", "orders"],
-    points: ["Works with a custom website today", "One key, shown once", "Live connection status"],
+    points: ["Custom website, or WooCommerce as an early version", "One key, shown once", "Live connection status"],
     steps: [
       { text: "Add your website address and receive a key", scene: "globe" },
       { text: "Send your first event from your website", scene: "delivery" },
@@ -125,8 +127,8 @@ const principles: { title: string; body: string; icon: IconName }[] = [
 const line: { scene: SceneName; hue: string; title: string; sub: string; state: Availability }[] = [
   { scene: "shop", hue: "hue-coral", title: "Your store", sub: "New store on DigiTechzo, or your existing website", state: "available" },
   { scene: "connect", hue: "hue-violet", title: "Event intake", sub: "One event model; duplicates ignored, bad requests refused", state: "available" },
-  { scene: "delivery", hue: "hue-marigold", title: "Automation", sub: "Consent-aware rules; test outbox only today", state: "early" },
-  { scene: "money", hue: "hue-green", title: "Intelligence", sub: "Clear definitions; dashboards not built yet", state: "planned" },
+  { scene: "delivery", hue: "hue-marigold", title: "Automation", sub: "Consent-aware rules; no screen or live messages yet", state: "in_development" },
+  { scene: "money", hue: "hue-green", title: "Intelligence", sub: "Dashboard and reports from saved orders", state: "available" },
 ];
 
 const templates = industries.blocks.find((b) => b.kind === "featureGrid");

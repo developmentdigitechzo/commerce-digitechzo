@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 /**
  * A framed, CSS-built illustration of a product screen. No images are loaded.
  * The inner mock is exposed to assistive technology as one labelled image, and the visible caption says
- * honestly what it is (an illustration with sample data, or a design preview of something in development).
+ * honestly what it is (an illustration with sample data).
  */
 export function ProductFrame({ title, label, caption, children }: { title: string; label: string; caption: string; children: ReactNode }) {
   return (

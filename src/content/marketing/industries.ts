@@ -23,7 +23,7 @@ export const industries: MarketingPageContent = {
       intro: "The planned list shows direction, not a commitment. It may change as we learn from merchants.",
       columns: 3,
       items: [
-        { icon: "storefront", title: "Apparel and fashion", body: "Size and colour options, fabric, care instructions and fit, recorded as definitions.", status: CAP.apparelPack, href: "/industries/apparel", linkLabel: "View the apparel template" },
+        { icon: "storefront", title: "Apparel and fashion", body: "Apparel categories, a size guide, and fabric, care and fit details in the photo product flow.", status: CAP.apparelPack, href: "/industries/apparel", linkLabel: "View the apparel template" },
         { icon: "products", title: "Cosmetics and beauty", body: "Shade variants, kits and batch details.", status: CAP.otherIndustries },
         { icon: "products", title: "Electronics and gadgets", body: "Specifications, warranty and serial details.", status: CAP.otherIndustries },
         { icon: "products", title: "Footwear", body: "Size systems, width and fit notes.", status: CAP.otherIndustries },
