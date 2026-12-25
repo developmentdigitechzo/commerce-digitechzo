@@ -54,7 +54,7 @@ export default async function StockAuditPage({ params }: { params: Promise<{ sto
       <div data-testid="audit-status" data-status={audit.status} className="sr-only">{audit.status}</div>
       <div className="hue-marigold">
       {audit.status !== "cancelled" && (
-        <div className="mb-5 rounded-[var(--radius-panel)] bg-hue-soft px-1 py-4 sm:px-6"><Journey label="Stock count progress" stops={STOPS} current={audit.status} size="lg" /></div>
+        <div className="mb-5 rounded-[var(--radius-panel)] bg-navy-900 px-1 py-5 sm:px-6"><Journey label="Stock count progress" stops={STOPS} current={audit.status} size="lg" /></div>
       )}
 
       {audit.status === "draft" && (

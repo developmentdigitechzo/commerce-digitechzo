@@ -19,7 +19,7 @@ export const ORDER_STOPS: Stop[] = [
 /**
  * A road with stops. It only draws the saved status: `current` is looked up in `stops`, and a status that is not
  * on the road (cancelled, rejected) shows an empty road with the reason next to it, because the last stop reached is not known.
- * The movement plays once.
+ * The movement plays once. The large size is made for a dark (navy) stage.
  */
 export function Journey({ stops, current, size = "sm", label }: { stops: Stop[]; current: string; size?: "sm" | "lg"; label: string }) {
   const at = stops.findIndex((s) => s.key === current);
@@ -28,7 +28,7 @@ export function Journey({ stops, current, size = "sm", label }: { stops: Stop[];
   const inset = `${50 / stops.length}%`;
   return (
     <ol aria-label={label} className="relative flex w-full">
-      <li aria-hidden="true" className={cx("absolute h-1.5 -translate-y-1/2 overflow-hidden rounded-full", lg ? "top-6 bg-white" : "top-4 bg-graphite-150")} style={{ left: inset, right: inset }}>
+      <li aria-hidden="true" className={cx("absolute h-1.5 -translate-y-1/2 overflow-hidden rounded-full", lg ? "top-6 bg-white/20" : "top-4 bg-graphite-150")} style={{ left: inset, right: inset }}>
         {at > 0 && <span className={cx(css.fill, "block h-full rounded-full bg-hue")} style={{ width: `${(at / last) * 100}%` }} />}
       </li>
       {stops.map((s, i) => {
@@ -39,15 +39,15 @@ export function Journey({ stops, current, size = "sm", label }: { stops: Stop[];
               <span
                 className={cx(
                   "flex items-center justify-center rounded-full",
-                  state === "now" && cx(css.arrive, "bg-navy-900 text-white shadow-e2", lg ? "h-12 w-12" : "h-8 w-8"),
+                  state === "now" && cx(css.arrive, "shadow-e2", lg ? "h-12 w-12 bg-white text-navy-900" : "h-8 w-8 bg-navy-900 text-white"),
                   state === "done" && cx("bg-hue text-navy-900", lg ? "h-8 w-8" : "h-5 w-5"),
-                  (state === "next" || state === "none") && cx("border-2 border-dashed border-graphite-300 bg-white text-graphite-500", lg ? "h-8 w-8" : "h-4 w-4"),
+                  (state === "next" || state === "none") && cx("border-2 border-dashed", lg ? "h-8 w-8 border-white/50 bg-navy-900 text-white/80" : "h-4 w-4 border-graphite-300 bg-white"),
                 )}
               >
                 {state === "done" ? <Icon name="check" size="sm" className={lg ? "" : "h-3 w-3"} /> : (state === "now" || lg) && <Icon name={s.icon} size={state === "now" && lg ? "lg" : "sm"} />}
               </span>
             </span>
-            <span className={cx(lg ? "text-[0.6875rem] sm:text-[0.8125rem]" : "text-[0.6875rem]", state === "now" ? "font-bold text-navy-900" : "font-medium text-graphite-600", !lg && state !== "now" && "sr-only")}>
+            <span className={cx(lg ? "text-[0.6875rem] sm:text-[0.8125rem]" : "text-[0.6875rem]", state === "now" ? cx("font-bold", lg ? "text-white" : "text-navy-900") : cx("font-medium", lg ? "text-white/80" : "text-graphite-600"), !lg && state !== "now" && "sr-only")}>
               {s.label}
               {state === "done" && <span className="sr-only"> (done)</span>}
             </span>
@@ -62,15 +62,15 @@ export function Journey({ stops, current, size = "sm", label }: { stops: Stop[];
 export function OrderRoad({ status, source, size = "sm" }: { status: string; source: string; size?: "sm" | "lg" }) {
   if (status === "cancelled") {
     return (
-      <span className={cx("flex items-center justify-center gap-2 font-semibold text-graphite-700", size === "lg" ? "min-h-20 text-lg" : "min-h-[3.375rem] text-sm")}>
-        <span className={cx(css.stamp, "inline-flex -rotate-3 items-center gap-1.5 rounded-lg border-2 border-graphite-500 px-3 py-1")}>Cancelled</span>
+      <span className={cx("flex items-center justify-center gap-2 font-semibold", size === "lg" ? "min-h-20 text-xl text-white" : "min-h-[3.375rem] text-sm text-graphite-700")}>
+        <span className={cx(css.stamp, "inline-flex -rotate-3 items-center gap-1.5 rounded-lg border-2 border-current px-3 py-1")}>Cancelled</span>
       </span>
     );
   }
   if (source === "counter" && status === "delivered") {
     return (
-      <span className={cx("flex items-center justify-center gap-2 font-semibold text-navy-900", size === "lg" ? "min-h-20 text-lg" : "min-h-[3.375rem] text-sm")}>
-        <span className={cx(css.arrive, "flex h-9 w-9 items-center justify-center rounded-full bg-navy-900 text-white")}><Icon name="stores" /></span>
+      <span className={cx("flex items-center justify-center gap-2 font-semibold", size === "lg" ? "min-h-20 text-lg text-white" : "min-h-[3.375rem] text-sm text-navy-900")}>
+        <span className={cx(css.arrive, "flex h-9 w-9 items-center justify-center rounded-full", size === "lg" ? "bg-hue text-navy-950" : "bg-navy-900 text-white")}><Icon name="stores" /></span>
         Handed over at the counter
       </span>
     );

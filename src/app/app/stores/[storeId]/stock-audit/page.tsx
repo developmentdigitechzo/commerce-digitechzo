@@ -33,30 +33,30 @@ export default async function StockAuditListPage({ params }: { params: Promise<{
         actions={can(ctx.role, "counter.bill") && <ButtonLink href={`/app/stores/${store.id}/counter`} variant="secondary">Counter billing</ButtonLink>}
       />
       <div className="hue-marigold flex flex-col gap-5">
-        <section className="grid items-center gap-5 overflow-hidden rounded-[var(--radius-panel)] bg-hue-soft p-5 sm:grid-cols-[1fr_11rem] sm:p-7">
+        <section className="grid items-center gap-5 overflow-hidden rounded-[var(--radius-panel)] bg-hue p-5 sm:grid-cols-[1fr_11rem] sm:p-7">
           {open ? (
             <div>
-              <p className="text-sm font-semibold text-hue-ink">A count is in progress</p>
+              <p className="text-sm font-semibold text-navy-900">A count is in progress</p>
               <h2 className="mt-1 break-words text-title-lg font-extrabold tracking-tight text-navy-900">{open.title}</h2>
-              <p className="mb-4 mt-1 text-sm text-graphite-700">{AUDIT_STATUS_LABEL[open.status]}</p>
+              <p className="mb-4 mt-1 text-sm text-navy-900">{AUDIT_STATUS_LABEL[open.status]}</p>
               <Link className={buttonClass("primary", "min-h-12 rounded-full px-6 text-base")} href={`/app/stores/${store.id}/stock-audit/${open.id}`} data-testid="open-audit-link">Continue it <Icon name="next" size="sm" /></Link>
             </div>
           ) : (
             <div>
               <h2 className="text-title-lg font-extrabold tracking-tight text-navy-900">Start a new count</h2>
-              <ol className="mb-4 mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm font-medium text-graphite-700">
+              <ol className="mb-4 mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm font-medium text-navy-900">
                 {["Count the shelf", "See the differences", "Fix the stock"].map((t, i) => (
                   <li key={t} className="inline-flex items-center gap-1.5"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-white text-xs font-bold text-hue-ink">{i + 1}</span>{t}</li>
                 ))}
               </ol>
-              <ActionForm action={createAuditAction} testId="create-audit-form" className="flex flex-col gap-3 sm:max-w-md">
+              <ActionForm action={createAuditAction} testId="create-audit-form" className="flex flex-col gap-3 rounded-[var(--radius-card)] bg-white p-4 sm:max-w-md">
                 <input type="hidden" name="storeId" value={store.id} />
                 <AField label="Name (optional)" name="title" maxLength={100} hint="For example Shelf count, Friday." />
                 <div><SubmitButton pendingLabel="Creating…" className="min-h-12 rounded-full px-6 text-base max-sm:w-full">Create stock count</SubmitButton></div>
               </ActionForm>
             </div>
           )}
-          <Scene name="count" className="hidden h-44 w-44 justify-self-center sm:block" />
+          <Scene name="products" className="hidden h-44 w-44 justify-self-center sm:block" />
         </section>
         <Panel title="Earlier counts" icon="checklist">
           {audits.length === 0 ? (

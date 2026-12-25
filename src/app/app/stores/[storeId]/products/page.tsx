@@ -160,10 +160,10 @@ export default async function ProductsPage({
           </nav>
         )}
 
-        <form method="get" role="search" className="mb-5 flex flex-col gap-2.5 lg:flex-row lg:items-center" data-testid="product-filters">
+        <form method="get" role="search" className="mb-5 flex flex-wrap items-center gap-2.5" data-testid="product-filters">
           {table && <input type="hidden" name="view" value="table" />}
           <SearchField id="product-q" label="Search products" defaultValue={q} placeholder="Search name, handle or SKU" />
-          <div className="grid grid-cols-2 gap-2 lg:flex lg:w-auto">
+          <div className="order-last grid w-full grid-cols-2 gap-2 lg:order-none lg:flex lg:w-auto">
             <Select name="status" defaultValue={statusParam || ""} aria-label="Status filter" className={SELECT}>
               <option value="">Active and draft</option>
               <option value="active">Active</option>
@@ -178,11 +178,9 @@ export default async function ProductsPage({
               ))}
             </Select>
           </div>
-          <div className="flex items-center gap-2">
-            <button type="submit" className={buttonClass("primary", "min-h-12 rounded-full px-6 max-lg:flex-1")}>Apply</button>
+            <button type="submit" className={buttonClass("primary", "min-h-12 rounded-full px-6")}>Apply</button>
             {filtered && <Link href={base} className={buttonClass("ghost", "rounded-full")}>Clear</Link>}
             {rows.length > 0 && <span className="ml-auto"><ViewSwitch table={table} cardsHref={qs(page, { view: "" })} tableHref={qs(page, { view: "table" })} /></span>}
-          </div>
         </form>
 
         {rows.length === 0 ? (

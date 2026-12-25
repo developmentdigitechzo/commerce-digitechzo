@@ -147,9 +147,9 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ st
         </div>
       )}
       <div className="hue-coral flex flex-col gap-5">
-        <section aria-labelledby="road-title" className="grid overflow-hidden rounded-[var(--radius-panel)] bg-hue-soft lg:grid-cols-[1fr_22rem]">
+        <section aria-labelledby="road-title" className="grid overflow-hidden rounded-[var(--radius-panel)] bg-navy-900 lg:grid-cols-[1fr_22rem]">
           <div className="flex flex-col justify-center gap-5 px-2 pb-5 pt-5 sm:px-6">
-            <h2 id="road-title" className="px-2 text-lg font-bold tracking-tight text-navy-900 sm:px-0">Where it is now</h2>
+            <h2 id="road-title" className="px-2 text-lg font-bold tracking-tight text-white sm:px-0">Where it is now</h2>
             <OrderRoad status={order.status} source={order.source} size="lg" />
           </div>
           <div className="m-2 rounded-[1.5rem] bg-white p-4 shadow-e1 sm:p-5">

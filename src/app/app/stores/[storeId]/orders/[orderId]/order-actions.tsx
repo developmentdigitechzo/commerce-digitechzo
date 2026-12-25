@@ -19,7 +19,7 @@ export interface OrderActionFlags {
   canRefund: boolean;
 }
 
-const BIG = "min-h-14 w-full rounded-2xl text-base font-bold";
+const BIG = "min-h-14 w-full rounded-2xl !text-base !font-bold";
 
 /** Only what the server's state machine allows is offered; the server re-checks every action. */
 export function OrderActions({ storeId, orderId, flags }: { storeId: string; orderId: string; flags: OrderActionFlags }) {

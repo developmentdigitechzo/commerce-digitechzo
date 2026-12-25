@@ -190,7 +190,7 @@ export function ManualOrderForm({
               <span key={sum} className={cx(css.bump, "text-2xl font-extrabold tracking-[-0.03em] text-navy-900 tabular")}>{formatMinor(sum, currency)}</span>
             </p>
             <p className="mb-4 mt-2 text-xs text-graphite-700">Prices, discount, delivery and tax are worked out when you create the order, and stock is taken straight away. You see the totals on the order page.</p>
-            <SubmitButton pendingLabel="Creating order…" className="min-h-14 w-full rounded-2xl text-base font-bold">Create order</SubmitButton>
+            <SubmitButton pendingLabel="Creating order…" className="min-h-14 w-full rounded-2xl !text-base !font-bold">Create order</SubmitButton>
           </div>
         </div>
       </div>

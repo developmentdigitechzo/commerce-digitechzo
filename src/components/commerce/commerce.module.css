@@ -6,6 +6,8 @@
 /* Coupon: a notch above and below the tear line. --tear = distance of the tear line from the left edge. */
 .ticket {
   --notch: 11px;
+  border-radius: 1.25rem;
+  overflow: hidden;
   mask:
     radial-gradient(circle var(--notch) at var(--tear, 7rem) 0, #0000 97%, #000) 0 0 / 100% 51% no-repeat,
     radial-gradient(circle var(--notch) at var(--tear, 7rem) 100%, #0000 97%, #000) 0 100% / 100% 51% no-repeat;
@@ -46,7 +48,6 @@
 
 /* A number that just changed (use with key={value}). */
 .bump {
-  display: inline-block;
   animation: bump 420ms var(--ease-spring);
 }
 @keyframes bump {

@@ -171,7 +171,7 @@ export function CounterScreen({ storeId, currency, billKey, quick }: { storeId: 
                     <span className="text-[0.9375rem] font-extrabold leading-5 tracking-tight text-navy-900 tabular">{formatMinor(it.unitPriceMinor, currency)}</span>
                     <span className="line-clamp-2 break-words text-xs font-medium leading-4 text-graphite-900">{it.label}</span>
                     <span className={cx("mt-auto break-words pt-1 text-[0.6875rem] leading-4", out ? "font-semibold text-danger-700" : "text-graphite-600")}>
-                      {it.sku} · {it.onHand === null ? "stock not tracked" : out ? "sold out" : `${it.onHand} in stock`}
+                      <span className="block truncate">{it.sku}</span> {it.onHand === null ? "stock not tracked" : out ? "sold out" : `${it.onHand} in stock`}
                     </span>
                   </span>
                 </button>
@@ -199,7 +199,7 @@ export function CounterScreen({ storeId, currency, billKey, quick }: { storeId: 
         id="bill"
         action={action}
         noValidate
-        className="flex min-w-0 scroll-mt-20 flex-col overflow-hidden rounded-[var(--radius-panel)] bg-white shadow-e2 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)]"
+        className="flex min-w-0 scroll-mt-20 flex-col overflow-hidden rounded-[var(--radius-panel)] bg-white shadow-e2 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-10.5rem)]"
         data-testid="counter-form"
       >
         <input type="hidden" name="storeId" value={storeId} />
@@ -273,8 +273,8 @@ export function CounterScreen({ storeId, currency, billKey, quick }: { storeId: 
                     <dd className="text-right tabular">{formatMinor(t.amountMinor, currency)}</dd>
                   </div>
                 ))}
-                <dt className="border-t-2 border-dashed border-graphite-300 pt-2 text-base font-bold text-navy-900">Total</dt>
-                <dd className="border-t-2 border-dashed border-graphite-300 pt-2 text-right text-3xl font-extrabold tracking-[-0.03em] text-navy-900 tabular" data-testid="counter-total"><span key={quote.totalMinor} className={css.bump}>{formatMinor(quote.totalMinor!, currency)}</span></dd>
+                <dt className="mt-1 flex items-end self-stretch border-t-2 border-dashed border-graphite-300 pb-0.5 pt-2 text-base font-bold text-navy-900">Total</dt>
+                <dd className="-ml-3 mt-1 border-t-2 border-dashed border-graphite-300 pl-3 pt-2 text-right text-3xl font-extrabold tracking-[-0.03em] text-navy-900 tabular" data-testid="counter-total"><span key={quote.totalMinor} className={cx(css.bump, "inline-block")}>{formatMinor(quote.totalMinor!, currency)}</span></dd>
               </>
             ) : (
               <>
@@ -331,7 +331,7 @@ export function CounterScreen({ storeId, currency, billKey, quick }: { storeId: 
         </div>
 
         <div className="border-t border-graphite-200 p-3 sm:p-4">
-          <SubmitButton pendingLabel="Saving bill…" disabled={blocked} className="min-h-16 w-full rounded-2xl text-lg font-bold">
+          <SubmitButton pendingLabel="Saving bill…" disabled={blocked} className="min-h-16 w-full rounded-2xl !text-lg !font-bold">
             <span data-testid="complete-bill">Complete bill{totalText ? ` · ${totalText}` : ""}</span>
           </SubmitButton>
         </div>

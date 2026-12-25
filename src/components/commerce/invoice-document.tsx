@@ -27,6 +27,9 @@ export function InvoiceDocument({ invoice: v, backHref }: { invoice: InvoiceView
   const a = v.buyer.address;
   const counter = v.source === "counter";
   const state = a.country === "IN" ? (indiaStateName(a.stateCode) ?? a.state) : a.state;
+  // An empty column is dropped on narrow phones only, so the amount stays in view. Paper is wide enough for all.
+  const hsnCls = v.items.some((i) => i.hsnCode) ? "" : "max-sm:hidden";
+  const discCls = v.items.some((i) => i.discountMinor > 0) ? "" : "max-sm:hidden";
   return (
     <div className="mx-auto max-w-3xl text-sm text-black" data-testid="invoice-page">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
@@ -77,14 +80,14 @@ export function InvoiceDocument({ invoice: v, backHref }: { invoice: InvoiceView
       </section>
 
       <div className="mt-6 overflow-x-auto">
-        <table className="w-full border-collapse text-left">
+        <table className="w-full border-collapse text-left max-sm:text-[0.6875rem] max-sm:leading-4">
           <thead>
             <tr className="border-b border-black">
               <th scope="col" className="py-2 pr-2">Item</th>
-              <th scope="col" className="py-2 pr-2">HSN</th>
+              <th scope="col" className={cx("py-2 pr-2", hsnCls)}>HSN</th>
               <th scope="col" className="py-2 pr-2 text-right">Qty</th>
               <th scope="col" className="py-2 pr-2 text-right">Price</th>
-              <th scope="col" className="py-2 pr-2 text-right">Discount</th>
+              <th scope="col" className={cx("py-2 pr-2 text-right", discCls)}>Discount</th>
               <th scope="col" className="py-2 pr-2 text-right">Tax</th>
               <th scope="col" className="py-2 text-right">Amount</th>
             </tr>
@@ -97,10 +100,10 @@ export function InvoiceDocument({ invoice: v, backHref }: { invoice: InvoiceView
                   {i.variantTitle && i.variantTitle.toLowerCase() !== "default" ? ` (${i.variantTitle})` : ""}
                   <span className="block text-xs text-neutral-600">{i.sku}</span>
                 </td>
-                <td className="py-2 pr-2">{i.hsnCode ?? "—"}</td>
+                <td className={cx("py-2 pr-2", hsnCls)}>{i.hsnCode ?? "—"}</td>
                 <td className="py-2 pr-2 text-right tabular-nums">{i.quantity}</td>
                 <td className="py-2 pr-2 text-right tabular-nums">{formatMinor(i.unitPriceMinor, c)}</td>
-                <td className="py-2 pr-2 text-right tabular-nums">{i.discountMinor > 0 ? formatMinor(i.discountMinor, c) : "—"}</td>
+                <td className={cx("py-2 pr-2 text-right tabular-nums", discCls)}>{i.discountMinor > 0 ? formatMinor(i.discountMinor, c) : "—"}</td>
                 <td className="py-2 pr-2 text-right tabular-nums">
                   {i.taxMinor > 0 ? `${formatMinor(i.taxMinor, c)} (${i.taxRateBp / 100}%)` : "—"}
                 </td>

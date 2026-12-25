@@ -36,7 +36,7 @@ export default async function CounterBillPage({ params }: { params: Promise<{ st
       <div className="mb-4 flex flex-col gap-3 print:hidden">
         <section className={cx("relative overflow-hidden rounded-[var(--radius-panel)] p-5 sm:p-7", sale.voidedAt ? "hue-marigold bg-graphite-100" : "hue-green bg-hue-soft")}>
           {!sale.voidedAt && justNow(invoice.placedAt) && <Confetti />}
-          <div className="flex items-center gap-4">
+          <div className="relative flex items-center gap-4">
             <span className={cx(css.stamp, "flex h-16 w-16 shrink-0 items-center justify-center rounded-full", sale.voidedAt ? "bg-graphite-700 text-white" : "bg-hue text-navy-950")}>
               <Icon name={sale.voidedAt ? "close" : "check"} size="lg" />
             </span>

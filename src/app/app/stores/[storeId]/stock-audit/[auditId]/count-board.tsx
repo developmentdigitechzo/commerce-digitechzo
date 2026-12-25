@@ -77,13 +77,13 @@ export function CountBoard({ lines, saved }: { lines: Line[]; saved: number }) {
           );
         })}
       </ul>
-      <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 flex items-center gap-3 rounded-[1.75rem] bg-navy-900 p-2.5 pl-5 text-white shadow-e4 md:bottom-4">
+      <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 flex items-center gap-3 rounded-[1.75rem] bg-navy-900 p-2.5 pl-5 text-white shadow-e4 md:bottom-6 md:mr-40">
         <div className="min-w-0 flex-1">
           <p className="flex items-baseline gap-1.5"><span key={filled} className={cx(css.bump, "text-2xl font-extrabold leading-7 tabular")}>{filled}</span><span className="text-sm">of {lines.length} filled in</span></p>
           <span aria-hidden="true" className="mt-1 block h-1.5 overflow-hidden rounded-full bg-white/20"><span className="block h-full origin-left rounded-full bg-hue transition-transform duration-500 ease-spring" style={{ transform: `scaleX(${lines.length ? filled / lines.length : 0})` }} /></span>
           <p className="mt-1 text-xs text-white/85">{saved} of {lines.length} counted so far (saved)</p>
         </div>
-        <SubmitButton pendingLabel="Saving…" className="min-h-14 rounded-[1.25rem] !bg-white px-5 text-base font-bold !text-navy-900">Save counts</SubmitButton>
+        <SubmitButton pendingLabel="Saving…" className="min-h-14 rounded-[1.25rem] !bg-white px-5 !text-base !font-bold !text-navy-900">Save counts</SubmitButton>
       </div>
     </>
   );

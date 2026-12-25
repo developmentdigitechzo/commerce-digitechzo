@@ -284,7 +284,7 @@ export function StudioFlow(p: Props) {
       {step === 1 && (
         <section className="on-dark relative flex animate-rise-in flex-col items-center gap-5 overflow-hidden rounded-[var(--radius-panel)] bg-navy-900 px-4 pb-6 pt-6 text-white sm:px-8 sm:pb-8">
           <span aria-hidden="true" className="absolute left-1/2 top-0 h-80 w-[34rem] -translate-x-1/2 bg-[radial-gradient(ellipse_at_top,rgb(20_184_166/0.45),transparent_68%)]" />
-          <div aria-hidden={!source} className="relative flex aspect-square w-full max-w-64 items-center justify-center sm:max-w-80">
+          <div aria-hidden={!source} className="relative flex aspect-square w-full max-w-44 items-center justify-center sm:max-w-60">
             {["left-0 top-0 rounded-tl-3xl border-l-4 border-t-4", "right-0 top-0 rounded-tr-3xl border-r-4 border-t-4", "bottom-0 left-0 rounded-bl-3xl border-b-4 border-l-4", "bottom-0 right-0 rounded-br-3xl border-b-4 border-r-4"].map((c) => (
               <span key={c} aria-hidden="true" className={cx("absolute h-12 w-12 border-hue", c)} />
             ))}
@@ -570,7 +570,7 @@ export function StudioFlow(p: Props) {
         </section>
       )}
 
-      <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 rounded-full border border-graphite-200 bg-white/95 p-2 shadow-e3 backdrop-blur-xl md:bottom-4" data-testid="studio-actions">
+      <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 rounded-full border border-graphite-200 bg-white/95 p-2 shadow-e3 backdrop-blur-xl md:bottom-6 md:mr-40" data-testid="studio-actions">
         <div className="flex w-full items-center gap-2 [&_button]:rounded-full">
           <Button variant="secondary" onClick={() => goTo(step - 1)} disabled={step === 1 || finishing}>Back</Button>
           <span className="min-w-0 flex-1 px-1 text-center text-xs leading-4 text-graphite-700" aria-live="polite">{!canNext ? nextHint : ""}</span>
