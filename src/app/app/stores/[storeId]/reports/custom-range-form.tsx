@@ -13,7 +13,7 @@ export function CustomRangeForm({ tab, from, to, maxDays }: { tab: string; from:
         To
         <input type="date" name="to" defaultValue={to} required className={input} />
       </label>
-      <button type="submit" className="inline-flex min-h-11 items-center rounded-lg bg-navy-900 px-4 text-sm font-medium text-white hover:bg-navy-800 md:min-h-10">
+      <button type="submit" className="inline-flex min-h-11 items-center rounded-[var(--radius-control)] bg-navy-900 px-4 text-sm font-medium text-white transition-transform duration-200 ease-spring hover:bg-navy-800 active:scale-95 md:min-h-10">
         Show report
       </button>
       <p className="basis-full text-xs text-graphite-500">Up to {maxDays} days, ending today or earlier.</p>

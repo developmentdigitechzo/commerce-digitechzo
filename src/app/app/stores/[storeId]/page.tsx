@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireContext } from "@/server/auth/session";
@@ -8,8 +9,13 @@ import { getStore, loadPublishReadiness, nativeStoreChecklist, publishBlockers, 
 import { getStoreIntegration, listActiveKeys } from "@/server/modules/integrations";
 import { listRecentEvents } from "@/server/modules/events";
 import { isDomainError } from "@/server/modules/errors";
-import { Card, KeyValue, PageHeader, SectionTitle, TableWrap, buttonClass, tableClass, tdClass, thClass, theadClass } from "@/components/ui";
-import { Icon, StatusGlyph } from "@/components/icons";
+import { Card, KeyValue, PageHeader, SectionTitle, StatGroup, StatTile, TableWrap, buttonClass, tableClass, tdClass, thClass, theadClass } from "@/components/ui";
+import { Icon, type IconName } from "@/components/icons";
+import { Scene } from "@/components/art";
+import { BlockTitle, HuePanel } from "@/components/living/pieces";
+import { JourneyRoad, JourneyStrip } from "@/components/living/journey";
+import { Awning, ShopWindow, shopMood } from "@/components/living/shop";
+import type { Hue, SceneName } from "@/lib/page-look";
 import { getAppUrl } from "@/lib/app-url";
 import { StatusBadge } from "@/components/status-badge";
 import { eventStatusMeta, integrationStatusMeta, operationStatusMeta, storeStatusMeta } from "@/lib/status";
@@ -78,28 +84,50 @@ async function WooStoreSummary({ store, ctx }: { store: Store; ctx: TenantContex
   const o = await getWooOverview(await getDb(), ctx, store.id);
   const meta = wooStatusMeta(o.integration.status);
   return (
-    <Card>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-graphite-200 px-4 py-3">
-        <SectionTitle icon="integrations">WooCommerce connection</SectionTitle>
-        <span data-testid="integration-status">
-          <StatusBadge meta={meta} />
-        </span>
-      </div>
-      <div className="flex flex-col gap-4 px-4 py-4">
-        <p className="text-sm text-graphite-700">{meta.hint}</p>
-        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="flex flex-col gap-5">
+      <PlugCard store={store} badge={<StatusBadge meta={meta} />} title="WooCommerce connection" hint={meta.hint}>
+        <Link href={`/app/stores/${store.id}/integration`} className={buttonClass("primary")} data-testid="manage-connection">
+          Manage WooCommerce connection
+        </Link>
+      </PlugCard>
+      <StatGroup>
+        <StatTile icon="products" label="Imported products" value={o.mirrorCounts.products} />
+        <StatTile icon="orders" label="Imported orders" value={o.mirrorCounts.orders} />
+        <StatTile icon="activity" label="Last import" value={<span className="text-lg leading-7">{o.latestImport ? operationStatusMeta[o.latestImport.status].label : "Not run yet"}</span>} />
+      </StatGroup>
+      <Card className="px-5 py-4">
+        <dl>
           <KeyValue label="Store address">{o.connection?.siteUrl ?? store.websiteUrl ?? "—"}</KeyValue>
-          <KeyValue label="Imported products">{o.mirrorCounts.products}</KeyValue>
-          <KeyValue label="Imported orders">{o.mirrorCounts.orders}</KeyValue>
-          <KeyValue label="Last import">{o.latestImport ? operationStatusMeta[o.latestImport.status].label : "Not run yet"}</KeyValue>
         </dl>
-        <div>
-          <Link href={`/app/stores/${store.id}/integration`} className={buttonClass("primary")} data-testid="manage-connection">
-            Manage WooCommerce connection
-          </Link>
+      </Card>
+    </div>
+  );
+}
+
+/** Connection hero: the shop, its cable and the saved connection state. */
+function PlugCard({ store, badge, title, hint, children }: { store: Store; badge: ReactNode; title: string; hint?: string; children?: ReactNode }) {
+  return (
+    <HuePanel hue="violet" className="sm:p-6">
+      <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:gap-7">
+        <ShopWindow mood={shopMood(store)} className="w-44 shrink-0 rounded-2xl bg-white p-2 sm:w-52" />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="text-xl font-bold tracking-[-0.025em] text-navy-900">{title}</h2>
+            <span data-testid="integration-status">{badge}</span>
+          </div>
+          {hint && <p className="mt-1.5 text-sm leading-6 text-graphite-700">{hint}</p>}
+          {children && <div className="mt-3">{children}</div>}
         </div>
       </div>
-    </Card>
+    </HuePanel>
+  );
+}
+
+function EventBolt() {
+  return (
+    <span aria-hidden="true" className="hue-violet flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-hue-soft text-hue-ink">
+      <Icon name="bolt" size="sm" />
+    </span>
   );
 }
 
@@ -117,28 +145,24 @@ async function ConnectedStoreView({ store, ctx }: { store: Store; ctx: TenantCon
   return (
     <div className="flex flex-col gap-5">
       <StatusWatcher storeId={storeId} status={integration.status} />
+      <PlugCard store={store} badge={<StatusBadge meta={meta} />} title="Connection" hint={integration.status !== "connected" ? meta.hint : "A valid event was received from this website."}>
+        <JourneyStrip
+          items={[
+            { key: "registered", title: "Website added", state: "complete" },
+            { key: "key", title: "Server key issued", state: keys.length > 0 ? "complete" : "not_started" },
+            { key: "first_event", title: "First event received", state: integration.lastEventAt ? "complete" : "not_started" },
+          ]}
+        />
+      </PlugCard>
       <Card>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-graphite-200 px-4 py-3">
-          <SectionTitle icon="integrations">Connection</SectionTitle>
-          <span data-testid="integration-status">
-            <StatusBadge meta={meta} />
-          </span>
-        </div>
-        <div className="px-4 py-4">
-          {integration.status !== "connected" && <p className="mb-4 text-sm text-graphite-700">{meta.hint}</p>}
-          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <KeyValue label="Website">{store.websiteUrl ?? "—"}</KeyValue>
-            <KeyValue label="Last event">
-              {integration.lastEventAt ? (
-                <span title={formatDateTime(integration.lastEventAt)}>{formatRelative(integration.lastEventAt, now)}</span>
-              ) : (
-                "No events yet"
-              )}
-            </KeyValue>
-            <KeyValue label="Connected since">{integration.connectedAt ? formatDateTime(integration.connectedAt) : "—"}</KeyValue>
-            <KeyValue label="Receives">Orders, payments, carts</KeyValue>
-          </dl>
-        </div>
+        <dl className="grid grid-cols-1 gap-4 px-5 py-4 sm:grid-cols-2 lg:grid-cols-4">
+          <KeyValue label="Website">{store.websiteUrl ?? "—"}</KeyValue>
+          <KeyValue label="Last event">
+            {integration.lastEventAt ? <span title={formatDateTime(integration.lastEventAt)}>{formatRelative(integration.lastEventAt, now)}</span> : "No events yet"}
+          </KeyValue>
+          <KeyValue label="Connected since">{integration.connectedAt ? formatDateTime(integration.connectedAt) : "—"}</KeyValue>
+          <KeyValue label="Receives">Orders, payments, carts</KeyValue>
+        </dl>
         <div className="border-t border-graphite-200">
           <div className="flex items-center gap-2 px-4 pt-3 text-xs font-medium text-graphite-500">
             <Icon name="developers" size="sm" />
@@ -194,8 +218,9 @@ async function ConnectedStoreView({ store, ctx }: { store: Store; ctx: TenantCon
           <>
             <ul className="divide-y divide-graphite-200 md:hidden">
               {events.map((e) => (
-                <li key={e.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                  <div className="min-w-0">
+                <li key={e.id} className="flex items-center gap-3 px-4 py-3">
+                  <EventBolt />
+                  <div className="min-w-0 flex-1">
                     <div className="truncate font-mono text-xs text-graphite-900">{e.eventName}</div>
                     <div className="mt-0.5 text-xs text-graphite-500">{formatDateTime(e.receivedAt)}</div>
                   </div>
@@ -217,7 +242,7 @@ async function ConnectedStoreView({ store, ctx }: { store: Store; ctx: TenantCon
                 <tbody className="divide-y divide-graphite-200">
                   {events.map((e) => (
                     <tr key={e.id}>
-                      <td className={`${tdClass} font-mono text-xs`}>{e.eventName}</td>
+                      <td className={`${tdClass} font-mono text-xs`}><span className="flex items-center gap-2.5"><EventBolt />{e.eventName}</span></td>
                       <td className={`${tdClass} max-w-[12rem] truncate font-mono text-xs`} title={e.eventId}>
                         {e.eventId}
                       </td>
@@ -238,9 +263,53 @@ async function ConnectedStoreView({ store, ctx }: { store: Store; ctx: TenantCon
   );
 }
 
-/** Quiet list-style link for the store rail (replaces a wrap of outline buttons). */
-const railLink =
-  "flex min-h-11 items-center gap-2.5 rounded-lg px-2 text-sm font-medium text-graphite-700 transition-colors duration-150 hover:bg-graphite-100 hover:text-graphite-900 md:min-h-9 [&>svg]:text-graphite-500";
+interface Room {
+  href: string;
+  label: string;
+  icon: IconName;
+  testId: string;
+  external?: boolean;
+}
+
+/** One aisle of the shop: a coloured panel with its doors. Every door is a real page this role can open. */
+function Aisle({ hue, scene, title, rooms }: { hue: Hue; scene: SceneName; title: string; rooms: Room[] }) {
+  const door =
+    "group/door flex min-h-12 items-center gap-2.5 rounded-2xl bg-white px-3 py-2 text-sm font-semibold leading-5 text-navy-900 transition-transform duration-200 ease-spring hover:-translate-y-0.5 active:scale-95";
+  if (rooms.length === 0) return null;
+  return (
+    <HuePanel hue={hue}>
+      <div className="mb-3 flex items-end justify-between gap-3">
+        <h3 className="pb-1 text-lg font-bold tracking-[-0.02em] text-navy-900">{title}</h3>
+        <Scene name={scene} className="-mt-2 h-20 shrink-0" />
+      </div>
+      <ul className="stagger grid grid-cols-2 gap-2">
+        {rooms.map((r) => {
+          const inner = (
+            <>
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-hue-soft text-hue-ink transition-transform duration-300 ease-spring group-hover/door:-rotate-6 group-hover/door:scale-110">
+                <Icon name={r.icon} size="sm" />
+              </span>
+              <span className="min-w-0 break-words">{r.label}</span>
+            </>
+          );
+          return (
+            <li key={r.href} className="grid last:odd:col-span-2">
+              {r.external ? (
+                <a href={r.href} target="_blank" rel="noopener" data-testid={r.testId} className={door}>
+                  {inner}
+                </a>
+              ) : (
+                <Link href={r.href} data-testid={r.testId} className={door}>
+                  {inner}
+                </Link>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </HuePanel>
+  );
+}
 
 function NativeStoreView({
   store,
@@ -260,141 +329,111 @@ function NativeStoreView({
   const checklist = nativeStoreChecklist(store, readiness.catalogReady, readiness);
   const blockers = publishBlockers(store, readiness.catalogReady, readiness);
   const done = checklist.filter((c) => c.state === "complete").length;
-  return (
-    <div className="grid gap-5 lg:grid-cols-[1fr_20rem] lg:items-start">
-      <Card>
-        <div className="flex items-center justify-between gap-2 border-b border-graphite-200 px-4 py-3">
-          <SectionTitle icon="check">Setup checklist</SectionTitle>
-          <span className="text-xs tabular-nums text-graphite-500">
+  const live = store.status === "active";
+  const b = `/app/stores/${store.id}`;
+  const stepLink = "mt-1 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-accent-700 hover:underline md:min-h-8";
+
+  const road = (
+    <HuePanel hue="pink" className="sm:p-6">
+      <BlockTitle
+        title={live ? "Setup checklist" : "The road to opening day"}
+        hint={live ? undefined : "Do these in any order. Your shop opens when the required ones are complete."}
+        end={
+          <span className="tabular rounded-full bg-white px-3 py-1 text-[0.8125rem] font-semibold text-hue-ink">
             {done} of {checklist.length} complete
           </span>
-        </div>
-        <ol className="divide-y divide-graphite-200">
-          {checklist.map((item) => (
-            <li key={item.key} className="flex items-start gap-3 px-4 py-3" data-testid={`checklist-${item.key}`}>
-              <span
-                aria-hidden="true"
-                className={
-                  item.state === "complete" ? "mt-0.5 text-success-700" : item.state === "not_started" ? "mt-0.5 text-warning-700" : "mt-0.5 text-graphite-300"
-                }
-              >
-                <StatusGlyph icon={item.state === "complete" ? "check" : item.state === "not_started" ? "circle" : "clock"} size="md" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium text-graphite-900">
-                  {item.title}
-                  {item.required && <span className="ml-2 text-xs font-normal text-graphite-500">Required</span>}
-                </div>
-                <p className="text-xs text-graphite-500">{item.description}</p>
-                {item.key === "catalog" && (
-                  <Link href={`/app/stores/${store.id}/products`} className="text-sm font-medium text-accent-700 hover:underline">
-                    Manage products
-                  </Link>
-                )}
-                {(item.key === "payments" || item.key === "shipping_tax") && (
-                  <Link href={`/app/stores/${store.id}/settings`} className="text-sm font-medium text-accent-700 hover:underline">
-                    Checkout settings
-                  </Link>
-                )}
-                {item.key === "policies" && (
-                  <Link href={`/app/stores/${store.id}/storefront`} className="text-sm font-medium text-accent-700 hover:underline">
-                    Edit store pages
-                  </Link>
-                )}
-              </div>
-              <span className="shrink-0 text-xs font-medium">
-                {item.state === "complete" && <span className="text-success-700">Complete</span>}
-                {item.state === "not_started" && <span className="text-warning-700">Not started</span>}
-                {item.state === "unavailable" && <span className="text-graphite-500">Planned</span>}
-              </span>
-            </li>
-          ))}
-        </ol>
-      </Card>
-      <Card>
-        <div className="px-4 py-4">
-          <SectionTitle icon="settings">Store profile</SectionTitle>
-          <dl className="mt-3 grid grid-cols-2 gap-3">
+        }
+      />
+      <JourneyRoad
+        steps={checklist.map((item) => ({
+          ...item,
+          action:
+            item.key === "catalog" ? (
+              <Link href={`${b}/products`} className={stepLink}>Manage products</Link>
+            ) : item.key === "payments" || item.key === "shipping_tax" ? (
+              <Link href={`${b}/settings`} className={stepLink}>Checkout settings</Link>
+            ) : item.key === "policies" ? (
+              <Link href={`${b}/storefront`} className={stepLink}>Edit store pages</Link>
+            ) : undefined,
+        }))}
+      />
+    </HuePanel>
+  );
+
+  return (
+    <div className="flex flex-col gap-8">
+      <section className="hue-pink overflow-hidden rounded-[var(--radius-card)] border border-graphite-200 bg-white shadow-e1">
+        <Awning />
+        <div className="flex flex-col gap-4 px-5 pb-5 pt-4 sm:flex-row sm:items-center sm:px-7">
+          <ShopWindow mood={shopMood(store)} className="w-44 shrink-0 self-center sm:w-52" />
+          <div className="min-w-0 flex-1">
+            <h2 className="text-xl font-bold tracking-[-0.025em] text-navy-900">{live ? "Your shop is open" : blockers.length === 0 ? "Ready to lift the shutter" : "The shutter is still down"}</h2>
+            {live ? (
+              <p className="mt-1 text-sm font-medium text-success-700">Published {formatDateTime(store.publishedAt, store.timezone)}</p>
+            ) : (
+              <PublishForm storeId={store.id} blockers={blockers.map((x) => x.title)} canPublish={canPublish} />
+            )}
+          </div>
+          <dl className="grid shrink-0 grid-cols-2 gap-x-6 gap-y-3 rounded-2xl bg-graphite-50 px-4 py-3 sm:w-64">
             <KeyValue label="Country">{store.country}</KeyValue>
             <KeyValue label="Currency">{store.currency}</KeyValue>
             <KeyValue label="Time zone">{store.timezone}</KeyValue>
             <KeyValue label="Created">{formatDateTime(store.createdAt, store.timezone)}</KeyValue>
           </dl>
         </div>
-        <div className="flex flex-col gap-2 border-t border-graphite-200 px-4 py-4">
-          <SectionTitle icon="storefront">Storefront</SectionTitle>
-          <div className="-mx-2 flex flex-col">
-            <Link href={`/app/stores/${store.id}/storefront`} data-testid="storefront-link" className={railLink}>
-              Storefront settings
-            </Link>
-            {store.mode === "native" && (
-              <Link href={`/app/stores/${store.id}/design`} data-testid="design-link" className={railLink}>
-                <Icon name="storefront" size="sm" /> Homepage design
-              </Link>
-            )}
-            <Link href={`/app/stores/${store.id}/orders`} data-testid="orders-link" className={railLink}>
-              <Icon name="orders" size="sm" /> Orders
-            </Link>
-            {store.mode === "native" && canCounter && (
-              <Link href={`/app/stores/${store.id}/counter`} data-testid="counter-link" className={railLink}>
-                <Icon name="billing" size="sm" /> Counter billing
-              </Link>
-            )}
-            {store.mode === "native" && canCounter && (
-              <Link href={`/app/stores/${store.id}/stock-audit`} data-testid="stock-audit-link" className={railLink}>
-                <Icon name="orders" size="sm" /> Stock count
-              </Link>
-            )}
-            {store.mode === "native" && (
-              <Link href={`/app/stores/${store.id}/day-close`} data-testid="day-close-link" className={railLink}>
-                <Icon name="orders" size="sm" /> Day close
-              </Link>
-            )}
-            {canCustomers && (
-              <Link href={`/app/stores/${store.id}/customers`} data-testid="customers-link" className={railLink}>
-                <Icon name="account" size="sm" /> Customers
-              </Link>
-            )}
-            {canReviews && (
-              <Link href={`/app/stores/${store.id}/reviews`} data-testid="reviews-link" className={railLink}>
-                <Icon name="star" size="sm" /> Reviews
-              </Link>
-            )}
-            <Link href={`/app/stores/${store.id}/settings`} data-testid="settings-link" className={railLink}>
-              Checkout settings
-            </Link>
-            <a href={`/app/stores/${store.id}/preview`} target="_blank" rel="noopener" data-testid="preview-link" className={railLink}>
-              <Icon name="preview" size="sm" /> Preview store
-            </a>
-            <Link href={`/app/stores/${store.id}/brand`} data-testid="brand-link" className={railLink}>
-              <Icon name="ai" size="sm" /> Brand profile
-            </Link>
-            {store.mode === "native" && (
-              <Link href={`/app/stores/${store.id}/domains`} data-testid="domains-link" className={railLink}>
-                <Icon name="integrations" size="sm" /> Domains and publishing
-              </Link>
-            )}
-            {store.mode === "native" && (
-              <Link href={`/app/stores/${store.id}/seo`} data-testid="seo-link" className={railLink}>
-                <Icon name="search" size="sm" /> Search settings
-              </Link>
-            )}
-            {store.mode === "native" && (
-              <Link href={`/app/stores/${store.id}/template`} data-testid="template-link" className={railLink}>
-                Template and capabilities
-              </Link>
-            )}
-          </div>
+      </section>
+
+      {!live && road}
+
+      <section>
+        <BlockTitle title="Walk your shop" hint="Everything for this store, aisle by aisle" />
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <Aisle
+            hue="coral"
+            scene="orders"
+            title="Sell"
+            rooms={[
+              { href: `${b}/orders`, label: "Orders", icon: "orders", testId: "orders-link" },
+              ...(canCounter ? [{ href: `${b}/counter`, label: "Counter billing", icon: "billing", testId: "counter-link" } as const] : []),
+              ...(canCustomers ? [{ href: `${b}/customers`, label: "Customers", icon: "customers", testId: "customers-link" } as const] : []),
+              ...(canReviews ? [{ href: `${b}/reviews`, label: "Reviews", icon: "star", testId: "reviews-link" } as const] : []),
+            ]}
+          />
+          <Aisle
+            hue="violet"
+            scene="shop"
+            title="Look"
+            rooms={[
+              { href: `${b}/design`, label: "Homepage design", icon: "storefront", testId: "design-link" },
+              { href: `${b}/brand`, label: "Brand profile", icon: "ai", testId: "brand-link" },
+              { href: `${b}/storefront`, label: "Storefront settings", icon: "stores", testId: "storefront-link" },
+              { href: `${b}/preview`, label: "Preview store", icon: "preview", testId: "preview-link", external: true },
+              { href: `${b}/template`, label: "Template and capabilities", icon: "template", testId: "template-link" },
+            ]}
+          />
+          <Aisle
+            hue="green"
+            scene="count"
+            title="Run"
+            rooms={[
+              ...(canCounter ? [{ href: `${b}/stock-audit`, label: "Stock count", icon: "checklist", testId: "stock-audit-link" } as const] : []),
+              { href: `${b}/day-close`, label: "Day close", icon: "lock", testId: "day-close-link" },
+              { href: `${b}/settings`, label: "Checkout settings", icon: "settings", testId: "settings-link" },
+            ]}
+          />
+          <Aisle
+            hue="sky"
+            scene="globe"
+            title="Get found"
+            rooms={[
+              { href: `${b}/domains`, label: "Domains and publishing", icon: "globe", testId: "domains-link" },
+              { href: `${b}/seo`, label: "Search settings", icon: "search", testId: "seo-link" },
+            ]}
+          />
         </div>
-        <div className="border-t border-graphite-200 px-4 py-4">
-          <SectionTitle icon="stores">Publish</SectionTitle>
-          {store.status === "active" ? (
-            <p className="mt-2 text-sm text-success-700">Published {formatDateTime(store.publishedAt, store.timezone)}</p>
-          ) : (
-            <PublishForm storeId={store.id} blockers={blockers.map((b) => b.title)} canPublish={canPublish} />
-          )}
-        </div>
-      </Card>
+      </section>
+
+      {live && road}
     </div>
   );
 }

@@ -5,13 +5,14 @@ import { changeRoleAction, inviteAction, removeMemberAction, resendInviteAction,
 import { Alert, Button, Field, Input, Select } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 import { Icon } from "@/components/icons";
+import { Face } from "@/components/living/pieces";
 
 type RoleOption = { value: string; label: string };
 
 function OneTimeLink({ link }: { link: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="mt-2 rounded-md border border-graphite-200 bg-graphite-50 p-3" data-testid="invite-link-panel">
+    <div className="mt-2 animate-pop rounded-2xl border border-graphite-200 bg-graphite-50 p-3.5" data-testid="invite-link-panel">
       <p className="text-xs text-graphite-700">Invitation link. It is shown only now; we store just a fingerprint. Anyone with it can join, so send it only to the person invited.</p>
       <div className="mt-2 flex flex-col gap-2 sm:flex-row">
         <input
@@ -53,7 +54,7 @@ export function InviteForm({ roles, verified }: { roles: RoleOption[]; verified:
         </Alert>
       )}
       {state.message && (state.ok ? <Alert tone="success">{state.message}</Alert> : <Alert>{state.message}</Alert>)}
-      <div className="grid gap-3 sm:grid-cols-[1fr_12rem_auto] sm:items-end">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_12rem_auto] sm:items-end">
         <Field label="Email address" name="email" error={fe.email}>
           <Input key={state.ok ? "reset" : "keep"} name="email" type="email" autoComplete="off" defaultValue={state.ok ? "" : state.values?.email} invalid={!!fe.email} required disabled={!verified} />
         </Field>
@@ -90,14 +91,17 @@ export function InvitationRow(p: {
   const [resend, resendAction] = useActionState(resendInviteAction, { ok: false });
   const [revoke, revokeAction] = useActionState(revokeInviteAction, { ok: false });
   return (
-    <li className="px-4 py-3" data-testid="pending-row">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <div className="break-all text-sm font-medium text-navy-900">{p.email}</div>
-          <div className="text-xs text-graphite-700">
+    <li className="rounded-[var(--radius-card)] border-2 border-dashed border-graphite-300 bg-white p-4" data-testid="pending-row">
+      <div className="flex flex-col gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <Face seed={p.email} asleep className="h-12 w-12" />
+          <div className="min-w-0">
+          <div className="break-all text-[0.9375rem] font-bold text-navy-900">{p.email}</div>
+          <div className="text-xs leading-5 text-graphite-700">
             {p.roleLabel} · {p.expired ? <span className="font-medium text-warning-700">Expired {p.expiresText}</span> : <>Expires {p.expiresText}</>}
           </div>
-          <div className={`text-xs ${toneText[p.deliveryTone]}`}>{p.deliveryText}</div>
+          <div className={`text-xs leading-5 ${toneText[p.deliveryTone]}`}>{p.deliveryText}</div>
+          </div>
         </div>
         {p.canManage && (
           <div className="flex flex-wrap gap-2">
@@ -142,13 +146,16 @@ export function MemberRow(p: {
   const [removeState, removeAction] = useActionState(removeMemberAction, { ok: false });
   const [confirming, setConfirming] = useState(false);
   return (
-    <li className="px-4 py-3" data-testid="member-row">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <div className="text-sm font-medium text-navy-900">
-            {p.name} {p.isYou && <span className="text-xs font-normal text-graphite-500">(you)</span>}
+    <li className="rounded-[var(--radius-card)] border border-graphite-200 bg-white p-4 shadow-e1" data-testid="member-row">
+      <div className="flex flex-col gap-3">
+        <div className="flex min-w-0 items-center gap-3.5">
+          <Face seed={p.email} className="h-16 w-16" />
+          <div className="min-w-0 flex-1">
+            <div className="break-words text-lg font-bold leading-6 tracking-[-0.02em] text-navy-900">
+              {p.name} {p.isYou && <span className="text-sm font-normal text-graphite-600">(you)</span>}
+            </div>
+            <div className="break-all text-[0.8125rem] text-graphite-600">{p.email}</div>
           </div>
-          <div className="break-all text-xs text-graphite-700">{p.email}</div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {p.canChangeRole ? (
@@ -169,7 +176,7 @@ export function MemberRow(p: {
               </SubmitButton>
             </form>
           ) : (
-            <span className="rounded-md border border-graphite-200 bg-graphite-100 px-2 py-1 text-xs font-medium text-graphite-700">{p.roleLabel}</span>
+            <span className="hue-violet rounded-full bg-hue-soft px-3 py-1 text-xs font-bold text-hue-ink">{p.roleLabel}</span>
           )}
           {p.canRemove &&
             (confirming ? (

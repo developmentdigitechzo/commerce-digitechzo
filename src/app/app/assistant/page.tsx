@@ -12,7 +12,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
   const { start } = await searchParams;
   return (
     <>
-      <PageHeader title="Assistant" description="Run your store by chat or voice note. Everything here can also be done from the normal screens." />
+      <PageHeader title="Assistant" description="Run your store by chat or voice." />
       <AssistantChat variant="page" initialPrompt={start ? STARTERS[start] : undefined} />
     </>
   );

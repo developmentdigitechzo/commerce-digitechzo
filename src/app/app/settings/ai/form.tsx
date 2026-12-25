@@ -2,7 +2,9 @@
 
 import { useActionState, useState } from "react";
 import { SubmitButton } from "@/components/submit-button";
-import { Alert, Card, Field, Input, KeyValue, SectionTitle, Select } from "@/components/ui";
+import { Alert, Card, Field, Input, KeyValue, Select } from "@/components/ui";
+import { Helper } from "@/components/living/helper";
+import { HuePanel } from "@/components/living/pieces";
 import { AI_PROVIDER_LABELS, AI_PROVIDER_TYPES, AI_TEST_MESSAGES, type AiProviderType, type AiSettingsView } from "@/lib/ai-provider-options";
 import { deleteAiSettingsAction, saveAiSettingsAction, testAiConnectionAction, type TestState } from "@/server/actions/ai-settings";
 import type { FormState } from "@/server/actions/result";
@@ -25,25 +27,29 @@ export function AiSettingsForm({ settings }: { settings: AiSettingsView }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <Card className="p-4">
-        <SectionTitle icon="ai">Right now</SectionTitle>
-        <dl className="mt-2 grid gap-2 text-sm sm:grid-cols-2">
-          <KeyValue label="The assistant is answered by">
-            <span data-testid="ai-engine">{settings.engine.label}</span>
-          </KeyValue>
-          {settings.configured && (
-            <>
-              <KeyValue label="Saved key">
-                <span className="font-mono" data-testid="ai-key-mask">
-                  •••• {settings.keyLast4}
-                </span>
-              </KeyValue>
-              <KeyValue label="Last connection test">
-                <span data-testid="ai-last-test">{settings.lastTestResult ? `${AI_TEST_MESSAGES[settings.lastTestResult]}${settings.lastTestedAt ? ` (${new Date(settings.lastTestedAt).toLocaleString()})` : ""}` : "Not tested yet"}</span>
-              </KeyValue>
-            </>
-          )}
-        </dl>
+      <HuePanel hue="teal" className="sm:p-6">
+        <div className="flex items-center gap-4 sm:gap-6">
+          <Helper mood={test.message ? (test.ok ? "happy" : "sorry") : "idle"} className="w-24 sm:w-32" />
+          <dl className="min-w-0 flex-1">
+            <dt className="text-[0.8125rem] font-semibold text-hue-ink">The assistant is answered by</dt>
+            <dd className="mt-0.5 break-words text-xl font-bold leading-7 tracking-[-0.025em] text-navy-900" data-testid="ai-engine">{settings.engine.label}</dd>
+          </dl>
+        </div>
+        {!settings.configured && (
+          <p className="mt-3 text-sm leading-6 text-graphite-700">It works out of the box. If you want it to understand free-form Tamil, Tanglish and English better, connect your own AI provider account below.</p>
+        )}
+        {settings.configured && (
+          <dl className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 [&>div]:rounded-2xl [&>div]:bg-white [&>div]:px-4 [&>div]:py-3">
+            <KeyValue label="Saved key">
+              <span className="font-mono" data-testid="ai-key-mask">
+                •••• {settings.keyLast4}
+              </span>
+            </KeyValue>
+            <KeyValue label="Last connection test">
+              <span data-testid="ai-last-test">{settings.lastTestResult ? `${AI_TEST_MESSAGES[settings.lastTestResult]}${settings.lastTestedAt ? ` (${new Date(settings.lastTestedAt).toLocaleString()})` : ""}` : "Not tested yet"}</span>
+            </KeyValue>
+          </dl>
+        )}
         {settings.configured && (
           <form action={testAction} className="mt-3 flex flex-col gap-2">
             <div>
@@ -51,7 +57,7 @@ export function AiSettingsForm({ settings }: { settings: AiSettingsView }) {
                 Test connection
               </SubmitButton>
             </div>
-            <p className="text-xs text-graphite-500">Sends one very small request to your provider with the saved key. Your provider may bill a tiny amount for it.</p>
+            <p className="text-xs leading-5 text-graphite-700">Sends one very small request to your provider with the saved key. Your provider may bill a tiny amount for it.</p>
             {test.message && (
               <Alert tone={test.ok ? "success" : "danger"}>
                 <span data-testid="ai-test-result">{test.message}</span>
@@ -59,10 +65,10 @@ export function AiSettingsForm({ settings }: { settings: AiSettingsView }) {
             )}
           </form>
         )}
-      </Card>
+      </HuePanel>
 
-      <Card className="p-4">
-        <SectionTitle>{settings.configured ? "Change provider, model or key" : "Connect your AI provider"}</SectionTitle>
+      <Card className="p-5 sm:p-6">
+        <h2 className="text-lg font-bold tracking-[-0.02em] text-navy-900">{settings.configured ? "Change provider, model or key" : "Connect your AI provider"}</h2>
         {!settings.storageReady && (
           <div className="mt-3">
             <Alert tone="warning" title="Keys cannot be saved on this installation yet">
@@ -106,8 +112,8 @@ export function AiSettingsForm({ settings }: { settings: AiSettingsView }) {
       </Card>
 
       {settings.configured && (
-        <Card className="p-4">
-          <SectionTitle>Delete the saved key</SectionTitle>
+        <Card className="p-5 sm:p-6">
+          <h2 className="text-lg font-bold tracking-[-0.02em] text-navy-900">Delete the saved key</h2>
           <p className="mt-1 text-sm text-graphite-700">Removes the provider and its key from DigiTechzo. The assistant goes back to the default engine. This does not cancel anything with your provider.</p>
           <form action={delAction} className="mt-3 flex flex-col gap-2">
             <label className="flex min-h-11 items-center gap-2 text-sm">
