@@ -1,0 +1,138 @@
+/* Motion and edges used only by the public site. Everything decorative; nothing here carries meaning. */
+
+/* Shop awning edge: alternating scallops in the hue of the parent. */
+.awning {
+  height: 1.5rem;
+  background:
+    radial-gradient(circle at 50% 0, var(--h) 1.45rem, transparent 1.5rem) 0 0 / 6rem 1.5rem repeat-x,
+    radial-gradient(circle at 50% 0, var(--awning-2, #fff) 1.45rem, transparent 1.5rem) 3rem 0 / 6rem 1.5rem repeat-x;
+}
+
+/* Light that travels along the thread (path has pathLength=100). */
+.pulse {
+  stroke-dasharray: 2.4 97.6;
+  animation: travel 9s linear infinite;
+}
+@keyframes travel {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* The van crosses the whole street, pauses off screen, and comes again. */
+.drive {
+  transform: translateX(560px);
+  animation: drive 17s linear infinite;
+}
+@keyframes drive {
+  from {
+    transform: translateX(-240px);
+  }
+  to {
+    transform: translateX(1680px);
+  }
+}
+.wheel {
+  animation: wheel 1s linear infinite;
+}
+@keyframes wheel {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Characters look towards the pointer (living-street.tsx sets --ex / --ey between -1 and 1). */
+.eyes {
+  transform: translate(calc(var(--ex, 0) * 6px), calc(var(--ey, 0) * 4px));
+  transition: transform 220ms var(--ease-standard);
+}
+
+/* Poke a character and it hops. */
+.hop:hover {
+  animation: hop 520ms var(--ease-spring);
+}
+@keyframes hop {
+  35% {
+    transform: translateY(-14px) scale(1.03, 0.98);
+  }
+  70% {
+    transform: translateY(0) scale(1.04, 0.95);
+  }
+}
+
+/* The page behind the sections changes colour as you scroll. Static canvas where scroll timelines are missing. */
+.wash {
+  background-color: #fff7ec;
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    .wash {
+      animation: wash linear both;
+      animation-timeline: scroll(root);
+    }
+  }
+}
+@keyframes wash {
+  0%,
+  25% {
+    background-color: #fff3d6;
+  }
+  45% {
+    background-color: #e6f2ff;
+  }
+  65% {
+    background-color: #f0ebff;
+  }
+  85%,
+  100% {
+    background-color: #e0f7ec;
+  }
+}
+
+/* Shutter opens when the closing scene scrolls into view. */
+.shutter {
+  transform: scaleY(0);
+  transform-origin: top !important;
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .shutter {
+      animation: open-up linear both;
+      animation-timeline: view();
+      animation-range: entry 60% cover 45%;
+    }
+  }
+}
+@keyframes open-up {
+  from {
+    transform: scaleY(1);
+  }
+  to {
+    transform: scaleY(0);
+  }
+}
+
+/* A sticker straightens itself when its tile is hovered or focused. */
+.sticker {
+  rotate: -7deg;
+  transition: rotate 320ms var(--ease-spring), scale 320ms var(--ease-spring);
+}
+:is(a, li):hover .sticker,
+a:focus-visible .sticker {
+  rotate: 5deg;
+  scale: 1.08;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse {
+    animation: none;
+    stroke-dashoffset: 62;
+  }
+  .drive,
+  .wheel {
+    animation: none;
+  }
+}

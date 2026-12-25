@@ -1,7 +1,16 @@
 import Link from "next/link";
 import { Badge, ButtonLink, cx } from "@/components/ui";
 import { Icon, type IconName } from "@/components/icons";
+import { Scene } from "@/components/art";
 import { MarketingShell } from "@/components/marketing";
+import { IndustryArt, industryHue } from "@/components/marketing/industry-art";
+import { LivingStreet } from "@/components/marketing/living-street";
+import { tileHue } from "@/components/marketing/look";
+import { StatusChip } from "@/components/marketing/sections";
+import { Awning, StageBand, StageGlow } from "@/components/marketing/stage";
+import { industries } from "@/content/marketing";
+import type { SceneName } from "@/lib/page-look";
+import css from "@/components/marketing/marketing.module.css";
 
 type Availability = "available" | "early" | "planned";
 
@@ -12,71 +21,99 @@ const availability: Record<Availability, { label: string; tone: "success" | "inf
 };
 
 /** Only what is implemented and tested is "Available" (docs/STATUS.md). Everything else says so. */
-const capabilities: { title: string; body: string; icon: IconName; state: Availability; note?: string }[] = [
+const capabilities: { title: string; body: string; scene: SceneName; span: string; wide?: boolean; state: Availability; note?: string }[] = [
   {
     title: "Store and catalogue",
     body: "Products, variants, stock levels, categories and an industry template for your storefront.",
-    icon: "products",
+    scene: "products",
+    span: "lg:col-span-4",
+    wide: true,
     state: "available",
   },
   {
     title: "Cart, checkout and orders",
     body: "Checkout with cash on delivery, an orders list and clear order and payment status.",
-    icon: "orders",
+    scene: "orders",
+    span: "lg:col-span-2",
     state: "available",
     note: "Online payment providers are planned.",
   },
   {
     title: "Connect an existing website",
     body: "Keep your custom website. Send events with a key that is shown once; the store shows Connected only after a real event arrives.",
-    icon: "integrations",
+    scene: "connect",
+    span: "lg:col-span-2",
     state: "available",
     note: "WooCommerce and Shopify connectors are planned.",
   },
   {
     title: "Domains and search settings",
     body: "Add your own domain with DNS checks, set page titles and descriptions, and publish a sitemap.",
-    icon: "globe",
+    scene: "globe",
+    span: "lg:col-span-4",
+    wide: true,
     state: "available",
   },
   {
     title: "Intelligent automation",
     body: "Trigger, condition, delay and action rules that are consent-aware and traceable.",
-    icon: "automations",
+    scene: "delivery",
+    span: "lg:col-span-3",
     state: "early",
     note: "Runs with a test outbox only; live messaging is not connected yet.",
   },
   {
     title: "Commerce intelligence",
     body: "Store activity and workflow outcomes with clear definitions.",
-    icon: "analytics",
+    scene: "money",
+    span: "lg:col-span-3",
     state: "planned",
     note: "Dashboards are not available yet.",
   },
 ];
 
-const paths: { href: string; title: string; body: string; cta: string; icon: IconName; points: string[] }[] = [
+/** The two journeys carry equal weight: same size, same structure, their own hue. */
+const worlds: {
+  hue: string;
+  title: string;
+  body: string;
+  cta: string;
+  href: string;
+  scene: SceneName;
+  friends: [SceneName, SceneName];
+  points: string[];
+  steps: { text: string; scene: SceneName }[];
+}[] = [
   {
-    href: "/signup?path=create",
+    hue: "hue-coral",
     title: "Create a New Store",
     body: "Launch and manage a store on DigiTechzo Commerce.",
     cta: "Create store",
-    icon: "stores",
+    href: "/signup?path=create",
+    scene: "shop",
+    friends: ["products", "money"],
     points: ["Catalogue, stock and storefront", "Checkout with cash on delivery", "Your own domain"],
+    steps: [
+      { text: "Create a draft store with country, currency and time zone", scene: "settings" },
+      { text: "Add products and set checkout, shipping and tax", scene: "products" },
+      { text: "Publish when every required step is complete", scene: "shop" },
+    ],
   },
   {
-    href: "/signup?path=connect",
+    hue: "hue-violet",
     title: "Connect Existing Store",
     body: "Keep your current website. No migration.",
     cta: "Connect store",
-    icon: "integrations",
+    href: "/signup?path=connect",
+    scene: "connect",
+    friends: ["globe", "orders"],
     points: ["Works with a custom website today", "One key, shown once", "Live connection status"],
+    steps: [
+      { text: "Add your website address and receive a key", scene: "globe" },
+      { text: "Send your first event from your website", scene: "delivery" },
+      { text: "See the connection turn Connected after a real event", scene: "connect" },
+    ],
   },
-];
-
-const steps: { title: string; items: string[] }[] = [
-  { title: "Create a New Store", items: ["Create a draft store with country, currency and time zone", "Add products and set checkout, shipping and tax", "Publish when every required step is complete"] },
-  { title: "Connect Existing Store", items: ["Add your website address and receive a key", "Send your first event from your website", "See the connection turn Connected after a real event"] },
 ];
 
 const principles: { title: string; body: string; icon: IconName }[] = [
@@ -85,194 +122,223 @@ const principles: { title: string; body: string; icon: IconName }[] = [
   { title: "Built for growth in stages", body: "Unbuilt capabilities are labelled Planned. You see what works today, not a promise.", icon: "layers" },
 ];
 
-/** Schematic of the shared foundation (no numbers, no invented data). */
-function FoundationDiagram() {
-  const node = (icon: IconName, title: string, sub: string, state: Availability) => (
-    <div className="flex min-w-0 flex-1 flex-col gap-3 rounded-2xl border border-white/10 bg-white/[0.06] p-4 backdrop-blur-sm sm:p-5">
-      <div className="flex items-center justify-between gap-2">
-        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10 text-accent-500">
-          <Icon name={icon} />
-        </span>
-        <span
-          className={cx(
-            "rounded-full px-2 py-0.5 text-[0.6875rem] font-medium",
-            state === "available" ? "bg-accent-500/15 text-accent-100" : state === "early" ? "bg-white/10 text-graphite-200" : "bg-white/5 text-graphite-300",
-          )}
-        >
-          {availability[state].label}
-        </span>
-      </div>
-      <div>
-        <div className="text-sm font-semibold text-white">{title}</div>
-        <div className="mt-0.5 text-[0.8125rem] leading-5 text-graphite-300">{sub}</div>
-      </div>
-    </div>
-  );
-  const arrow = (
-    <span aria-hidden="true" className="flex shrink-0 items-center justify-center text-graphite-400 md:-mx-1">
-      <Icon name="next" size="sm" className="rotate-90 md:rotate-0" />
-    </span>
-  );
-  return (
-    <figure className="relative overflow-hidden rounded-[var(--radius-panel)] bg-navy-950 p-5 shadow-e4 sm:p-8">
-      <div aria-hidden="true" className="pointer-events-none absolute -top-32 left-1/2 h-64 w-[36rem] -translate-x-1/2 rounded-full bg-accent-500/20 blur-3xl" />
-      <div aria-hidden="true" className="pointer-events-none absolute -bottom-40 right-0 h-72 w-72 rounded-full bg-navy-700/60 blur-3xl" />
-      <figcaption className="relative mb-5 flex flex-wrap items-center justify-between gap-2">
-        <span className="text-sm font-semibold text-white">One foundation for both paths</span>
-        <span className="text-xs text-graphite-300">Workspace · Events · Automation · Intelligence</span>
-      </figcaption>
-      <div className="relative flex flex-col gap-2 md:flex-row md:items-stretch">
-        {node("stores", "Your store", "New store on DigiTechzo, or your existing website", "available")}
-        {arrow}
-        {node("webhook", "Event intake", "One event model; duplicates ignored, bad requests refused", "available")}
-        {arrow}
-        {node("automations", "Automation", "Consent-aware rules; test outbox only today", "early")}
-        {arrow}
-        {node("analytics", "Intelligence", "Clear definitions; dashboards not built yet", "planned")}
-      </div>
-    </figure>
-  );
-}
+const line: { scene: SceneName; hue: string; title: string; sub: string; state: Availability }[] = [
+  { scene: "shop", hue: "hue-coral", title: "Your store", sub: "New store on DigiTechzo, or your existing website", state: "available" },
+  { scene: "connect", hue: "hue-violet", title: "Event intake", sub: "One event model; duplicates ignored, bad requests refused", state: "available" },
+  { scene: "delivery", hue: "hue-marigold", title: "Automation", sub: "Consent-aware rules; test outbox only today", state: "early" },
+  { scene: "money", hue: "hue-green", title: "Intelligence", sub: "Clear definitions; dashboards not built yet", state: "planned" },
+];
+
+const templates = industries.blocks.find((b) => b.kind === "featureGrid");
+const h2 = "text-balance text-[clamp(2.25rem,1.3rem+3.8vw,4.5rem)] font-bold leading-[0.98] tracking-[-0.045em] text-navy-900";
+const wrap = "mx-auto w-full max-w-6xl px-5";
 
 export default function Home() {
   return (
     <MarketingShell>
-
-        {/* Hero */}
-        <section className="relative overflow-hidden">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 -z-0 h-[36rem] bg-[radial-gradient(60rem_28rem_at_50%_-8rem,var(--color-accent-50),transparent_70%)]"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-[36rem] bg-[linear-gradient(to_right,rgb(11_27_51/0.04)_1px,transparent_1px),linear-gradient(to_bottom,rgb(11_27_51/0.04)_1px,transparent_1px)] bg-[size:48px_48px] [mask-image:radial-gradient(ellipse_at_top,black_30%,transparent_70%)]"
-          />
-          <div className="relative mx-auto max-w-6xl px-5 pb-16 pt-14 text-center sm:px-6 sm:pb-20 sm:pt-24">
-            <Badge tone="outline" className="max-w-full whitespace-normal bg-white/80 py-1 pl-2 pr-3 shadow-e1">
-              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-accent-600" />
-              Early access<span className="hidden sm:inline"> · The intelligent operating platform for modern commerce</span>
-            </Badge>
-            <h1 className="mx-auto mt-6 max-w-4xl font-[family-name:var(--font-display)] text-display text-navy-900">Commerce, Connected.</h1>
-            <p className="mx-auto mt-5 max-w-2xl text-lg leading-8 text-graphite-600 sm:text-xl">
+      {/* Hero: the street is the message */}
+      <section className="relative overflow-hidden bg-navy-950 text-white">
+        <StageGlow />
+        <Awning className="hue-coral relative" />
+        <div className={cx(wrap, "relative grid gap-6 pt-8 sm:pt-12 lg:grid-cols-[1.6fr_1fr] lg:items-end lg:pt-10")}>
+          <h1 className="animate-rise-in text-[clamp(3.4rem,1rem+10.5vw,8.25rem)] font-bold leading-[0.88] tracking-[-0.055em]">
+            Commerce, <span className="block">Connected.</span>
+          </h1>
+          <div className="pb-1 lg:pb-3">
+            <p className="max-w-md text-lg leading-7 text-graphite-200">
               Build your store. Connect your ecosystem. Automate your operations. Understand your growth.
             </p>
-
-            <div className="mx-auto mt-10 grid max-w-4xl gap-4 text-left sm:grid-cols-2">
-              {paths.map((p) => (
+            <div className="stagger mt-5 grid max-w-md grid-cols-1 gap-3 min-[430px]:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+              {worlds.map((w) => (
                 <Link
-                  key={p.href}
-                  href={p.href}
-                  className="group relative flex flex-col rounded-[var(--radius-panel)] border border-graphite-200 bg-white p-6 shadow-e2 transition-[box-shadow,border-color,transform] duration-200 ease-standard hover:-translate-y-0.5 hover:border-graphite-300 hover:shadow-e3 sm:p-7"
+                  key={w.href}
+                  href={w.href}
+                  className={cx(
+                    w.hue,
+                    "group/door flex min-h-16 items-center gap-2 rounded-2xl bg-hue-soft py-2 pl-2 pr-3 font-bold leading-tight text-navy-900 shadow-e4 transition-transform duration-200 ease-spring hover:-translate-y-1 focus-visible:outline-white active:scale-95",
+                  )}
                 >
-                  <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-navy-900 text-white shadow-e2">
-                    <Icon name={p.icon} size="lg" />
-                  </span>
-                  <span className="mt-5 text-xl font-semibold tracking-[-0.015em] text-navy-900">{p.title}</span>
-                  <span className="mt-1.5 text-[0.9375rem] leading-6 text-graphite-600">{p.body}</span>
-                  <ul className="mt-4 space-y-1.5 text-sm text-graphite-700">
-                    {p.points.map((pt) => (
-                      <li key={pt} className="flex items-center gap-2">
-                        <Icon name="check" size="sm" className="text-accent-700" />
+                  <Scene name={w.scene} className="h-12 shrink-0" />
+                  <span className="min-w-0 flex-1">{w.title}</span>
+                  <Icon name="next" size="sm" className="text-hue-ink transition-transform duration-200 group-hover/door:translate-x-1" />
+                </Link>
+              ))}
+            </div>
+          </div>
+        </div>
+        <LivingStreet className="relative mt-2 block h-[17.5rem] w-full sm:h-[22rem] xl:h-[25rem]" />
+      </section>
+
+      <div className={css.wash}>
+        {/* Two worlds */}
+        <section id="how-it-works" className={cx(wrap, "scroll-mt-20 py-16 sm:py-24")}>
+          <h2 className={h2}>
+            Two ways to start.
+            <br />
+            Three steps each.
+          </h2>
+          <p className="mt-5 max-w-xl text-lg leading-8 text-graphite-700">Both paths share one workspace, one event model and one automation layer.</p>
+          <div className="mt-10 grid gap-5 lg:grid-cols-2">
+            {worlds.map((w) => (
+              <article key={w.title} className={cx(w.hue, "reveal relative flex flex-col overflow-hidden rounded-[2.25rem] bg-white shadow-e2")}>
+                <div className="relative overflow-hidden bg-hue px-6 pb-4 pt-7 sm:px-8">
+                  <span aria-hidden="true" className="absolute -left-10 -top-24 h-72 w-72 rounded-full bg-white opacity-20" />
+                  <div aria-hidden="true" className="relative mx-auto flex h-48 max-w-md items-end justify-center sm:h-64">
+                    <span className="absolute left-0 top-0 animate-float rounded-3xl bg-white p-2 shadow-e3">
+                      <Scene name={w.friends[0]} className="h-16 sm:h-24" />
+                    </span>
+                    <span className="absolute right-0 top-6 animate-float rounded-3xl bg-white p-2 shadow-e3 [animation-delay:1.4s]">
+                      <Scene name={w.friends[1]} className="h-16 sm:h-24" />
+                    </span>
+                    <span className="relative rounded-[2rem] bg-hue-soft p-3 shadow-e4">
+                      <Scene name={w.scene} className="h-32 sm:h-44" />
+                    </span>
+                  </div>
+                </div>
+                <div className="flex flex-1 flex-col p-6 sm:p-8">
+                  <h3 className="text-[1.75rem] font-bold leading-none tracking-[-0.035em] text-navy-900 sm:text-[2.25rem]">{w.title}</h3>
+                  <p className="mt-3 text-lg leading-7 text-graphite-700">{w.body}</p>
+                  <ul className="mt-4 flex flex-wrap gap-2">
+                    {w.points.map((pt) => (
+                      <li key={pt} className="inline-flex items-center gap-1.5 rounded-full bg-hue-soft px-3 py-1.5 text-sm font-semibold text-hue-ink">
+                        <Icon name="check" size="sm" />
                         {pt}
                       </li>
                     ))}
                   </ul>
-                  <span className="mt-6 inline-flex items-center gap-1.5 text-sm font-semibold text-accent-700">
-                    {p.cta}
-                    <Icon name="next" size="sm" className="transition-transform duration-200 group-hover:translate-x-0.5" />
-                  </span>
-                </Link>
-              ))}
-            </div>
-            <p className="mt-6 text-sm text-graphite-500">Both paths share one workspace, one event model and one automation layer.</p>
-          </div>
-        </section>
-
-        {/* Foundation */}
-        <section aria-label="Platform foundation" className="mx-auto max-w-6xl px-5 pb-20 sm:px-6 sm:pb-28">
-          <FoundationDiagram />
-        </section>
-
-        {/* Capabilities */}
-        <section id="capabilities" className="scroll-mt-20 border-t border-graphite-200 bg-canvas">
-          <div className="mx-auto max-w-6xl px-5 py-20 sm:px-6 sm:py-28">
-            <div className="max-w-2xl">
-              <p className="text-sm font-semibold text-accent-700">Platform</p>
-              <h2 className="mt-2 text-headline text-navy-900">What works today, clearly labelled.</h2>
-              <p className="mt-4 text-lg leading-8 text-graphite-600">
-                Every capability shows its real state. Planned work is marked as planned, never as finished.
-              </p>
-            </div>
-            <ul className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {capabilities.map((c) => (
-                <li key={c.title} className="flex flex-col rounded-[var(--radius-card)] border border-graphite-200 bg-white p-6 shadow-e1">
-                  <div className="flex items-start justify-between gap-3">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-50 text-accent-700">
-                      <Icon name={c.icon} />
-                    </span>
-                    <Badge tone={availability[c.state].tone}>{availability[c.state].label}</Badge>
-                  </div>
-                  <h3 className="mt-5 text-title text-navy-900">{c.title}</h3>
-                  <p className="mt-1.5 text-sm leading-6 text-graphite-600">{c.body}</p>
-                  {c.note && <p className="mt-auto pt-4 text-[0.8125rem] leading-5 text-graphite-500">{c.note}</p>}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
-
-        {/* How it works */}
-        <section id="how-it-works" className="scroll-mt-20 bg-white">
-          <div className="mx-auto max-w-6xl px-5 py-20 sm:px-6 sm:py-28">
-            <div className="max-w-2xl">
-              <p className="text-sm font-semibold text-accent-700">How it works</p>
-              <h2 className="mt-2 text-headline text-navy-900">Two ways to start. Three steps each.</h2>
-            </div>
-            <div className="mt-12 grid gap-6 lg:grid-cols-2">
-              {steps.map((s) => (
-                <div key={s.title} className="rounded-[var(--radius-panel)] border border-graphite-200 bg-gradient-to-b from-white to-graphite-50 p-6 sm:p-8">
-                  <h3 className="text-title text-navy-900">{s.title}</h3>
-                  <ol className="mt-6 space-y-5">
-                    {s.items.map((it, i) => (
-                      <li key={it} className="flex gap-4">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-navy-900 text-sm font-semibold text-white tabular">{i + 1}</span>
-                        <span className="pt-1 text-[0.9375rem] leading-6 text-graphite-700">{it}</span>
+                  <div className="relative mt-7">
+                  <span aria-hidden="true" className="absolute bottom-8 left-[2.2rem] top-8 border-l-4 border-dotted border-hue opacity-60" />
+                  <ol className="relative grid gap-4">
+                    {w.steps.map((st, i) => (
+                      <li key={st.text} className="relative flex items-center gap-4">
+                        <span className="flex h-[4.5rem] w-[4.5rem] shrink-0 items-center justify-center rounded-3xl bg-hue-soft">
+                          <Scene name={st.scene} className="h-12" />
+                        </span>
+                        <span className="text-4xl font-bold tabular tracking-[-0.05em] text-hue-ink">{i + 1}</span>
+                        <span className="text-[0.9375rem] font-medium leading-6 text-graphite-900">{st.text}</span>
                       </li>
                     ))}
                   </ol>
+                  </div>
+                  <ButtonLink href={w.href} size="lg" className="mt-8 w-full rounded-2xl text-base font-semibold">
+                    {w.cta}
+                    <Icon name="next" size="sm" />
+                  </ButtonLink>
                 </div>
-              ))}
-            </div>
+              </article>
+            ))}
+          </div>
+        </section>
 
-            <ul className="mt-16 grid gap-8 border-t border-graphite-200 pt-12 md:grid-cols-3">
-              {principles.map((p) => (
-                <li key={p.title}>
-                  <Icon name={p.icon} size="lg" className="text-navy-900" />
-                  <h3 className="mt-4 text-[0.9375rem] font-semibold text-navy-900">{p.title}</h3>
-                  <p className="mt-1.5 text-sm leading-6 text-graphite-600">{p.body}</p>
+        {/* Capabilities bento */}
+        <section id="capabilities" className={cx(wrap, "scroll-mt-20 pb-16 sm:pb-24")}>
+          <h2 className={cx(h2, "max-w-4xl")}>What works today, clearly labelled.</h2>
+          <p className="mt-5 max-w-xl text-lg leading-8 text-graphite-700">Every capability shows its real state. Planned work is marked as planned, never as finished.</p>
+          <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
+            {capabilities.map((c, i) => (
+              <li
+                key={c.title}
+                className={cx(
+                  tileHue(i),
+                  c.span,
+                  "reveal group/tile relative flex min-h-80 flex-col overflow-hidden rounded-[2.25rem] bg-white p-6 shadow-e2 transition-transform duration-300 ease-spring hover:-translate-y-1.5 sm:p-7",
+                )}
+              >
+                <span aria-hidden="true" className={cx("absolute rounded-full bg-hue transition-transform duration-500 ease-spring group-hover/tile:scale-110", c.wide ? "-bottom-28 -right-14 h-60 w-60 lg:-bottom-32 lg:-right-16 lg:h-[26rem] lg:w-[26rem]" : "-bottom-28 -right-14 h-60 w-60")} />
+                <div className={cx("relative", c.wide && "lg:max-w-[52%]")}>
+                  <Badge tone={availability[c.state].tone}>{availability[c.state].label}</Badge>
+                  <h3 className={cx("mt-3 font-bold leading-[1.05] tracking-[-0.03em] text-navy-900", c.wide ? "text-[1.75rem] sm:text-4xl" : "text-[1.625rem]")}>{c.title}</h3>
+                  <p className="mt-2 text-[0.9375rem] leading-6 text-graphite-700">{c.body}</p>
+                  {c.note && <p className="mt-2 text-[0.8125rem] font-medium leading-5 text-graphite-600">{c.note}</p>}
+                </div>
+                <span className={cx("relative mt-6 self-end rounded-[1.75rem] bg-hue-soft p-2 shadow-e2", c.wide ? "sm:mt-auto lg:-mt-28" : "sm:mt-auto")}>
+                  <Scene name={c.scene} className={c.wide ? "h-28 sm:h-48" : "h-28"} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        {/* One line through everything */}
+        <section aria-label="Platform foundation" className={cx(wrap, "pb-16 sm:pb-24")}>
+          <figure className="relative overflow-hidden rounded-[2.25rem] bg-navy-950 px-5 py-8 text-white shadow-e4 sm:px-10 sm:py-12">
+            <StageGlow />
+            <figcaption className="relative max-w-2xl text-[clamp(1.75rem,1.2rem+2.4vw,3rem)] font-bold leading-[1.02] tracking-[-0.04em]">One foundation for both paths</figcaption>
+            <p className="relative mt-3 text-sm text-graphite-200">Workspace · Events · Automation · Intelligence</p>
+            <div className="relative mt-10">
+              <svg aria-hidden="true" viewBox="0 0 1000 80" preserveAspectRatio="none" className="absolute inset-x-0 top-6 hidden h-20 w-full lg:block">
+                <path d="M0 40C120 -10 180 90 300 40S520 -10 620 40 860 90 1000 40" fill="none" stroke="#fff" strokeOpacity="0.5" strokeWidth="3" strokeDasharray="2 12" strokeLinecap="round" vectorEffect="non-scaling-stroke" className="animate-dash" />
+              </svg>
+              <span aria-hidden="true" className="absolute bottom-10 left-[3.4rem] top-10 border-l-4 border-dotted border-white/40 lg:hidden" />
+              <ol className="relative grid gap-6 lg:grid-cols-4">
+                {line.map((n) => (
+                  <li key={n.title} className={cx(n.hue, "flex items-center gap-5 lg:flex-col lg:items-start lg:gap-4")}>
+                    <span className="flex h-28 w-28 shrink-0 items-center justify-center rounded-full bg-hue-soft shadow-e4 ring-8 ring-navy-950 lg:h-32 lg:w-32">
+                      <Scene name={n.scene} className="h-16 lg:h-20" />
+                    </span>
+                    <span>
+                      <span className="block text-xl font-bold tracking-[-0.02em]">{n.title}</span>
+                      <span className="mt-1 block text-sm leading-6 text-graphite-200">{n.sub}</span>
+                      <span className={cx("mt-2 inline-flex rounded-full px-2.5 py-1 text-xs font-semibold", n.state === "planned" ? "bg-white/15 text-white" : "bg-hue-soft text-hue-ink")}>{availability[n.state].label}</span>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </figure>
+        </section>
+
+        {/* Industries */}
+        {templates && templates.kind === "featureGrid" && (
+          <section className={cx(wrap, "pb-16 sm:pb-24")}>
+            <h2 className={h2}>{industries.hero.title}</h2>
+            <p className="mt-5 max-w-xl text-lg leading-8 text-graphite-700">{industries.hero.note}</p>
+            <ul className="mt-10 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-6">
+              {templates.items.map((it) => (
+                <li key={it.title} className={cx(industryHue(it.title), "reveal flex flex-col items-center rounded-[1.75rem] bg-white px-3 pb-5 pt-3 text-center shadow-e1 transition-transform duration-300 ease-spring hover:-translate-y-1.5 hover:rotate-1")}>
+                  <span className="flex w-full items-center justify-center rounded-[1.35rem] bg-hue-soft py-4">
+                    <IndustryArt name={it.title} className="h-20 sm:h-24" />
+                  </span>
+                  <span className="mb-3 mt-3 text-[0.9375rem] font-bold leading-5 text-navy-900">{it.title}</span>
+                  {it.status && <StatusChip status={it.status} className="mt-auto" />}
                 </li>
               ))}
             </ul>
-          </div>
-        </section>
+            <ButtonLink href="/industries" variant="secondary" size="lg" className="mt-6 rounded-2xl font-semibold">
+              See industries
+              <Icon name="next" size="sm" />
+            </ButtonLink>
+          </section>
+        )}
 
-        {/* Closing call to action */}
-        <section className="px-5 pb-20 sm:px-6 sm:pb-28">
-          <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[var(--radius-panel)] bg-navy-900 px-6 py-14 text-center shadow-e4 sm:px-12 sm:py-20">
-            <div aria-hidden="true" className="pointer-events-none absolute -top-24 left-1/2 h-56 w-[40rem] -translate-x-1/2 rounded-full bg-accent-500/25 blur-3xl" />
-            <h2 className="relative text-headline text-white">Start with the path that fits your business.</h2>
-            <p className="relative mx-auto mt-4 max-w-xl text-lg leading-8 text-graphite-300">Create an account in minutes. Early access is open now.</p>
-            <div className="relative mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-              <ButtonLink href="/signup" size="lg" variant="secondary" className="border-transparent">
-                Create account
-              </ButtonLink>
-              <ButtonLink href="/pricing" size="lg" variant="ghost" className="text-white hover:bg-white/10 hover:text-white">
-                See pricing
-              </ButtonLink>
-            </div>
-          </div>
+        {/* Principles */}
+        <section className={cx(wrap, "pb-20 sm:pb-28")}>
+          <ul className="grid gap-4 md:grid-cols-3">
+            {principles.map((p, i) => (
+              <li key={p.title} className={cx(["hue-green", "hue-sky", "hue-violet"][i], "reveal rounded-[2rem] bg-white p-6 shadow-e1")}>
+                <span className={cx(css.sticker, "flex h-16 w-16 items-center justify-center rounded-[1.35rem] bg-hue text-navy-900")}>
+                  <Icon name={p.icon} size="xl" />
+                </span>
+                <h3 className="mt-5 text-xl font-bold tracking-[-0.02em] text-navy-900">{p.title}</h3>
+                <p className="mt-1.5 text-[0.9375rem] leading-6 text-graphite-700">{p.body}</p>
+              </li>
+            ))}
+          </ul>
         </section>
+      </div>
+
+      <StageBand>
+        <h2 className="text-balance text-[clamp(2.5rem,1.4rem+4vw,4.5rem)] font-bold leading-[0.98] tracking-[-0.045em]">Start with the path that fits your business.</h2>
+        <p className="mt-5 max-w-xl text-lg leading-8 text-graphite-200">Create an account in minutes. Early access is open now.</p>
+        <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+          <ButtonLink href="/signup" size="lg" variant="secondary" className="min-h-14 rounded-2xl border-transparent text-base font-semibold focus-visible:!outline-offset-4">
+            Create account
+          </ButtonLink>
+          <ButtonLink href="/pricing" size="lg" variant="ghost" className="min-h-14 rounded-2xl border-2 border-white text-base font-semibold text-white hover:bg-white/10 hover:text-white">
+            See pricing
+          </ButtonLink>
+        </div>
+      </StageBand>
     </MarketingShell>
   );
 }

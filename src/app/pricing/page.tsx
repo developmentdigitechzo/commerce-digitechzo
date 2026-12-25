@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
-import { ButtonLink, Card, EmptyState, Select, Button, Alert } from "@/components/ui";
+import { ButtonLink, EmptyState, Select, Button, Alert } from "@/components/ui";
+import { Scene } from "@/components/art";
 import { MarketingShell } from "@/components/marketing";
+import { tileHue } from "@/components/marketing/look";
+import { Awning } from "@/components/marketing/stage";
 import { CURRENCY_COOKIE, resolveVisitorCurrency, selectableCurrencies } from "@/lib/locale/currency";
 import { getDb } from "@/server/db/client";
 import { getPricingView } from "@/server/modules/pricing";
@@ -27,19 +30,18 @@ export default async function PricingPage() {
   return (
     <MarketingShell>
 
-        <section className="relative overflow-hidden border-b border-graphite-200 bg-canvas">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-80 bg-[radial-gradient(48rem_20rem_at_50%_-6rem,var(--color-accent-50),transparent_70%)]"
-          />
-          <div className="relative mx-auto max-w-6xl px-5 pb-12 pt-14 text-center sm:px-6 sm:pb-16 sm:pt-20">
-            <p className="text-sm font-semibold text-accent-700">Plans and prices</p>
-            <h1 className="mx-auto mt-2 max-w-3xl text-headline text-navy-900">Pricing</h1>
-            <p className="mx-auto mt-4 max-w-2xl text-base leading-7 text-graphite-600 sm:text-lg">
+        <section className="hue-green relative overflow-hidden bg-hue-soft">
+          <Awning />
+          <span aria-hidden="true" className="absolute -right-24 top-10 h-[24rem] w-[24rem] rounded-full bg-hue opacity-25 sm:h-[38rem] sm:w-[38rem]" />
+          <div className="relative mx-auto grid max-w-6xl items-center gap-8 px-5 pb-14 pt-8 sm:pb-20 sm:pt-12 lg:grid-cols-[1.2fr_1fr]">
+           <div>
+            <p className="text-sm font-bold text-hue-ink">Plans and prices</p>
+            <h1 className="mt-2 text-[clamp(3.5rem,1.6rem+7vw,7.5rem)] font-bold leading-[0.9] tracking-[-0.055em] text-navy-900">Pricing</h1>
+            <p className="mt-5 max-w-xl text-lg leading-8 text-graphite-700">
               Prices are shown in your local currency where we have published one. {SOURCE_NOTE[visitor.source]}
             </p>
 
-            <form action={setCurrencyAction} className="mx-auto mt-8 flex max-w-xs items-end gap-2 text-left">
+            <form action={setCurrencyAction} className="mt-8 flex max-w-sm items-end gap-2 rounded-[var(--radius-card)] bg-white p-3 shadow-e2">
               <div className="flex-1">
                 <label htmlFor="currency" className="mb-1.5 block text-[0.8125rem] font-medium text-graphite-700">
                   Currency
@@ -56,10 +58,12 @@ export default async function PricingPage() {
                 Apply
               </Button>
             </form>
+           </div>
+           <Scene name="money" className="mx-auto h-48 animate-pop sm:h-72 lg:h-[22rem]" />
           </div>
         </section>
 
-        <section className="mx-auto max-w-6xl px-5 py-12 sm:px-6 sm:py-16">
+        <section className="hue-green mx-auto max-w-6xl px-5 py-12 sm:py-16">
           {view.usedFallback ? (
             <div className="mx-auto mb-6 max-w-2xl">
               <Alert tone="info">
@@ -87,17 +91,19 @@ export default async function PricingPage() {
             </div>
           ) : (
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              {view.prices.map((p) => (
-                <Card key={`${p.planKey}-${p.billingPeriod}`} className="flex flex-col p-7">
-                  <h2 className="text-title text-navy-900">{p.planName}</h2>
-                  <p className="mt-4 text-[2.5rem] font-semibold leading-none tracking-[-0.03em] text-navy-900 tabular">
+              {view.prices.map((p, i) => (
+                <article key={`${p.planKey}-${p.billingPeriod}`} className={`${tileHue(i)} reveal relative flex flex-col overflow-hidden rounded-[2rem] bg-hue-soft p-7 pt-14`}>
+                  {/* price tag hole */}
+                  <span aria-hidden="true" className="absolute left-1/2 top-5 h-5 w-5 -translate-x-1/2 rounded-full bg-white shadow-[inset_0_2px_3px_rgb(11_27_51/0.25)]" />
+                  <h2 className="text-2xl font-bold tracking-[-0.02em] text-navy-900">{p.planName}</h2>
+                  <p className="mt-4 text-[3rem] font-bold leading-none tracking-[-0.045em] text-navy-900 tabular">
                     {p.display}
-                    <span className="ml-1.5 text-sm font-normal tracking-normal text-graphite-500">/ {periodLabel(p.billingPeriod)}</span>
+                    <span className="ml-1.5 text-sm font-normal tracking-normal text-graphite-700">/ {periodLabel(p.billingPeriod)}</span>
                   </p>
                   <ButtonLink href="/signup" variant="secondary" className="mt-8">
                     Get started
                   </ButtonLink>
-                </Card>
+                </article>
               ))}
             </div>
           )}
