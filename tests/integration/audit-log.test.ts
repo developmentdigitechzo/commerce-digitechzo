@@ -147,3 +147,15 @@ describe("activity log: sentences, filters, paging", () => {
     await expect(listAuditLog(db, s.ctx, { storeId: "nope", actor: "also nope" })).resolves.toBeTruthy();
   });
 });
+
+describe("audit log: tampered input never reaches the database as a raw error", () => {
+  it("impossible cursors and day filters are refused or ignored cleanly", async () => {
+    const t = await makeTenant(db, "al-tamper");
+    const enc = (ts: string) => Buffer.from(JSON.stringify({ t: ts, i: "00000000-0000-4000-8000-000000000000" })).toString("base64url");
+    for (const ts of ["9999-99-99 99:99:99", "2026-02-31 00:00:00", "2026-06-15 25:61:61", "0000-00-00 00:00:00"]) {
+      await expect(listAuditLog(db, t, { cursor: enc(ts) })).rejects.toMatchObject({ code: "validation" });
+    }
+    await expect(listAuditLog(db, t, { from: "0000-01-01" })).resolves.toBeTruthy();
+    await expect(listAuditLog(db, t, { to: "9999-12-31" })).resolves.toBeTruthy();
+  });
+});

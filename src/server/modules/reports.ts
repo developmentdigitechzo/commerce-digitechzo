@@ -266,7 +266,7 @@ export async function getStoreReport(
         select o.customer_id, o.currency, count(*) as orders, sum(o.total_minor) as value,
                exists (select 1 from orders p where p.tenant_id = ${t} and p.store_id = ${s} and p.customer_id = o.customer_id
                        and p.status <> 'cancelled' and p.placed_at < ${start}) as is_repeat
-        from orders o where ${live} group by o.customer_id, o.currency
+        from orders o where ${live} and o.contact_phone is distinct from 'walk-in' group by o.customer_id, o.currency
       )
       select is_repeat, currency, count(*)::int as customers, sum(orders) as orders, sum(value) as value
       from c group by is_repeat, currency order by is_repeat, currency limit ${cap + 1}`),

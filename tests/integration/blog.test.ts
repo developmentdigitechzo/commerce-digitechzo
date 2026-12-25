@@ -344,3 +344,31 @@ describe("blog: review fixes", () => {
     expect(Date.now() - t0).toBeLessThan(150);
   });
 });
+
+describe("blog: bug-hunt fixes", () => {
+  it("prose with a less-than sign is allowed; real tags are still refused", async () => {
+    const { containsHtml } = await import("@/lib/blog-body");
+    expect(containsHtml("5 < 10 and a < b")).toBe(false);
+    expect(containsHtml("<b>x</b>")).toBe(true);
+    expect(containsHtml("<script>")).toBe(true);
+  });
+  it("a live post cannot be emptied by editing", async () => {
+    const w = await setup("bh5");
+    const p = await createPost(db, w.ctx, w.store.id, { title: "Live", body: "Some text here." });
+    await publishPost(db, w.ctx, w.store.id, p.id);
+    await expect(updatePost(db, w.ctx, w.store.id, p.id, { title: "Live", body: "   " })).rejects.toMatchObject({ code: "validation" });
+  });
+  it("six simultaneous posts with the same title all succeed with distinct addresses", async () => {
+    const w = await setup("bh4");
+    const r = await Promise.allSettled(Array.from({ length: 6 }, () => createPost(db, w.ctx, w.store.id, { title: "Same title", body: "Body text." })));
+    expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(6);
+  });
+  it("public pages beyond the last page show the last page", async () => {
+    const w = await setup("bh7");
+    const p = await createPost(db, w.ctx, w.store.id, { title: "Only", body: "Body text." });
+    await publishPost(db, w.ctx, w.store.id, p.id);
+    const r = await listPublicPosts(db, { id: w.store.id, tenantId: w.store.tenantId, status: "active" } as never, { page: 1_000_000_000 });
+    expect(r.page).toBe(1);
+    expect(r.items).toHaveLength(1);
+  });
+});

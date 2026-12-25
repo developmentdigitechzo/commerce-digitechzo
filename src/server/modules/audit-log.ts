@@ -55,11 +55,22 @@ const PREFIX_RE = /^[a-z0-9_.]{1,40}$/;
 export function encodeCursor(ts: string, id: string): string {
   return Buffer.from(JSON.stringify({ t: ts, i: id }), "utf8").toString("base64url");
 }
+/** The shape check lets impossible dates through ("2026-02-31"); Postgres would then raise a raw error. */
+function validTs(t: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})/.exec(t);
+  if (!m) return false;
+  const [y, mo, d, h, mi, se] = m.slice(1, 7).map(Number) as [number, number, number, number, number, number];
+  if (y < 2000 || y > 2100 || h > 23 || mi > 59 || se > 59) return false;
+  const dt = new Date(Date.UTC(y, mo - 1, d, h, mi, se));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return false;
+  const tz = /([+-])(\d{2})(?::(\d{2}))?$/.exec(t.slice(19));
+  return !tz || (Number(tz[2]) <= 14 && Number(tz[3] ?? 0) <= 59);
+}
 export function decodeCursor(c: string): { t: string; i: string } | null {
   if (c.length > 200) return null;
   try {
     const o = JSON.parse(Buffer.from(c, "base64url").toString("utf8")) as { t?: unknown; i?: unknown };
-    if (typeof o.t === "string" && typeof o.i === "string" && TS_RE.test(o.t) && z.uuid().safeParse(o.i).success) return { t: o.t, i: o.i };
+    if (typeof o.t === "string" && typeof o.i === "string" && TS_RE.test(o.t) && validTs(o.t) && z.uuid().safeParse(o.i).success) return { t: o.t, i: o.i };
   } catch {
     /* fall through */
   }
@@ -73,8 +84,9 @@ export async function listAuditLog(db: Db, ctx: TenantContext, input: AuditFilte
   const actor = input.actor && (input.actor === "system" || input.actor === "api_key" || z.uuid().safeParse(input.actor).success) ? input.actor : null;
   const prefix = (input.actionPrefix ?? "").trim().toLowerCase();
   if (prefix && !PREFIX_RE.test(prefix)) throw new DomainError("validation", "Use letters, numbers, dots and underscores only, for example order. or product.created.");
-  const from = input.from && DAY_RE.test(input.from) && !Number.isNaN(Date.parse(`${input.from}T00:00:00Z`)) ? input.from : null;
-  const to = input.to && DAY_RE.test(input.to) && !Number.isNaN(Date.parse(`${input.to}T00:00:00Z`)) ? input.to : null;
+  const dayOk = (d: string) => DAY_RE.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && d >= "2000-01-01" && d <= "2100-01-01" && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
+  const from = input.from && dayOk(input.from) ? input.from : null;
+  const to = input.to && dayOk(input.to) ? input.to : null;
   if (from && to && from > to) throw new DomainError("validation", "The start date must be on or before the end date.");
   const cursor = input.cursor ? decodeCursor(input.cursor) : null;
   if (input.cursor && !cursor) throw new DomainError("validation", "That page link is not valid. Go back to the newest activity.");

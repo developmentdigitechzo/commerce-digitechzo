@@ -133,7 +133,7 @@ export async function createPost(db: Db, ctx: TenantContext, storeId: string, in
   const cover = await checkCover(db, store, data.coverMediaId);
   const [{ n }] = (await db.select({ n: sql<number>`count(*)::int` }).from(blogPosts).where(and(eq(blogPosts.tenantId, ctx.tenantId), eq(blogPosts.storeId, store.id)))) as [{ n: number }];
   if (n >= MAX_POSTS_PER_STORE) throw new DomainError("limit_reached", `A store can hold ${MAX_POSTS_PER_STORE} posts. Archive or reuse an old one.`);
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 10; attempt++) {
     // An explicit address that is taken is refused; an address derived from the title gets a -2, -3 suffix.
     const slug = explicit ? explicit : await freeSlug(db, store, blogSlugify(data.title));
     if (explicit) {
@@ -162,6 +162,7 @@ export async function updatePost(db: Db, ctx: TenantContext, storeId: string, po
   // Edits to a live post change what shoppers read at once, so they need the same permission as publishing.
   if (current.status === "published") authorize(ctx, "blog.publish");
   const data = parse(input);
+  if (current.status === "published" && (!data.title.trim() || !blogPlainText(data.body).trim())) throw new DomainError("validation", "A published post needs some text. Unpublish it first if you want to empty it.", { body: "Add the post text." });
   const cover = await checkCover(db, store, data.coverMediaId);
   // The address is locked once the post has been published, so a link that was shared never breaks.
   let slug = current.slug;
@@ -223,8 +224,8 @@ export interface PostListRow {
 export async function listPosts(db: Db, ctx: TenantContext, storeId: string, opts: { status?: BlogStatus; page?: number } = {}) {
   const store = await nativeStore(db, ctx, storeId, "blog.write");
   const where = and(eq(blogPosts.tenantId, ctx.tenantId), eq(blogPosts.storeId, store.id), opts.status ? eq(blogPosts.status, opts.status) : undefined);
-  const page = Math.min(Math.max(Math.trunc(opts.page ?? 1) || 1, 1), 200);
   const [{ total }] = (await db.select({ total: sql<number>`count(*)::int` }).from(blogPosts).where(where)) as [{ total: number }];
+  const page = Math.min(Math.max(Math.trunc(opts.page ?? 1) || 1, 1), 200);
   const rows: PostListRow[] = await db
     .select({ id: blogPosts.id, slug: blogPosts.slug, title: blogPosts.title, status: blogPosts.status, origin: blogPosts.origin, publishedAt: blogPosts.publishedAt, updatedAt: blogPosts.updatedAt })
     .from(blogPosts)
@@ -283,8 +284,8 @@ async function cardOf(db: Db, store: StoreRef, p: BlogPost): Promise<PublicPostF
 export async function listPublicPosts(db: Db, store: StoreRef, opts: { page?: number } = {}) {
   if (store.status !== "active") return { items: [] as PublicPostCard[], total: 0, page: 1, totalPages: 1 };
   const where = and(eq(blogPosts.tenantId, store.tenantId), eq(blogPosts.storeId, store.id), eq(blogPosts.status, "published"));
-  const page = Math.min(Math.max(Math.trunc(opts.page ?? 1) || 1, 1), 200);
   const [{ total }] = (await db.select({ total: sql<number>`count(*)::int` }).from(blogPosts).where(where)) as [{ total: number }];
+  const page = Math.min(Math.max(Math.trunc(opts.page ?? 1) || 1, 1), Math.min(200, Math.max(1, Math.ceil(total / BLOG_PAGE_SIZE))));
   const rows = await db.select().from(blogPosts).where(where).orderBy(desc(blogPosts.publishedAt), asc(blogPosts.id)).limit(BLOG_PAGE_SIZE).offset((page - 1) * BLOG_PAGE_SIZE);
   const items = await Promise.all(rows.map(async (r) => {
     const { body: _b, seoTitle: _t, seoDescription: _d, updatedAt: _u, isDraft: _i, ...card } = await cardOf(db, store, r);

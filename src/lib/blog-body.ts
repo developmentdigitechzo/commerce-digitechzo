@@ -23,7 +23,7 @@ export const MAX_LINK_LENGTH = 500;
 
 /** A tag-like sequence: "<b", "</p", "<!--", "<?xml". Plain "<" in prose (for example "a < b") is allowed. */
 export function containsHtml(text: string): boolean {
-  return /<\s*(?:[a-zA-Z]|\/\s*[a-zA-Z]|[!?])/.test(text);
+  return /<(?:[a-zA-Z]|\/\s*[a-zA-Z]|[!?])/.test(text);
 }
 
 function safeHref(raw: string): string | null {

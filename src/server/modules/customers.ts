@@ -32,6 +32,8 @@ export async function listCustomers(db: Db, ctx: TenantContext, storeId: string,
   const where = and(
     eq(storeCustomers.tenantId, ctx.tenantId),
     eq(storeCustomers.storeId, storeId),
+    // The shared "walk-in" record behind anonymous counter bills is not a real customer.
+    sql`${storeCustomers.phone} is distinct from 'walk-in'`,
     pattern ? or(ilike(storeCustomers.name, pattern), ilike(storeCustomers.email, pattern), ilike(storeCustomers.phone, pattern)) : undefined,
   );
   const [{ total } = { total: 0 }] = await db.select({ total: sql<number>`count(*)::int` }).from(storeCustomers).where(where);
