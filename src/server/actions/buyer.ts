@@ -6,7 +6,6 @@
  * action is rate limited (shared across processes when RATE_LIMIT_STORE=database) and returns safe messages.
  */
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/server/db/client";
 import type { Store } from "@/server/db/schema";
@@ -132,10 +131,12 @@ export async function buyerSignInAction(_p: FormState, fd: FormData): Promise<Fo
   } catch (e) {
     return toFormState(e, values);
   }
-  redirect(dest);
+  // No server redirect: on a store's own address the app path differs from the browser path (src/proxy.ts
+  // rewrites it), so the browser navigates itself.
+  return { ok: true, data: { go: dest } };
 }
 
-export async function buyerSignOutAction(fd: FormData): Promise<void> {
+export async function buyerSignOutAction(_p: FormState, fd: FormData): Promise<FormState> {
   let dest = "/";
   try {
     const store = await openStore(str(fd, "slug"));
@@ -146,7 +147,9 @@ export async function buyerSignOutAction(fd: FormData): Promise<void> {
   } catch (e) {
     if (!isDomainError(e)) throw e;
   }
-  redirect(dest);
+  // No server redirect: on a store's own address the app path differs from the browser path (src/proxy.ts
+  // rewrites it), so the browser navigates itself.
+  return { ok: true, data: { go: dest } };
 }
 
 export async function buyerVerifyAction(_p: FormState, fd: FormData): Promise<FormState> {
@@ -161,7 +164,9 @@ export async function buyerVerifyAction(_p: FormState, fd: FormData): Promise<Fo
   } catch (e) {
     return toFormState(e);
   }
-  redirect(dest);
+  // No server redirect: on a store's own address the app path differs from the browser path (src/proxy.ts
+  // rewrites it), so the browser navigates itself.
+  return { ok: true, data: { go: dest } };
 }
 
 const FORGOT_MESSAGE = "If an account exists for that address at this store, we have queued an email with a link to choose a new password. The link works once and expires in 1 hour.";
@@ -197,7 +202,9 @@ export async function buyerResetAction(_p: FormState, fd: FormData): Promise<For
   } catch (e) {
     return toFormState(e);
   }
-  redirect(dest);
+  // No server redirect: on a store's own address the app path differs from the browser path (src/proxy.ts
+  // rewrites it), so the browser navigates itself.
+  return { ok: true, data: { go: dest } };
 }
 
 /* ----------------------------------------------------------------- profile */
@@ -268,7 +275,9 @@ export async function buyerAddressSaveAction(_p: FormState, fd: FormData): Promi
   } catch (e) {
     return toFormState(e, values);
   }
-  redirect(dest);
+  // No server redirect: on a store's own address the app path differs from the browser path (src/proxy.ts
+  // rewrites it), so the browser navigates itself.
+  return { ok: true, data: { go: dest } };
 }
 
 export async function buyerAddressChangeAction(_p: FormState, fd: FormData): Promise<FormState> {

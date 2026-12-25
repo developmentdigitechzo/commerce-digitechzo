@@ -7,7 +7,7 @@
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useId, useState, type ComponentProps, type ReactNode } from "react";
+import { useActionState as useReactActionState, useCallback, useEffect, useId, useState, type ComponentProps, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import { addToCart } from "@/lib/cart-storage";
 import { countryOptions } from "@/lib/locale-options";
@@ -31,6 +31,30 @@ import {
 } from "@/server/actions/buyer";
 
 const initial: FormState = { ok: false };
+
+/**
+ * useActionState plus what the browser must do after a successful action: go to the address the server names
+ * (a full page load, so every part of the page sees the new sign-in state), or re-read the page's saved data.
+ */
+function useActionState(action: (prev: FormState, fd: FormData) => Promise<FormState>, init: FormState) {
+  const router = useRouter();
+  // Navigation starts as soon as the answer arrives: the page may re-render (and drop this form) right after
+  // an action that changes the sign-in cookie, so it cannot wait for an effect.
+  const run = useCallback(
+    async (prev: FormState, fd: FormData) => {
+      const next = await action(prev, fd);
+      if (next.ok && next.data?.go) window.location.assign(next.data.go);
+      return next;
+    },
+    [action],
+  );
+  const result = useReactActionState(run, init);
+  const state = result[0];
+  useEffect(() => {
+    if (state.ok && !state.data?.go) router.refresh();
+  }, [state, router]);
+  return result;
+}
 export const accInput =
   "min-h-12 w-full rounded-sf border border-sf-border bg-sf-bg px-3 text-base text-sf-text placeholder:text-sf-muted aria-[invalid=true]:border-2 aria-[invalid=true]:border-sf-text";
 export const accButton =
@@ -159,8 +183,9 @@ export function VerifyForm({ slug, token }: { slug: string; token: string }) {
 }
 
 export function SignOutButton({ slug }: { slug: string }) {
+  const [, action] = useActionState(buyerSignOutAction, initial);
   return (
-    <form action={buyerSignOutAction}>
+    <form action={action}>
       <Slug slug={slug} />
       <Submit pending="Signing out…" variant="outline">Sign out</Submit>
     </form>

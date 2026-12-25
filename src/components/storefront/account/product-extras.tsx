@@ -12,7 +12,7 @@ import { RecentlyViewed } from "./recently-viewed";
 function Stars({ rating }: { rating: number }) {
   const full = Math.round(rating);
   return (
-    <span className="text-sf-accent" role="img" aria-label={`${rating} out of 5 stars`}>
+    <span className="text-sf-text" role="img" aria-label={`${rating} out of 5 stars`}>
       <span aria-hidden="true">{"★".repeat(full)}<span className="text-sf-border">{"★".repeat(5 - full)}</span></span>
     </span>
   );

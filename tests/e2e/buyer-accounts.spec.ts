@@ -292,7 +292,8 @@ test.describe.serial("shopper account: sign up, confirm, order, wishlist, review
     await expect(page).toHaveURL(/\/products\/handloom-scarf#reviews$/);
     const form = page.getByTestId("review-form");
     await expect(form).toBeVisible();
-    await form.getByText("5", { exact: true }).click();
+    await form.locator("fieldset label").nth(4).click(); // 5 stars
+    await expect(form.locator('input[name="rating"][value="5"]')).toBeChecked();
     await form.getByLabel("Your review (optional)").fill("Soft, warm and exactly as described.");
     await form.getByRole("button", { name: "Send review" }).click();
     await expect(page.getByTestId("form-ok")).toContainText("appears here once the store approves it");
