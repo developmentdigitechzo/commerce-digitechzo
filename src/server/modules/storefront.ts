@@ -9,6 +9,8 @@
  * DTOs deliberately carry no tenant/store ids, no timestamps, no SKUs and no stock counts beyond a label
  * ("In stock" / "Only N left" when N <= 5 / "Sold out").
  */
+import { publicImagesByProduct, type PublicImage } from "./media";
+import { getPublicProductExtras, type PublicProductExtras } from "./product-studio";
 import { and, asc, desc, eq, ilike, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "@/server/db/factory";
 import { categories, inventoryLevels, products, storePages, storeThemes, variants, type Store } from "@/server/db/schema";
@@ -39,6 +41,8 @@ export interface PublicProductCard {
   hasPriceRange: boolean;
   availability: Availability;
   stockLabel: string;
+  /** Main product photo, when the merchant added one. Null means the typographic placeholder is shown. */
+  image?: PublicImage | null;
 }
 
 export interface PublicVariant {
@@ -64,6 +68,10 @@ export interface PublicProduct {
   maxPriceMinor: number;
   availability: Availability;
   stockLabel: string;
+  /** Product photos, main one first. Empty means the typographic placeholder is shown. */
+  images?: PublicImage[];
+  /** Merchant-confirmed attributes, features and size guide (never AI-invented facts). */
+  extras?: PublicProductExtras | null;
 }
 
 export interface PublicProductPage {
@@ -184,6 +192,7 @@ export async function listPublicProducts(db: Db, store: PublicStoreRef, opts: Li
       ? []
       : await db
           .select({
+            id: products.id,
             slug: products.slug,
             name: products.name,
             currency: products.currency,
@@ -205,6 +214,7 @@ export async function listPublicProducts(db: Db, store: PublicStoreRef, opts: Li
           .limit(pageSize)
           .offset((page - 1) * pageSize);
 
+  const mainImages = await publicImagesByProduct(db, store, rows.map((r) => r.id), { primaryOnly: true });
   const items: PublicProductCard[] = rows.map((r) => {
     const av = availabilityOf(r.anyAvailable, r.anyUnbounded, r.trackedOnHand);
     return {
@@ -216,6 +226,7 @@ export async function listPublicProducts(db: Db, store: PublicStoreRef, opts: Li
       hasPriceRange: r.maxPrice !== r.minPrice,
       availability: av.a,
       stockLabel: stockLabel(av.a, av.left),
+      image: mainImages.get(r.id)?.[0] ?? null,
     };
   });
   return { items, total, page, pageSize, totalPages };
@@ -283,7 +294,10 @@ export async function getPublicProduct(db: Db, store: PublicStoreRef, productSlu
   });
   const prices = outVariants.map((v) => v.priceMinor);
   const overall = availabilityOf(anyAvailable, anyUnbounded, tracked);
+  const [imageMap, extras] = await Promise.all([publicImagesByProduct(db, store, [p.id]), getPublicProductExtras(db, store, p.id)]);
   return {
+    images: imageMap.get(p.id) ?? [],
+    extras,
     slug: p.slug,
     name: p.name,
     description: p.description,

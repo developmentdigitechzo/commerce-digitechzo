@@ -700,7 +700,9 @@ export async function upsertProducts(db: Db | Tx, tenantId: string, storeId: str
         syncedAt: now,
       },
       // Never let an older copy (a slow import page, a late webhook) overwrite a newer one.
-      setWhere: sql`${connectorProducts.externalModifiedAt} is null or excluded.external_modified_at is null or excluded.external_modified_at >= ${connectorProducts.externalModifiedAt}`,
+      // A deleted product only comes back from a copy that was modified AFTER the deletion (a replayed old body must not resurrect it).
+      setWhere: sql`(${connectorProducts.externalModifiedAt} is null or excluded.external_modified_at is null or excluded.external_modified_at >= ${connectorProducts.externalModifiedAt})
+        and (${connectorProducts.deletedAt} is null or excluded.external_modified_at > ${connectorProducts.deletedAt})`,
     });
 }
 

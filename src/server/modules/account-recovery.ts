@@ -35,16 +35,22 @@ const INVALID_VERIFY = "This verification link is invalid or has expired. Reques
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /** Revokes older unused tokens of this kind and returns how many tokens were created within the window. */
-async function supersedeAndCount(tx: Tx, userId: string, purpose: AuthTokenPurpose, windowMs: number, now: Date): Promise<number> {
+async function countRecent(tx: Tx, userId: string, purpose: AuthTokenPurpose, windowMs: number, now: Date): Promise<number> {
   const [counted] = await tx
     .select({ n: sql<number>`count(*)::int` })
     .from(authTokens)
     .where(and(eq(authTokens.userId, userId), eq(authTokens.purpose, purpose), gt(authTokens.createdAt, new Date(now.getTime() - windowMs))));
+  return counted?.n ?? 0;
+}
+
+/** Retires older unused tokens. Call it only when a NEW token is about to be issued, never on a refused request. */
+async function supersedeAndCount(tx: Tx, userId: string, purpose: AuthTokenPurpose, windowMs: number, now: Date): Promise<number> {
+  const before = await countRecent(tx, userId, purpose, windowMs, now);
   await tx
     .update(authTokens)
     .set({ usedAt: now })
     .where(and(eq(authTokens.userId, userId), eq(authTokens.purpose, purpose), isNull(authTokens.usedAt)));
-  return counted?.n ?? 0;
+  return before;
 }
 
 async function tenantIdsOf(db: Pick<Db, "select">, userId: string): Promise<string[]> {
@@ -143,8 +149,9 @@ export async function requestPasswordReset(db: Db, emailInput: string, now = new
     return;
   }
   await db.transaction(async (tx) => {
-    const recent = await supersedeAndCount(tx, user.id, "password_reset", 60 * 60 * 1000, now);
-    if (recent >= RESET_MAX_PER_HOUR) return; // silently bounded: same response, no new mail
+    // Count BEFORE retiring anything: a refused request must not kill the victim's live link (reset-blocking attack).
+    if ((await countRecent(tx, user.id, "password_reset", 60 * 60 * 1000, now)) >= RESET_MAX_PER_HOUR) return; // same response, no new mail
+    await supersedeAndCount(tx, user.id, "password_reset", 60 * 60 * 1000, now);
     const [row] = await tx
       .insert(authTokens)
       .values({ userId: user.id, purpose: "password_reset", tokenHash: sha256(token), email: user.email, expiresAt: new Date(now.getTime() + RESET_TTL_MS) })

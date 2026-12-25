@@ -1,5 +1,5 @@
 {
-  "id": "c7d3c810-20d0-4107-acb2-dc7f40ca90df",
+  "id": "47b57e15-8cd6-4258-8a89-26157a2b0010",
   "prevId": "ac8c2a81-3a82-4a99-a98a-ce858101ca54",
   "version": "7",
   "dialect": "postgresql",
@@ -1719,18 +1719,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "hsn_code": {
-          "name": "hsn_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tax_rate_bp": {
-          "name": "tax_rate_bp",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
         "archived_at": {
           "name": "archived_at",
           "type": "timestamp with time zone",
@@ -1791,12 +1779,7 @@
         }
       },
       "policies": {},
-      "checkConstraints": {
-        "categories_tax_rate": {
-          "name": "categories_tax_rate",
-          "value": "\"categories\".\"tax_rate_bp\" is null or \"categories\".\"tax_rate_bp\" between 0 and 10000"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.inventory_levels": {
@@ -1972,18 +1955,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "hsn_code": {
-          "name": "hsn_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tax_rate_bp": {
-          "name": "tax_rate_bp",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2084,10 +2055,6 @@
       },
       "policies": {},
       "checkConstraints": {
-        "products_tax_rate": {
-          "name": "products_tax_rate",
-          "value": "\"products\".\"tax_rate_bp\" is null or \"products\".\"tax_rate_bp\" between 0 and 10000"
-        },
         "products_price_non_negative": {
           "name": "products_price_non_negative",
           "value": "\"products\".\"base_price_minor\" >= 0"
@@ -2338,12 +2305,6 @@
           "notNull": true,
           "default": true
         },
-        "weight_grams": {
-          "name": "weight_grams",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
         "archived_at": {
           "name": "archived_at",
           "type": "timestamp with time zone",
@@ -2450,10 +2411,6 @@
       },
       "policies": {},
       "checkConstraints": {
-        "variants_weight_positive": {
-          "name": "variants_weight_positive",
-          "value": "\"variants\".\"weight_grams\" is null or \"variants\".\"weight_grams\" between 1 and 1000000"
-        },
         "variants_price_non_negative": {
           "name": "variants_price_non_negative",
           "value": "\"variants\".\"price_override_minor\" is null or \"variants\".\"price_override_minor\" >= 0"
@@ -3739,33 +3696,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "discount_minor": {
-          "name": "discount_minor",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "tax_minor": {
-          "name": "tax_minor",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "tax_rate_bp": {
-          "name": "tax_rate_bp",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "hsn_code": {
-          "name": "hsn_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3880,23 +3810,10 @@
             "order_id",
             "variant_id"
           ]
-        },
-        "order_items_tenant_store_id_key": {
-          "name": "order_items_tenant_store_id_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "store_id",
-            "id"
-          ]
         }
       },
       "policies": {},
       "checkConstraints": {
-        "order_items_discount": {
-          "name": "order_items_discount",
-          "value": "\"order_items\".\"discount_minor\" between 0 and \"order_items\".\"line_total_minor\" and \"order_items\".\"tax_minor\" >= 0"
-        },
         "order_items_amounts": {
           "name": "order_items_amounts",
           "value": "\"order_items\".\"quantity\" > 0 and \"order_items\".\"unit_price_minor\" >= 0 and \"order_items\".\"line_total_minor\"::bigint = \"order_items\".\"unit_price_minor\"::bigint * \"order_items\".\"quantity\"::bigint"
@@ -4045,95 +3962,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "discount_minor": {
-          "name": "discount_minor",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "discount_code": {
-          "name": "discount_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cod_fee_minor": {
-          "name": "cod_fee_minor",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "shipping_method": {
-          "name": "shipping_method",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "refunded_minor": {
-          "name": "refunded_minor",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "invoice_number": {
-          "name": "invoice_number",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "invoiced_at": {
-          "name": "invoiced_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "invoice_seller": {
-          "name": "invoice_seller",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "carrier": {
-          "name": "carrier",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tracking_number": {
-          "name": "tracking_number",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tracking_url": {
-          "name": "tracking_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'storefront'"
-        },
-        "created_by_user_id": {
-          "name": "created_by_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tags": {
-          "name": "tags",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
         "attention_reason": {
           "name": "attention_reason",
           "type": "text",
@@ -4239,28 +4067,6 @@
           ],
           "isUnique": false,
           "where": "\"orders\".\"status\" = 'placed' and \"orders\".\"payment_status\" = 'awaiting_payment'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "orders_store_invoice_key": {
-          "name": "orders_store_invoice_key",
-          "columns": [
-            {
-              "expression": "store_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "invoice_number",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"orders\".\"invoice_number\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -4432,15 +4238,7 @@
         },
         "orders_total_matches": {
           "name": "orders_total_matches",
-          "value": "\"orders\".\"total_minor\"::bigint = \"orders\".\"subtotal_minor\"::bigint - \"orders\".\"discount_minor\"::bigint + \"orders\".\"shipping_minor\"::bigint + (case when \"orders\".\"tax_inclusive\" then 0 else \"orders\".\"tax_minor\"::bigint end)"
-        },
-        "orders_extra_amounts": {
-          "name": "orders_extra_amounts",
-          "value": "\"orders\".\"discount_minor\" between 0 and \"orders\".\"subtotal_minor\" and \"orders\".\"cod_fee_minor\" between 0 and \"orders\".\"shipping_minor\" and \"orders\".\"refunded_minor\" between 0 and \"orders\".\"total_minor\""
-        },
-        "orders_source": {
-          "name": "orders_source",
-          "value": "\"orders\".\"source\" in ('storefront', 'manual')"
+          "value": "\"orders\".\"total_minor\"::bigint = \"orders\".\"subtotal_minor\"::bigint + \"orders\".\"shipping_minor\"::bigint + (case when \"orders\".\"tax_inclusive\" then 0 else \"orders\".\"tax_minor\"::bigint end)"
         },
         "orders_contact": {
           "name": "orders_contact",
@@ -4737,76 +4535,6 @@
           "notNull": true,
           "default": 1001
         },
-        "tax_mode": {
-          "name": "tax_mode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'simple'"
-        },
-        "origin_state": {
-          "name": "origin_state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "shipping_taxable": {
-          "name": "shipping_taxable",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "seller_legal_name": {
-          "name": "seller_legal_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "seller_address": {
-          "name": "seller_address",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "seller_tax_id": {
-          "name": "seller_tax_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "seller_tax_id_label": {
-          "name": "seller_tax_id_label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "return_window_days": {
-          "name": "return_window_days",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "next_invoice_number": {
-          "name": "next_invoice_number",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "pickup_enabled": {
-          "name": "pickup_enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "pickup_instructions": {
-          "name": "pickup_instructions",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -4860,14 +4588,6 @@
         "store_commerce_settings_tax": {
           "name": "store_commerce_settings_tax",
           "value": "\"store_commerce_settings\".\"tax_rate_bp\" between 0 and 10000"
-        },
-        "store_commerce_settings_tax_mode": {
-          "name": "store_commerce_settings_tax_mode",
-          "value": "\"store_commerce_settings\".\"tax_mode\" in ('simple', 'gst_india')"
-        },
-        "store_commerce_settings_return_window": {
-          "name": "store_commerce_settings_return_window",
-          "value": "\"store_commerce_settings\".\"return_window_days\" is null or \"store_commerce_settings\".\"return_window_days\" between 1 and 365"
         },
         "store_commerce_settings_expiry": {
           "name": "store_commerce_settings_expiry",
@@ -7989,1783 +7709,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.discount_redemptions": {
-      "name": "discount_redemptions",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "discount_id": {
-          "name": "discount_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "order_id": {
-          "name": "order_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "contact_email": {
-          "name": "contact_email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "contact_phone": {
-          "name": "contact_phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "amount_minor": {
-          "name": "amount_minor",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "released_at": {
-          "name": "released_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "discount_redemptions_discount_idx": {
-          "name": "discount_redemptions_discount_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "store_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "discount_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "discount_redemptions_store_fk": {
-          "name": "discount_redemptions_store_fk",
-          "tableFrom": "discount_redemptions",
-          "tableTo": "stores",
-          "columnsFrom": [
-            "tenant_id",
-            "store_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "discount_redemptions_discount_fk": {
-          "name": "discount_redemptions_discount_fk",
-          "tableFrom": "discount_redemptions",
-          "tableTo": "discounts",
-          "columnsFrom": [
-            "tenant_id",
-            "store_id",
-            "discount_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "store_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "discount_redemptions_order_fk": {
-          "name": "discount_redemptions_order_fk",
-          "tableFrom": "discount_redemptions",
-          "tableTo": "orders",
-          "columnsFrom": [
-            "tenant_id",
-            "store_id",
-            "order_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "store_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "discount_redemptions_order_key": {
-          "name": "discount_redemptions_order_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "order_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "discount_redemptions_amount": {
-          "name": "discount_redemptions_amount",
-          "value": "\"discount_redemptions\".\"amount_minor\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.discount_targets": {
-      "name": "discount_targets",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "discount_id": {
-          "name": "discount_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "product_id": {
-          "name": "product_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "category_id": {
-          "name": "category_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "discount_targets_discount_idx": {
-          "name": "discount_targets_discount_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "store_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "discount_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "discount_targets_store_fk": {
-          "name": "discount_targets_store_fk",
-          "tableFrom": "discount_targets",
-          "tableTo": "stores",
-          "columnsFrom": [
-            "tenant_id",
-            "store_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "discount_targets_discount_fk": {
-          "name": "discount_targets_discount_fk",
-          "tableFrom": "discount_targets",
-          "tableTo": "discounts",
-          "columnsFrom": [
-            "tenant_id",
-            "store_id",
-            "discount_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "store_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "discount_targets_product_fk": {
-          "name": "discount_targets_product_fk",
-          "tableFrom": "discount_targets",
-          "tableTo": "products",
-          "columnsFrom": [
-            "tenant_id",
-            "store_id",
-            "product_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "store_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "discount_targets_category_fk": {
-          "name": "discount_targets_category_fk",
-          "tableFrom": "discount_targets",
-          "tableTo": "categories",
-          "columnsFrom": [
-            "tenant_id",
-            "store_id",
-            "category_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "store_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "discount_targets_one": {
-          "name": "discount_targets_one",
-          "value": "(\"discount_targets\".\"product_id\" is null) <> (\"discount_targets\".\"category_id\" is null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.discounts": {
-      "name": "discounts",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "code": {
-          "name": "code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "type": {
-          "name": "type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "value": {
-          "name": "value",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "min_order_minor": {
-          "name": "min_order_minor",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "starts_at": {
-          "name": "starts_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ends_at": {
-          "name": "ends_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "usage_limit": {
-          "name": "usage_limit",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "per_customer_limit": {
-          "name": "per_customer_limit",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "applies_to": {
-          "name": "applies_to",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'all'"
-        },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "used_count": {
-          "name": "used_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "discounts_store_fk": {
-          "name": "discounts_store_fk",
-          "tableFrom": "discounts",
-          "tableTo": "stores",
-          "columnsFrom": [
-            "tenant_id",
-            "store_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "discounts_tenant_store_id_key": {
-          "name": "discounts_tenant_store_id_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "store_id",
-            "id"
-          ]
-        },
-        "discounts_store_code_key": {
-          "name": "discounts_store_code_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "store_id",
-            "code"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "discounts_type": {
-          "name": "discounts_type",
-          "value": "\"discounts\".\"type\" in ('percentage', 'fixed')"
-        },
-        "discounts_applies_to": {
-          "name": "discounts_applies_to",
-          "value": "\"discounts\".\"applies_to\" in ('all', 'products', 'categories')"
-        },
-        "discounts_value": {
-          "name": "discounts_value",
-          "value": "\"discounts\".\"value\" > 0 and (\"discounts\".\"type\" <> 'percentage' or \"discounts\".\"value\" <= 10000)"
-        },
-        "discounts_limits": {
-          "name": "discounts_limits",
-          "value": "\"discounts\".\"min_order_minor\" >= 0 and (\"discounts\".\"usage_limit\" is null or \"discounts\".\"usage_limit\" > 0) and (\"discounts\".\"per_customer_limit\" is null or \"discounts\".\"per_customer_limit\" > 0) and \"discounts\".\"used_count\" >= 0 and (\"discounts\".\"usage_limit\" is null or \"discounts\".\"used_count\" <= \"discounts\".\"usage_limit\")"
-        },
-        "discounts_window": {
-          "name": "discounts_window",
-          "value": "\"discounts\".\"starts_at\" is null or \"discounts\".\"ends_at\" is null or \"discounts\".\"ends_at\" > \"discounts\".\"starts_at\""
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.order_notes": {
-      "name": "order_notes",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "order_id": {
-          "name": "order_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "body": {
-          "name": "body",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "author_user_id": {
-          "name": "author_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "order_notes_order_idx": {
-          "name": "order_notes_order_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "store_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "order_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "order_notes_store_fk": {
-          "name": "order_notes_store_fk",
-          "tableFrom": "order_notes",
-          "tableTo": "stores",
-          "columnsFrom": [
-            "tenant_id",
-            "store_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "order_notes_order_fk": {
-          "name": "order_notes_order_fk",
-          "tableFrom": "order_notes",
-          "tableTo": "orders",
-          "columnsFrom": [
-            "tenant_id",
-            "store_id",
-            "order_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "store_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.order_return_items": {
-      "name": "order_return_items",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "return_id": {
-          "name": "return_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "order_item_id": {
-          "name": "order_item_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "quantity": {
-          "name": "quantity",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "restock_action": {
-          "name": "restock_action",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "order_return_items_return_idx": {
-          "name": "order_return_items_return_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "store_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "return_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "order_return_items_store_fk": {
-          "name": "order_return_items_store_fk",
-          "tableFrom": "order_return_items",
-          "tableTo": "stores",
-          "columnsFrom": [
-            "tenant_id",
-            "store_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "order_return_items_return_fk": {
-          "name": "order_return_items_return_fk",
-          "tableFrom": "order_return_items",
-          "tableTo": "order_returns",
-          "columnsFrom": [
-            "tenant_id",
-            "store_id",
-            "return_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "store_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "order_return_items_item_fk": {
-          "name": "order_return_items_item_fk",
-          "tableFrom": "order_return_items",
-          "tableTo": "order_items",
-          "columnsFrom": [
-            "tenant_id",
-            "store_id",
-            "order_item_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "store_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "order_return_items_return_item_key": {
-          "name": "order_return_items_return_item_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "return_id",
-            "order_item_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "order_return_items_quantity": {
-          "name": "order_return_items_quantity",
-          "value": "\"order_return_items\".\"quantity\" > 0"
-        },
-        "order_return_items_restock": {
-          "name": "order_return_items_restock",
-          "value": "\"order_return_items\".\"restock_action\" is null or \"order_return_items\".\"restock_action\" in ('restock', 'write_off')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.order_returns": {
-      "name": "order_returns",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "order_id": {
-          "name": "order_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'requested'"
-        },
-        "resolution": {
-          "name": "resolution",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "merchant_note": {
-          "name": "merchant_note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "requested_by": {
-          "name": "requested_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "idempotency_key": {
-          "name": "idempotency_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "refund_minor": {
-          "name": "refund_minor",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "decided_at": {
-          "name": "decided_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "received_at": {
-          "name": "received_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "closed_at": {
-          "name": "closed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "order_returns_order_idx": {
-          "name": "order_returns_order_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "store_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "order_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "order_returns_store_status_idx": {
-          "name": "order_returns_store_status_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "store_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "order_returns_store_fk": {
-          "name": "order_returns_store_fk",
-          "tableFrom": "order_returns",
-          "tableTo": "stores",
-          "columnsFrom": [
-            "tenant_id",
-            "store_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "order_returns_order_fk": {
-          "name": "order_returns_order_fk",
-          "tableFrom": "order_returns",
-          "tableTo": "orders",
-          "columnsFrom": [
-            "tenant_id",
-            "store_id",
-            "order_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "store_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "order_returns_tenant_store_id_key": {
-          "name": "order_returns_tenant_store_id_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "store_id",
-            "id"
-          ]
-        },
-        "order_returns_store_idempotency_key": {
-          "name": "order_returns_store_idempotency_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "store_id",
-            "idempotency_key"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "order_returns_status": {
-          "name": "order_returns_status",
-          "value": "\"order_returns\".\"status\" in ('requested', 'approved', 'rejected', 'received', 'refunded', 'exchanged')"
-        },
-        "order_returns_resolution": {
-          "name": "order_returns_resolution",
-          "value": "\"order_returns\".\"resolution\" in ('refund', 'exchange')"
-        },
-        "order_returns_refund": {
-          "name": "order_returns_refund",
-          "value": "\"order_returns\".\"refund_minor\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.order_tax_lines": {
-      "name": "order_tax_lines",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "order_id": {
-          "name": "order_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "order_item_id": {
-          "name": "order_item_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "label": {
-          "name": "label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "rate_ppm": {
-          "name": "rate_ppm",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "base_minor": {
-          "name": "base_minor",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "amount_minor": {
-          "name": "amount_minor",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "order_tax_lines_order_idx": {
-          "name": "order_tax_lines_order_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "store_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "order_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "order_tax_lines_store_fk": {
-          "name": "order_tax_lines_store_fk",
-          "tableFrom": "order_tax_lines",
-          "tableTo": "stores",
-          "columnsFrom": [
-            "tenant_id",
-            "store_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "order_tax_lines_order_fk": {
-          "name": "order_tax_lines_order_fk",
-          "tableFrom": "order_tax_lines",
-          "tableTo": "orders",
-          "columnsFrom": [
-            "tenant_id",
-            "store_id",
-            "order_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "store_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "order_tax_lines_item_fk": {
-          "name": "order_tax_lines_item_fk",
-          "tableFrom": "order_tax_lines",
-          "tableTo": "order_items",
-          "columnsFrom": [
-            "tenant_id",
-            "store_id",
-            "order_item_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "store_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "order_tax_lines_amounts": {
-          "name": "order_tax_lines_amounts",
-          "value": "\"order_tax_lines\".\"rate_ppm\" between 0 and 1000000 and \"order_tax_lines\".\"base_minor\" >= 0 and \"order_tax_lines\".\"amount_minor\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.refunds": {
-      "name": "refunds",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "order_id": {
-          "name": "order_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "return_id": {
-          "name": "return_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "amount_minor": {
-          "name": "amount_minor",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "currency": {
-          "name": "currency",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'recorded'"
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "idempotency_key": {
-          "name": "idempotency_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_by_user_id": {
-          "name": "created_by_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "refunds_order_idx": {
-          "name": "refunds_order_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "store_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "order_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "refunds_store_fk": {
-          "name": "refunds_store_fk",
-          "tableFrom": "refunds",
-          "tableTo": "stores",
-          "columnsFrom": [
-            "tenant_id",
-            "store_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "refunds_order_fk": {
-          "name": "refunds_order_fk",
-          "tableFrom": "refunds",
-          "tableTo": "orders",
-          "columnsFrom": [
-            "tenant_id",
-            "store_id",
-            "order_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "store_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "refunds_return_fk": {
-          "name": "refunds_return_fk",
-          "tableFrom": "refunds",
-          "tableTo": "order_returns",
-          "columnsFrom": [
-            "tenant_id",
-            "store_id",
-            "return_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "store_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "refunds_store_idempotency_key": {
-          "name": "refunds_store_idempotency_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "store_id",
-            "idempotency_key"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "refunds_amount": {
-          "name": "refunds_amount",
-          "value": "\"refunds\".\"amount_minor\" > 0"
-        },
-        "refunds_status": {
-          "name": "refunds_status",
-          "value": "\"refunds\".\"status\" in ('recorded', 'sent')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.shipping_rates": {
-      "name": "shipping_rates",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "zone_id": {
-          "name": "zone_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "type": {
-          "name": "type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "price_minor": {
-          "name": "price_minor",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "free_over_minor": {
-          "name": "free_over_minor",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "weight_tiers": {
-          "name": "weight_tiers",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "cod_fee_minor": {
-          "name": "cod_fee_minor",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "eta_text": {
-          "name": "eta_text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "shipping_rates_zone_idx": {
-          "name": "shipping_rates_zone_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "store_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "zone_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "shipping_rates_store_fk": {
-          "name": "shipping_rates_store_fk",
-          "tableFrom": "shipping_rates",
-          "tableTo": "stores",
-          "columnsFrom": [
-            "tenant_id",
-            "store_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "shipping_rates_zone_fk": {
-          "name": "shipping_rates_zone_fk",
-          "tableFrom": "shipping_rates",
-          "tableTo": "shipping_zones",
-          "columnsFrom": [
-            "tenant_id",
-            "store_id",
-            "zone_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "store_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "shipping_rates_tenant_store_id_key": {
-          "name": "shipping_rates_tenant_store_id_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "store_id",
-            "id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "shipping_rates_type": {
-          "name": "shipping_rates_type",
-          "value": "\"shipping_rates\".\"type\" in ('flat', 'weight')"
-        },
-        "shipping_rates_amounts": {
-          "name": "shipping_rates_amounts",
-          "value": "\"shipping_rates\".\"price_minor\" >= 0 and \"shipping_rates\".\"cod_fee_minor\" >= 0 and (\"shipping_rates\".\"free_over_minor\" is null or \"shipping_rates\".\"free_over_minor\" > 0)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.shipping_zones": {
-      "name": "shipping_zones",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "countries": {
-          "name": "countries",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "states": {
-          "name": "states",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "postal_prefixes": {
-          "name": "postal_prefixes",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "shipping_zones_store_idx": {
-          "name": "shipping_zones_store_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "store_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "shipping_zones_store_fk": {
-          "name": "shipping_zones_store_fk",
-          "tableFrom": "shipping_zones",
-          "tableTo": "stores",
-          "columnsFrom": [
-            "tenant_id",
-            "store_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "shipping_zones_tenant_store_id_key": {
-          "name": "shipping_zones_tenant_store_id_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "store_id",
-            "id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.tax_rates": {
-      "name": "tax_rates",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "country": {
-          "name": "country",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "region": {
-          "name": "region",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "label": {
-          "name": "label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "rate_bp": {
-          "name": "rate_bp",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "tax_rates_store_fk": {
-          "name": "tax_rates_store_fk",
-          "tableFrom": "tax_rates",
-          "tableTo": "stores",
-          "columnsFrom": [
-            "tenant_id",
-            "store_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "tax_rates_store_region_key": {
-          "name": "tax_rates_store_region_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "store_id",
-            "country",
-            "region"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "tax_rates_rate": {
-          "name": "tax_rates_rate",
-          "value": "\"tax_rates\".\"rate_bp\" between 0 and 10000"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.connector_categories": {
       "name": "connector_categories",
       "schema": "",
@@ -10652,6 +8595,568 @@
           ]
         }
       },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.assistant_ai_settings": {
+      "name": "assistant_ai_settings",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider_type": {
+          "name": "provider_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "base_url": {
+          "name": "base_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "key_ciphertext": {
+          "name": "key_ciphertext",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key_last4": {
+          "name": "key_last4",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "last_test_result": {
+          "name": "last_test_result",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_tested_at": {
+          "name": "last_tested_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "assistant_ai_settings_tenant_id_tenants_id_fk": {
+          "name": "assistant_ai_settings_tenant_id_tenants_id_fk",
+          "tableFrom": "assistant_ai_settings",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "assistant_ai_settings_tenant_key": {
+          "name": "assistant_ai_settings_tenant_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.assistant_conversations": {
+      "name": "assistant_conversations",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "store_id": {
+          "name": "store_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "state": {
+          "name": "state",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "assistant_conversations_owner_idx": {
+          "name": "assistant_conversations_owner_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "updated_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "assistant_conversations_tenant_id_tenants_id_fk": {
+          "name": "assistant_conversations_tenant_id_tenants_id_fk",
+          "tableFrom": "assistant_conversations",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "assistant_conversations_user_id_users_id_fk": {
+          "name": "assistant_conversations_user_id_users_id_fk",
+          "tableFrom": "assistant_conversations",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "assistant_conversations_store_fk": {
+          "name": "assistant_conversations_store_fk",
+          "tableFrom": "assistant_conversations",
+          "tableTo": "stores",
+          "columnsFrom": [
+            "tenant_id",
+            "store_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "assistant_conversations_tenant_id_id_key": {
+          "name": "assistant_conversations_tenant_id_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.assistant_messages": {
+      "name": "assistant_messages",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "conversation_id": {
+          "name": "conversation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "text": {
+          "name": "text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tool_name": {
+          "name": "tool_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "result": {
+          "name": "result",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "client_message_id": {
+          "name": "client_message_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reply_to": {
+          "name": "reply_to",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "assistant_messages_conversation_idx": {
+          "name": "assistant_messages_conversation_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "conversation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "assistant_messages_conversation_fk": {
+          "name": "assistant_messages_conversation_fk",
+          "tableFrom": "assistant_messages",
+          "tableTo": "assistant_conversations",
+          "columnsFrom": [
+            "tenant_id",
+            "conversation_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "assistant_messages_client_id_key": {
+          "name": "assistant_messages_client_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "conversation_id",
+            "client_message_id"
+          ]
+        },
+        "assistant_messages_reply_key": {
+          "name": "assistant_messages_reply_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "conversation_id",
+            "reply_to"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.assistant_pending_actions": {
+      "name": "assistant_pending_actions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "conversation_id": {
+          "name": "conversation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "store_id": {
+          "name": "store_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "action_name": {
+          "name": "action_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "input": {
+          "name": "input",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "card": {
+          "name": "card",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "consumed_at": {
+          "name": "consumed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "assistant_pending_owner_idx": {
+          "name": "assistant_pending_owner_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "conversation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "assistant_pending_actions_user_id_users_id_fk": {
+          "name": "assistant_pending_actions_user_id_users_id_fk",
+          "tableFrom": "assistant_pending_actions",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "assistant_pending_conversation_fk": {
+          "name": "assistant_pending_conversation_fk",
+          "tableFrom": "assistant_pending_actions",
+          "tableTo": "assistant_conversations",
+          "columnsFrom": [
+            "tenant_id",
+            "conversation_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "assistant_pending_store_fk": {
+          "name": "assistant_pending_store_fk",
+          "tableFrom": "assistant_pending_actions",
+          "tableTo": "stores",
+          "columnsFrom": [
+            "tenant_id",
+            "store_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

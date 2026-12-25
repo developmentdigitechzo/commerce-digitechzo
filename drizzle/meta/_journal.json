@@ -180,8 +180,22 @@
     {
       "idx": 25,
       "version": "7",
-      "when": 1797871442029,
-      "tag": "0025_commerce_essentials",
+      "when": 1797871504098,
+      "tag": "0025_assistant",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798182931518,
+      "tag": "0026_media_studio",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798183061745,
+      "tag": "0027_commerce_essentials",
       "breakpoints": true
     }
   ]

@@ -28,7 +28,7 @@ import { authorize, type TenantContext } from "@/server/tenancy/permissions";
 import { recordAudit } from "./audit";
 import { DomainError } from "./errors";
 import { getStore } from "./stores";
-import { visibleText, zodFieldErrors } from "./validation";
+import { noControlChars, visibleText, zodFieldErrors } from "./validation";
 
 /* ------------------------------------------------------------ validation */
 
@@ -65,12 +65,12 @@ const skuSchema = z
   .regex(/^[A-Z0-9][A-Z0-9._-]{0,63}$/, "SKU: 1–64 letters, numbers, dot, dash or underscore.");
 
 const optionValuesSchema = z
-  .record(z.string().trim().min(1).max(30), z.string().trim().min(1, "Option value is required.").max(60))
+  .record(z.string().trim().min(1).max(30), z.string().trim().min(1, "Option value is required.").max(60).refine(noControlChars, "Remove control characters from this text."))
   .refine((o) => Object.keys(o).length <= 5, "At most 5 options per variant.");
 
 const uuidSchema = z.uuid();
 const productStatusSchema = z.enum(["draft", "active", "archived"]);
-const description = z.string().trim().max(5000, "Description is too long.");
+const description = z.string().trim().max(5000, "Description is too long.").refine(noControlChars, "Remove control characters from this text.");
 
 /** Tax classification code (HSN/SAC in India): digits only, as printed on invoices. */
 const hsnCode = z.string().trim().regex(/^[0-9]{2,8}$/, "Use 2 to 8 digits.").nullable().optional();
@@ -121,7 +121,7 @@ const adjustInput = z.object({
     .refine((n) => n !== 0, "Quantity cannot be zero.")
     .refine((n) => Math.abs(n) <= 1_000_000, "Quantity is too large."),
   reason: z.enum(stockReasons, { error: "Choose a reason." }),
-  note: z.string().trim().max(300, "Note is too long.").optional(),
+  note: z.string().trim().max(300, "Note is too long.").refine(noControlChars, "Remove control characters from this text.").optional(),
 });
 export type AdjustStockInput = z.input<typeof adjustInput>;
 

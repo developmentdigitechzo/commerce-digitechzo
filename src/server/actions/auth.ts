@@ -21,7 +21,9 @@ async function throttle(email: string | undefined) {
   const emailKey = (email ?? "").trim().toLowerCase();
   const ipOk = await authLimiters.perIp.takeAsync(`ip:${ip}`);
   const emailOk = emailKey ? await authLimiters.perEmail.takeAsync(`${ip}|${emailKey}`) : true;
-  if (!ipOk || !emailOk) {
+  // Per-account bucket too: guessing one password from many addresses must still be throttled.
+  const accountOk = emailKey ? await authLimiters.perAccount.takeAsync(`acct:${emailKey}`) : true;
+  if (!ipOk || !emailOk || !accountOk) {
     throw new DomainError("rate_limited", "Too many attempts. Please wait a minute and try again.");
   }
 }

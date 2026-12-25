@@ -37,6 +37,7 @@ Environment: copy `.env.example` to `.env.local`. `DATABASE_URL` (empty = PGlite
 | `src/server/auth/session.ts` | Cookie session helpers (`requireContext`) |
 | `src/server/security/` | `crypto.ts` (scrypt, sha256, tokens), `rate-limit.ts` (in-process token bucket) |
 | `src/server/ai/` | AI gateway: `service`, `router`, `pricing`, `redact`, `types`, `providers/fake` (no real provider yet) |
+| `src/server/assistant/` | Chat Everything assistant: `actions/*` registry (one file per module), `orchestrator`, `conversations`, `providers/*` (rules, gemini, openai-compatible, anthropic). See docs/ASSISTANT.md |
 | `src/server/actions/` | Server actions (thin: resolve context, call a module, map errors to `FormState`) |
 | `drizzle/` | Generated SQL migrations + snapshots |
 | `tests/` | `unit/`, `integration/` (Vitest), `e2e/` (Playwright), `helpers.ts` |

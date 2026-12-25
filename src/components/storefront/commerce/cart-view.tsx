@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { removeFromCart, setCartQuantity, useCart, useCouponCode, useHydrated, MAX_CART_QUANTITY } from "@/lib/cart-storage";
 import { formatMinor } from "@/lib/money";
 import type { Quote, QuoteLine } from "@/server/modules/order-quote";
-import { PlaceholderTile, SfButtonLink, makeHref, type SfClientContext } from "../parts";
+import { PlaceholderTile, SfButtonLink, SfImage, makeHref, type SfClientContext, type SfImageData } from "../parts";
+import { cartImagesAction } from "@/server/actions/studio";
 import { CouponBox } from "./coupon-box";
 import { QuoteTotals } from "./money-summary";
 import { useQuote } from "./use-quote";
@@ -20,6 +22,7 @@ export function CartView({ ctx: base }: { ctx: SfClientContext }) {
   const { lines } = useCart(ctx.slug);
   const coupon = useCouponCode(ctx.slug);
   const { state, refresh } = useQuote(ctx.slug, lines, coupon ? { couponCode: coupon } : {});
+  const images = useCartImages(ctx.slug, lines.map((l) => l.variantId));
   const hydrated = useHydrated();
 
   if (!hydrated) {
@@ -66,7 +69,7 @@ export function CartView({ ctx: base }: { ctx: SfClientContext }) {
         <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_22rem] lg:items-start">
           <ul className="flex flex-col divide-y divide-sf-border border-y border-sf-border" data-testid="cart-lines">
             {quote.lines.map((l) => (
-              <CartLineRow key={l.variantId} slug={ctx.slug} line={l} currency={quote.currency} />
+              <CartLineRow key={l.variantId} slug={ctx.slug} line={l} currency={quote.currency} image={images[l.variantId]} />
             ))}
           </ul>
           <aside className="rounded-sf border border-sf-border bg-sf-surface p-5 lg:sticky lg:top-6" aria-labelledby="summary-title">
@@ -104,7 +107,22 @@ export function CartView({ ctx: base }: { ctx: SfClientContext }) {
   );
 }
 
-function CartLineRow({ slug, line, currency }: { slug: string; line: QuoteLine; currency: string }) {
+/** Main photo per cart line. Purely decorative data: a failed or empty read leaves the placeholder tiles. */
+function useCartImages(slug: string, variantIds: string[]): Record<string, SfImageData> {
+  const key = [...variantIds].sort().join(",");
+  const [images, setImages] = useState<Record<string, SfImageData>>({});
+  useEffect(() => {
+    if (!key) return;
+    let live = true;
+    cartImagesAction(slug, key.split(","))
+      .then((r) => { if (live) setImages(r); })
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, [slug, key]);
+  return images;
+}
+
+function CartLineRow({ slug, line, currency, image }: { slug: string; line: QuoteLine; currency: string; image?: SfImageData }) {
   const gone = line.problem?.code === "unavailable";
   const name = line.productName ?? "Item no longer available";
   const variant = line.variantTitle && line.variantTitle.toLowerCase() !== "default" ? line.variantTitle : null;
@@ -113,7 +131,7 @@ function CartLineRow({ slug, line, currency }: { slug: string; line: QuoteLine; 
   return (
     <li className="grid grid-cols-[4.5rem_1fr] gap-x-4 gap-y-3 py-5 sm:grid-cols-[6rem_1fr_auto]" data-testid="cart-line">
       <div className="w-[4.5rem] sm:w-24">
-        <PlaceholderTile name={name} />
+        {image && !gone ? <SfImage image={image} sizes="6rem" /> : <PlaceholderTile name={name} />}
       </div>
       <div className="min-w-0">
         <p className="break-words font-medium text-sf-text" data-testid="line-name">{name}</p>

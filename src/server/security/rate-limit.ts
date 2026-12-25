@@ -83,4 +83,6 @@ export const authLimiters = {
   perIp: new RateLimiter(10, 1 / 6, 10_000, "auth_ip"),
   /** 5 attempts burst per email, one more every 30 seconds. */
   perEmail: new RateLimiter(5, 1 / 30, 10_000, "auth_email"),
+  /** Per account across all addresses: a generous burst so a real owner is never locked out, but a distributed guess is slowed. */
+  perAccount: new RateLimiter(30, 1 / 20, 10_000, "auth_account"),
 };

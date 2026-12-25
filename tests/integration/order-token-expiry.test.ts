@@ -117,15 +117,15 @@ describe("order access token", () => {
     expect(messages.size).toBe(1);
   });
 
-  it("a replay of the same checkout issues a fresh token and retires the old one", async () => {
+  it("a replay of the same checkout does not rotate the token: the first link keeps working", async () => {
     const s = await shop();
     const input = mk(s);
     const first = await placeOrder(db, input);
     const again = await placeOrder(db, input);
     expect(again.replayed).toBe(true);
-    expect(again.accessToken).not.toBe(first.accessToken);
-    await expect(getOrderByAccessToken(db, s.store.id, first.accessToken)).rejects.toMatchObject(NF);
-    expect((await getOrderByAccessToken(db, s.store.id, again.accessToken)).orderNumber).toBe(first.order.orderNumber);
+    expect(again.accessToken).toBe(""); // the raw token is never stored, so a replay cannot return it
+    expect((await getOrderByAccessToken(db, s.store.id, first.accessToken)).orderNumber).toBe(first.order.orderNumber);
+    await expect(getOrderByAccessToken(db, s.store.id, "")).rejects.toMatchObject(NF);
   });
 
   it("the public action: same answer for miss and other store, rate limited, token never echoed", async () => {
