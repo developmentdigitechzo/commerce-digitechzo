@@ -5,7 +5,7 @@ import { completeBillAction, counterQuoteAction, counterSearchAction, type Count
 import type { CounterItem } from "@/server/modules/counter";
 import { Alert, Field, Input, buttonClass, cx } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
-import { formatMinor, minorToMajorString, parseMajorToMinor } from "@/lib/money";
+import { formatMinor, parseMajorToMinor } from "@/lib/money";
 
 interface BillLine {
   variantId: string;
@@ -247,7 +247,7 @@ export function CounterScreen({ storeId, currency, billKey }: { storeId: string;
               </Field>
               {short && <p className="text-sm font-medium text-danger-700" role="alert">Less than the total.</p>}
               {change !== null && change > 0 && (
-                <p className="rounded-lg bg-success-50 px-3 py-2 text-sm font-semibold text-success-700" data-testid="cash-change">Give back {formatMinor(change, currency)} ({minorToMajorString(change, currency)})</p>
+                <p className="rounded-lg bg-success-50 px-3 py-2 text-sm font-semibold text-success-700" data-testid="cash-change">Give back {formatMinor(change, currency)}</p>
               )}
             </>
           )}

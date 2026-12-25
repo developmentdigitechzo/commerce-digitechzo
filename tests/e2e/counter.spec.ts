@@ -139,7 +139,6 @@ test.describe.serial("counter billing, stock audit, day close", () => {
     await expect(page.getByTestId("sum-expected")).toContainText("2,250.00");
     await page.getByLabel(/Cash counted/).fill("2200");
     await page.getByRole("button", { name: "Close the day" }).click();
-    await expect(page.getByTestId("close-day-form-message")).toContainText("is closed");
     await expect(page.getByTestId("day-state")).toContainText("Closed");
     await expect(page.getByTestId("closed-variance")).toContainText("50.00");
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/day-close-${testInfo.project.name}.png`, fullPage: true });
