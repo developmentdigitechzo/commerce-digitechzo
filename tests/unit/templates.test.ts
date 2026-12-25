@@ -25,9 +25,15 @@ describe("capability registry", () => {
     for (const c of CAPABILITIES) if (c.status === "planned") expect(c.defaultEnabled).toBe(false);
   });
   it("flags the apparel features that are not built as planned", () => {
-    for (const k of ["exchange_first_returns", "back_in_stock_alerts", "pre_orders", "returns", "online_payments", "message_sending"]) {
+    for (const k of ["exchange_first_returns", "back_in_stock_alerts", "pre_orders", "size_colour_matrix", "online_payments", "shipping_carriers", "message_sending"]) {
       expect(CAPABILITIES.find((c) => c.key === k)?.status).toBe("planned");
     }
+  });
+  it("lists the selling features that are built as available, and on in every store", () => {
+    for (const k of ["orders", "returns", "shipping_zones", "coupons", "media_upload"]) {
+      expect(CAPABILITIES.find((c) => c.key === k), k).toMatchObject({ status: "available", defaultEnabled: true });
+    }
+    expect(CAPABILITIES.find((c) => c.key === "size_chart")).toMatchObject({ status: "available", defaultEnabled: false });
   });
   it("detects bad registries", () => {
     const bad: CapabilityDef[] = [

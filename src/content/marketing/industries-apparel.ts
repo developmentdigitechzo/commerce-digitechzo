@@ -6,13 +6,13 @@ export const industriesApparel: MarketingPageContent = {
     path: "/industries/apparel",
     title: "Apparel and fashion template",
     description:
-      "The pilot industry template for clothing stores: size and colour options, fabric, care and fit definitions, with preview and rollback. An early version with stated limits.",
+      "The pilot industry template for clothing stores: apparel categories, a size guide, and fabric, care and fit details, with preview and rollback. An early version with stated limits.",
   },
   parents: [{ href: "/industries", label: "Industries" }],
   hero: {
     eyebrow: "Apparel and fashion · Early version",
     title: "Set up for sizes, colours and fabric from the start.",
-    lead: "The apparel template adds the definitions a clothing business needs. It is the pilot template and an early version: the definitions are recorded, and product forms do not use them yet.",
+    lead: "The apparel template adds the categories and details a clothing business needs. It is the pilot template and an early version. The photo product flow asks for fabric, fit, occasion and care. The standard product form does not yet.",
     visual: "template",
     note: "Early version. Read the limits below before you rely on it.",
   },
@@ -28,10 +28,11 @@ export const industriesApparel: MarketingPageContent = {
           title: "Product definitions",
           icon: "products",
           rows: [
-            { name: "Size option", detail: "A size option with S, M, L, XL and XXL as starting values. Recorded as a definition.", status: CAP.apparelPack },
-            { name: "Colour option", detail: "A free-text colour option. Recorded as a definition.", status: CAP.apparelPack },
-            { name: "Fabric, care and fit", detail: "Fields for fabric, care instructions and fit (regular, slim, relaxed, oversized). Recorded as definitions.", status: CAP.apparelPack },
-            { name: "Size and colour entry in the product form", detail: "Using these definitions when you create a product.", status: CAP.apparelVariantForm },
+            { name: "Size option", detail: "A size option with S, M, L, XL and XXL as starting values. Recorded as a definition. You still type the size on each variant.", status: CAP.apparelPack },
+            { name: "Colour option", detail: "A free-text colour option. Recorded as a definition. You still type the colour on each variant.", status: CAP.apparelPack },
+            { name: "Fabric, care and fit", detail: "Asked in the photo product flow and shown on the product page when you fill them in. Fit offers regular, slim, relaxed and oversized.", status: CAP.apparelPack },
+            { name: "Size guide", detail: "Enter your own measurements per size. The table shows on the product page.", status: "available" },
+            { name: "Size and colour grid", detail: "Create every size and colour of a product in one step.", status: CAP.apparelVariantForm },
           ],
         },
         {
@@ -47,8 +48,10 @@ export const industriesApparel: MarketingPageContent = {
           title: "Apparel workflows",
           icon: "automations",
           rows: [
+            { name: "Exchange on a return request", detail: "A shopper can ask for an exchange. You approve it and enter the replacement as a new order.", status: CAP.returns },
+            { name: "Virtual try-on", detail: "Shoppers see an AI preview on their own photo. Needs your own AI key with image support and is off until you switch it on.", status: CAP.aiDrafts },
             { name: "Back-in-stock notice", detail: "Tell a shopper when their size returns. Needs a messaging provider.", status: "planned" },
-            { name: "Exchange before refund", detail: "Offer a different size or colour on a return request.", status: "planned" },
+            { name: "Exchange offered before a refund", detail: "Suggest another size or colour automatically and create the replacement order.", status: "planned" },
             { name: "Pre-orders", detail: "Take orders ahead of stock arriving.", status: "planned" },
           ],
         },
@@ -74,7 +77,7 @@ export const industriesApparel: MarketingPageContent = {
       items: [
         { q: "Who can apply the template?", a: "Owners, admins and managers of a store." },
         { q: "Can I undo it?", a: "Yes. Roll back returns the store to its previous configuration version." },
-        { q: "Is there a size chart?", a: "Not yet. The template records size, colour, fabric, care and fit definitions today." },
+        { q: "Is there a size chart?", a: "Yes. With the apparel template you can enter measurements for each size on a product. Nothing is filled in or converted for you." },
       ],
     },
   ],

@@ -65,10 +65,12 @@ describe("design packs are validated data", () => {
     expect(() => validatePack(noHero)).toThrow();
   });
 
-  it("section library: every section has real variants and unbuilt features are listed as unavailable", () => {
+  it("section library: every section has real variants and homepage sections that are not built are listed with a truthful reason", () => {
     for (const t of SECTION_TYPES) expect(SECTION_LIBRARY[t].variants.length).toBeGreaterThanOrEqual(2);
     expect(SECTION_LIBRARY.hero.variants.length).toBeGreaterThanOrEqual(4);
     expect(UNAVAILABLE_SECTIONS.map((u) => u.id).sort()).toEqual(["editorial", "newsletter", "reviews"]);
+    // The blog and reviews exist as features; only their homepage sections are missing.
+    for (const u of UNAVAILABLE_SECTIONS) expect(u.reason, u.id).toMatch(/homepage .* not built yet/);
     expect(SECTION_TYPES as readonly string[]).not.toContain("reviews");
   });
 

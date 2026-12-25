@@ -6,7 +6,6 @@ import { ProductFrame } from "./product-frame";
 
 /**
  * Illustrations of real product screens, drawn with markup only. All values are sample data.
- * The one exception is `chat`, a design preview of a feature in development, and it is captioned as such.
  * Wording inside the mocks is illustrative and hidden from assistive technology (the frame carries the label).
  */
 
@@ -111,13 +110,17 @@ function Checklist() {
 function Chat() {
   return (
     <div className="flex flex-col gap-3">
-      <div className="ml-8 self-end rounded-2xl rounded-br-sm bg-navy-900 px-3.5 py-2.5 text-sm text-white">Change my logo colour to deep green.</div>
+      <div className="ml-8 self-end rounded-2xl rounded-br-sm bg-navy-900 px-3.5 py-2.5 text-sm text-white">Change the price of Blue Kurta to 549.</div>
       <div className={`${card} mr-8 self-start rounded-2xl rounded-bl-sm p-3.5`}>
-        <p className="text-sm text-graphite-900">Here is the change. Nothing is applied until you confirm.</p>
+        <p className="text-sm text-graphite-900">Here is the change. The price stays the same until you confirm.</p>
         <div className="mt-2.5 flex items-center gap-2 text-xs text-graphite-700">
-          <span className="h-4 w-4 rounded-full bg-navy-900" /> Current
+          <span>
+            Now <span className="font-semibold text-navy-900">₹499</span>
+          </span>
           <Icon name="next" size="sm" />
-          <span className="h-4 w-4 rounded-full bg-accent-700" /> New
+          <span>
+            New <span className="font-semibold text-navy-900">₹549</span>
+          </span>
         </div>
         <div className="mt-3 flex gap-2">
           <span className="inline-flex min-h-8 items-center rounded-md bg-navy-900 px-3 text-xs font-medium text-white">Confirm</span>
@@ -125,7 +128,7 @@ function Chat() {
         </div>
       </div>
       <div className="flex items-center gap-2 rounded-full border border-graphite-300 bg-white px-3.5 py-2">
-        <span className="flex-1 text-sm text-graphite-500">Type a message or record a voice note</span>
+        <span className="flex-1 text-sm text-graphite-500">Type a message or tap to speak</span>
         <span className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-700 text-white">
           <Icon name="messages" size="sm" />
         </span>
@@ -315,11 +318,11 @@ function Dashboard() {
   );
 }
 
-const VISUALS: Record<VisualId, { title: string; label: string; render: () => ReactNode; preview?: boolean }> = {
+const VISUALS: Record<VisualId, { title: string; label: string; render: () => ReactNode }> = {
   orders: { title: "Orders", label: "Illustration of the orders list with order numbers, statuses and cash on delivery payment state.", render: Orders },
   connection: { title: "Store connection", label: "Illustration of a connected store showing Connected status and a log of accepted events.", render: Connection },
   checklist: { title: "Store setup", label: "Illustration of the setup checklist with completed steps, one step to do and online payments marked planned.", render: Checklist },
-  chat: { title: "Chat Everything", label: "Design preview of the chat assistant asking for confirmation before changing a logo colour.", render: Chat, preview: true },
+  chat: { title: "Chat Everything", label: "Illustration of the chat assistant asking for confirmation before changing a price.", render: Chat },
   stock: { title: "Stock ledger", label: "Illustration of the stock ledger listing each stock movement and the quantity on hand.", render: Stock },
   api: { title: "Event API", label: "Illustration of an event request and its accepted response.", render: Api },
   domain: { title: "Domains", label: "Illustration of a custom domain with verified ownership and a certificate that is not checked yet.", render: Domain },
@@ -333,7 +336,7 @@ export function Visual({ id }: { id: VisualId }) {
   const v = VISUALS[id];
   const Render = v.render;
   return (
-    <ProductFrame title={v.title} label={v.label} caption={v.preview ? COMMON.previewNote : COMMON.illustrationNote}>
+    <ProductFrame title={v.title} label={v.label} caption={COMMON.illustrationNote}>
       <Render />
     </ProductFrame>
   );

@@ -131,6 +131,15 @@ function summarize(t: ResolvedTemplate, activeId: string): TemplateSummary {
   };
 }
 
+/**
+ * Default core capabilities work in every native store, and a store configured before a capability was built has no row
+ * for it (or a template-written "off" row after a rollback). Showing "Off" there would be untrue. A merchant's own choice wins.
+ */
+function isOn(c: CapabilityDef, row: { enabled: boolean; source: "template" | "merchant" } | undefined, activeTemplate: ReadonlySet<string>): boolean {
+  if (c.defaultEnabled && row?.source !== "merchant") return true;
+  return row?.enabled ?? activeTemplate.has(c.key);
+}
+
 export async function getTemplateOverview(db: Db, ctx: TenantContext, storeId: string): Promise<TemplateOverview> {
   authorize(ctx, "store.read");
   const store = await nativeStore(db, ctx, storeId);
@@ -138,9 +147,10 @@ export async function getTemplateOverview(db: Db, ctx: TenantContext, storeId: s
   const snap = latest?.snapshot ?? baseSnapshot();
   const live = await loadLiveState(db, ctx.tenantId, store.id);
   const planned = new Set(snap.plannedCapabilities);
+  const byTemplate = new Set(builtInPacks().has(snap.templateId) ? resolveBuiltIn(snap.templateId).capabilities : []);
   const capabilities: CapabilityView[] = CAPABILITIES.map((c) => ({
     ...c,
-    enabled: c.status === "available" && (live.capabilities.get(c.key)?.enabled ?? (latest === null && c.defaultEnabled)),
+    enabled: c.status === "available" && isOn(c, live.capabilities.get(c.key), byTemplate),
     wantedByTemplate: c.status === "planned" && planned.has(c.key),
   }));
 

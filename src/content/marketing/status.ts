@@ -1,7 +1,7 @@
 /**
- * Single place where the marketing site states what is built. Each value was taken from docs/STATUS.md and
- * docs/COMPLETION_PLAN.md on the commit this file was written against. When a builder merges a capability,
- * change its status HERE and every page (features, roadmap, journeys) follows.
+ * Single place where the marketing site states what is built. Each value was checked against the code (module,
+ * screen and test), not against a plan. When a capability is merged, change its status HERE and every page
+ * (features, roadmap, journeys) follows. tests/unit/marketing-content.test.ts ties each built label to its screen or module.
  *
  * Rule: "available" only for things that are built and covered by tests. No hosting or live provider is connected
  * yet, so nothing here implies a live public service.
@@ -18,7 +18,7 @@ export const STATUS_LABEL: Record<CapabilityStatus, string> = {
 export const STATUS_MEANING: Record<CapabilityStatus, string> = {
   available: "Built and tested in the product.",
   early: "Works today with the limits stated next to it.",
-  in_development: "Being built now. Not usable yet.",
+  in_development: "Partly built. Not usable for real business yet.",
   planned: "Not started. No date is promised.",
 };
 
@@ -30,7 +30,7 @@ export const CAP = {
   teamRoles: "available",
   tenantIsolation: "available",
   auditRecording: "available",
-  auditViewer: "planned",
+  auditViewer: "available",
   teamInvites: "early",
   passwordReset: "early",
   // Native store
@@ -44,50 +44,63 @@ export const CAP = {
   orders: "available",
   orderLink: "available",
   storefront: "available",
-  storefrontDesign: "early",
+  storefrontDesign: "available",
   storeAddress: "available",
+  // Adding a domain and checking its DNS works. It cannot go live until hosting is chosen.
   customDomains: "in_development",
   searchSettings: "available",
   onlinePayments: "planned",
   shippingCarriers: "planned",
-  taxInvoices: "planned",
-  coupons: "planned",
-  returns: "planned",
-  productImages: "planned",
+  shippingZones: "available",
+  taxInvoices: "available",
+  coupons: "available",
+  returns: "available",
+  productImages: "available",
+  // Built. Shopper sign-up needs a confirmation email, so it stays closed until an email provider is connected.
+  customerAccounts: "early",
+  productReviews: "early",
   // Connected store
   eventApi: "available",
   apiKeys: "available",
   connectionStatus: "available",
   eventLog: "available",
   eventProcessing: "planned",
+  // Tested against a simulated WooCommerce only.
   wooCommerce: "early",
   shopify: "planned",
   outboundWebhooks: "planned",
   // Industry templates
-  templateEngine: "early",
+  templateEngine: "available",
   apparelPack: "early",
   apparelVariantForm: "planned",
   otherIndustries: "planned",
   // AI
   aiControls: "early",
   brandProfile: "available",
-  chatAssistant: "in_development",
-  voiceInput: "in_development",
-  ownAiKey: "in_development",
-  blogAndCreative: "planned",
+  chatAssistant: "early",
+  voiceInput: "early",
+  ownAiKey: "early",
+  blog: "available",
+  /** Photo clean-up and template product drafts. Real edits, no AI key needed. */
+  productStudio: "available",
+  /** AI images, AI wording and apparel try-on: need the merchant's own key. */
+  aiDrafts: "early",
   shopperAssistant: "planned",
   // Automation and messaging
-  automationEngine: "early",
+  // Engine and worker are tested, but there is no merchant screen to create a rule.
+  automationEngine: "in_development",
   liveMessaging: "planned",
   // Insight
   dashboard: "available",
   usage: "available",
+  reports: "available",
   trends: "planned",
   // Operations
-  pos: "planned",
-  invoices: "planned",
-  stockAudit: "planned",
-  dayClosing: "planned",
+  pos: "available",
+  invoices: "available",
+  stockAudit: "available",
+  stockLocations: "planned",
+  dayClosing: "available",
   // Ease of use
   mobileAdmin: "available",
   plainStatus: "available",

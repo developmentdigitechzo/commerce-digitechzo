@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { pageJsonLd, pageMetadata } from "@/components/marketing/metadata";
@@ -137,8 +137,48 @@ describe("marketing content", () => {
   it("capability statuses use the four known labels", () => {
     for (const [key, value] of Object.entries(CAP)) expect(Object.keys(STATUS_LABEL), key).toContain(value);
     // Guardrails for claims that need an outside provider or are not built: they must never read as available.
-    for (const key of ["onlinePayments", "liveMessaging", "shopify", "pos", "invoices", "plansAndBilling"] as const) expect(CAP[key]).toBe("planned");
-    for (const key of ["chatAssistant", "voiceInput", "ownAiKey", "wooCommerce", "customDomains"] as const) expect(CAP[key]).not.toBe("available");
+    for (const key of ["onlinePayments", "liveMessaging", "shopify", "shippingCarriers", "otherIndustries", "plansAndBilling"] as const) expect(CAP[key]).toBe("planned");
+    for (const key of ["chatAssistant", "voiceInput", "ownAiKey", "aiDrafts", "wooCommerce", "customDomains", "customerAccounts", "productReviews", "teamInvites", "passwordReset", "automationEngine"] as const) expect(CAP[key]).not.toBe("available");
+  });
+
+  it("every capability called available or early that has a screen of its own really has that screen, module and test", () => {
+    const store = "src/app/app/stores/[storeId]";
+    const mod = "src/server/modules";
+    const EVIDENCE: Partial<Record<keyof typeof CAP, string[]>> = {
+      auditViewer: ["src/app/app/settings/activity/page.tsx", `${mod}/audit-log.ts`, "tests/integration/audit-log.test.ts"],
+      teamInvites: ["src/app/app/team/page.tsx", `${mod}/team.ts`, "tests/integration/account-lifecycle.test.ts"],
+      storefrontDesign: [`${store}/design/page.tsx`, `${mod}/home-design.ts`, "tests/integration/home-design.test.ts"],
+      shippingZones: [`${store}/shipping/page.tsx`, `${mod}/shipping.ts`, "tests/integration/commerce-essentials.test.ts"],
+      taxInvoices: [`${store}/tax/page.tsx`, `${store}/orders/[orderId]/invoice/page.tsx`, `${mod}/order-invoice.ts`, "tests/integration/commerce-essentials.test.ts"],
+      coupons: [`${store}/discounts/page.tsx`, `${mod}/discounts.ts`, "tests/integration/commerce-essentials.test.ts"],
+      returns: [`${store}/returns/page.tsx`, `${mod}/order-returns.ts`, "tests/integration/commerce-essentials.test.ts"],
+      productImages: [`${store}/products/product-photos.tsx`, `${mod}/media.ts`, "tests/integration/media-studio.test.ts"],
+      customerAccounts: ["src/app/s/[slug]/account/[[...path]]/page.tsx", `${mod}/buyer-auth.ts`, "tests/integration/buyer.test.ts"],
+      productReviews: [`${store}/reviews/page.tsx`, `${mod}/reviews.ts`, "tests/integration/buyer.test.ts"],
+      wooCommerce: [`${store}/integration/page.tsx`, `${mod}/woocommerce.ts`, "tests/integration/woocommerce.test.ts"],
+      templateEngine: [`${store}/template/page.tsx`, `${mod}/store-config.ts`, "tests/integration/templates.test.ts"],
+      chatAssistant: ["src/app/app/assistant/page.tsx", "src/server/assistant/orchestrator.ts", "tests/integration/assistant.test.ts"],
+      voiceInput: ["src/lib/speech.ts", "src/components/assistant/chat.tsx", "tests/e2e/assistant.spec.ts"],
+      ownAiKey: ["src/app/app/settings/ai/page.tsx", `${mod}/ai-settings.ts`, "tests/integration/assistant.test.ts"],
+      blog: [`${store}/blog/page.tsx`, `${mod}/blog.ts`, "tests/integration/blog.test.ts"],
+      productStudio: [`${store}/products/studio/page.tsx`, `${mod}/product-studio.ts`, "tests/integration/media-studio.test.ts"],
+      aiDrafts: [`${store}/ai-features/page.tsx`, `${mod}/product-copy.ts`, "tests/integration/media-studio.test.ts"],
+      reports: [`${store}/reports/page.tsx`, `${mod}/reports.ts`, "tests/integration/reports.test.ts"],
+      pos: [`${store}/counter/page.tsx`, `${mod}/counter.ts`, "tests/integration/unified-ops.test.ts"],
+      invoices: [`${store}/counter/bills/[orderId]/page.tsx`, `${mod}/order-invoice.ts`, "tests/integration/unified-ops.test.ts"],
+      stockAudit: [`${store}/stock-audit/page.tsx`, `${mod}/stock-audit.ts`, "tests/integration/unified-ops.test.ts"],
+      dayClosing: [`${store}/day-close/page.tsx`, `${mod}/day-close.ts`, "tests/integration/unified-ops.test.ts"],
+    };
+    for (const [key, files] of Object.entries(EVIDENCE)) {
+      expect(["available", "early"], key).toContain(CAP[key as keyof typeof CAP]);
+      for (const f of files) expect(existsSync(path.join(ROOT, f)), `${key}: ${f}`).toBe(true);
+    }
+  });
+
+  it("roadmap groups hold only items with the label of the group", () => {
+    const groups = MARKETING_PAGES.find((p) => p.meta.path === "/roadmap")!.blocks.flatMap((b) => (b.kind === "capabilities" ? b.groups : []));
+    expect(groups.map((g) => g.id)).toEqual(["available", "early", "in-development", "planned"]);
+    for (const g of groups) for (const r of g.rows) expect(r.status, r.name).toBe(g.id!.replace("-", "_"));
   });
 
   it("contact details are written in one module only", () => {

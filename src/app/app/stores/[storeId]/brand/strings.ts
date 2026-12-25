@@ -8,7 +8,7 @@ export const S = {
   title: "Brand profile",
   intro: "Tell DigiTechzo how your brand sounds and what you can and cannot promise. This is the only place this information is kept.",
   privacyNote: "Used by AI only after you approve. AI never sees other merchants’ data. No stored prices are sent; price-looking text in product names is removed.",
-  notBuiltNote: "AI writing tools are not available yet. Nothing here is sent to any AI service today.",
+  notBuiltNote: "Product and blog drafts follow this profile. Without a connected AI provider, nothing here is sent to any AI service.",
   completeness: (pct: number) => `${pct}% complete`,
   missingTitle: "Still to fill in",
   allDone: "Every main field is filled in.",
@@ -84,7 +84,7 @@ export const S = {
   promotionalPreferences: "How do you like to promote?",
   promotionalPreferencesHint: "For example: festival offers only, no “last chance” pressure.",
   logoNote: "Logo description",
-  logoNoteHint: "Describe your logo in words. File upload is not available yet.",
+  logoNoteHint: "Describe your logo in words. Logo upload is not available yet.",
 
   save: "Save brand profile",
   saving: "Saving…",

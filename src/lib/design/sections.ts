@@ -119,9 +119,9 @@ export const SECTION_LIBRARY: Record<SectionType, SectionDef> = {
 };
 
 export const UNAVAILABLE_SECTIONS: UnavailableSection[] = [
-  { id: "editorial", label: "Editorial and blog stories", reason: "The blog is not built yet." },
-  { id: "reviews", label: "Customer reviews and testimonials", reason: "Reviews are not built yet. Nothing is shown that was not written by a real customer." },
-  { id: "newsletter", label: "Email signup", reason: "Messaging and consent are not built yet." },
+  { id: "editorial", label: "Editorial and blog stories", reason: "Your blog has its own page. A homepage section for blog stories is not built yet." },
+  { id: "reviews", label: "Customer reviews and testimonials", reason: "Reviews you approve show on product pages. A homepage section for them is not built yet." },
+  { id: "newsletter", label: "Email signup", reason: "A homepage signup form is not built yet, and no email provider is connected." },
 ];
 
 export function sectionDef(type: SectionType): SectionDef {

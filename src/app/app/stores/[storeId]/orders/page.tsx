@@ -48,7 +48,7 @@ export default async function OrdersPage({
         <PageHeader breadcrumb={crumbs} title="Orders" />
         <EmptyState
           title="Orders of a connected store live on its own platform"
-          body="DigiTechzo does not create or edit orders for a connected store. Order import from connected stores is planned."
+          body={store.platform === "woocommerce" ? "DigiTechzo does not create or edit orders for a connected store. Orders imported from WooCommerce are on the Connection page, read only." : "DigiTechzo does not create or edit orders for a connected store. Turning website events into orders is planned."}
           action={<ButtonLink href={`/app/stores/${store.id}`} variant="secondary">Back to store</ButtonLink>}
         />
       </>

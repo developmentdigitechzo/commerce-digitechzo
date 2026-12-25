@@ -70,12 +70,11 @@ export default async function CommerceSettingsPage({ params }: { params: Promise
           <h2 className="text-headline text-navy-900">Not available yet</h2>
           <p className="mt-1 text-sm text-graphite-700">On the shelf, not in the shop yet.</p>
           <ul className="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3" data-testid="planned-list">
-            <Planned icon="billing" title="Online payment provider" body="Card, UPI and wallet payments. No provider is connected; needs your approval first." />
+            <Planned icon="billing" title="Online payment provider" body="Card, UPI and wallet payments. No provider is connected." />
             <Planned icon="shipping" title="Couriers and live shipping rates" body="You set your own zones and rates under Delivery. Courier bookings, labels and live carrier prices are not connected." />
             <Planned icon="page" title="GST invoices filed for you" body="Invoices with your tax breakdown are generated for each shipped order. Filing returns or e-invoicing with the tax portal is not done by DigiTechzo." />
-            <Planned icon="messages" title="Order emails and WhatsApp" body="Order emails are prepared (placed, shipped, delivered, refunded) but no email provider is connected, so nothing is delivered to customers yet. WhatsApp is not built." />
+            <Planned icon="messages" title="Order emails and WhatsApp" body="Order emails are prepared (placed, shipped, delivered, refunded) but no email provider is connected, so nothing is delivered to customers yet. Shopper accounts are built, and their sign-up also waits for a real email provider. WhatsApp is not built." />
             <Planned icon="retry" title="Refunds sent for you" body="Refunds are recorded on the order. You send the money yourself." />
-            <Planned icon="account" title="Customer accounts" body="Shoppers check out as guests and use their private order link. Sign-in accounts are not built." />
           </ul>
         </section>
       </div>

@@ -54,7 +54,7 @@ export const about: MarketingPageContent = {
         { icon: "ai", title: "AI content, search and creative", body: "AI that works from your own catalogue and brand, with your approval." },
         { icon: "settings", title: "Adaptive customisation", body: "New industries added as data, with preview and rollback." },
         { icon: "inventory", title: "Online, in-store, stock and billing together", body: "One order record and one stock ledger across channels." },
-        { icon: "check", title: "Easy for non-technical merchants", body: "Plain language, few steps, and chat or voice control on the way." },
+        { icon: "check", title: "Easy for non-technical merchants", body: "Plain language, few steps, and chat or voice when you prefer it." },
       ],
     },
     {
@@ -76,8 +76,8 @@ export const about: MarketingPageContent = {
       title: "Where the product is today",
       tone: "muted",
       paragraphs: [
-        "DigiTechzo Commerce is in early access. The foundation is built and tested: accounts, roles, stores, catalogue, stock, cash on delivery checkout, orders, the event API for connected websites, and a dashboard.",
-        "Online payments, live customer messaging, in-store billing and more industry templates are planned. The roadmap shows the status of each, and the contact page lists how to reach us.",
+        "DigiTechzo Commerce is in early access. Built and tested today: accounts and roles, stores, products and photos, stock, cash on delivery checkout, orders, coupons, delivery zones, tax and invoices, returns, counter billing, day closing, reports, a blog, and the event API for connected websites.",
+        "Chat Everything and the WooCommerce connection are early versions. Online payments, live customer messaging, courier booking, Shopify and more industry templates are planned. The roadmap shows the status of each, and the contact page lists how to reach us.",
       ],
     },
   ],

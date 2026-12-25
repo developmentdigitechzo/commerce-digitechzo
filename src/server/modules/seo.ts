@@ -172,7 +172,7 @@ async function entityName(db: Db, store: Store, type: SeoEntityType, id: string 
     return "Home page";
   }
   if (!id) throw new DomainError("validation", "Choose which page this is for.");
-  if (type === "blog_post") throw new DomainError("validation", "Blog posts are not available yet.");
+  if (type === "blog_post") throw new DomainError("validation", "Search settings for blog posts are not available here. Edit them on the post itself.");
   if (type === "product") {
     const [r] = await db.select({ n: products.name }).from(products).where(and(scope(products), eq(products.id, id))).limit(1);
     if (!r) throw new DomainError("not_found", "Product not found.");

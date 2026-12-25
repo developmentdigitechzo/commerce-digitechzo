@@ -48,7 +48,7 @@ export interface SectionDef {
   needs: DataNeed;
 }
 
-/** Sections the merchant may expect but that are not built. Listed in the editor as unavailable, never rendered. */
+/** Homepage sections the merchant may expect but that are not built (the feature itself may exist elsewhere, e.g. the blog). Listed in the editor as unavailable, never rendered. */
 export interface UnavailableSection {
   id: string;
   label: string;

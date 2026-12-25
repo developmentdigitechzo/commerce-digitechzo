@@ -6,14 +6,14 @@ export const connectStore: MarketingPageContent = {
     path: "/connect-store",
     title: "Connect Existing Store",
     description:
-      "Keep the website you already run and connect it without migration. Custom websites connect today through the event API. WooCommerce is in development and Shopify is planned.",
+      "Keep the website you already run and connect it without migration. Custom websites connect through the event API. WooCommerce is an early version and Shopify is planned.",
   },
   hero: {
     eyebrow: "Connect Existing Store",
     title: "Keep your store. Connect it.",
-    lead: "No migration and no rebuild. Your current website stays the source of truth for checkout and orders, and sends events to DigiTechzo Commerce with one key.",
+    lead: "No migration and no rebuild. Your current website stays the source of truth for checkout and orders. A custom website sends events with one key. A WooCommerce store connects with read-only keys.",
     visual: "connection",
-    note: "Custom websites can connect today. WooCommerce is in development. Shopify is planned.",
+    note: "Custom websites can connect today. WooCommerce is an early version. Shopify is planned.",
   },
   blocks: [
     {
@@ -25,7 +25,7 @@ export const connectStore: MarketingPageContent = {
       columns: ["Platform", "Status", "How it connects"],
       rows: [
         { label: "Custom website", cells: [{ status: CAP.eventApi }, "Your developer sends events from your server with an API key."] },
-        { label: "WooCommerce", cells: [{ status: CAP.wooCommerce }, "A connector is being built. It cannot be used yet."] },
+        { label: "WooCommerce", cells: [{ status: CAP.wooCommerce }, "You enter read-only keys. Products and the last 30 days of orders are imported as a read-only copy, kept current by signed webhooks. No plugin and no abandoned cart capture yet. Tested with a simulated store so far."] },
         { label: "Shopify", cells: [{ status: CAP.shopify }, "Not started."] },
       ],
     },
@@ -33,6 +33,7 @@ export const connectStore: MarketingPageContent = {
       kind: "steps",
       eyebrow: "How it works",
       title: "Connected in four steps",
+      intro: "These steps are for a custom website. For WooCommerce you enter your store address and read-only keys, and a real test call decides whether it shows Connected.",
       tone: "muted",
       items: [
         { title: "Choose Connect Existing Store", body: "Sign up and add your website as a connected store.", status: CAP.twoPaths },
@@ -82,8 +83,8 @@ Content-Type: application/json
       items: [
         { icon: "integrations", title: "Event intake", body: "Twelve kinds of commerce events are accepted, validated and stored.", status: CAP.eventApi },
         { icon: "overview", title: "Website activity on the dashboard", body: "Connected stores show event activity on their dashboard.", status: CAP.dashboard },
-        { icon: "analytics", title: "Orders and customers from events", body: "Events are stored today. Turning them into orders, customers and analytics is planned.", status: CAP.eventProcessing },
-        { icon: "automations", title: "Automation", body: "The rules engine exists as an early version with a test outbox. It does not send live messages.", status: CAP.automationEngine },
+        { icon: "analytics", title: "Orders and customers from events", body: "Events from a custom website are stored and counted today. Turning them into orders and customers is planned.", status: CAP.eventProcessing },
+        { icon: "automations", title: "Automation", body: "The rules engine is built and tested, and it reacts to events. There is no screen to create rules yet and it sends no live messages.", status: CAP.automationEngine },
         { icon: "messages", title: "Live email and messaging", body: "Customer messages need a messaging provider, which is not connected.", status: CAP.liveMessaging },
         { icon: "developers", title: "Outbound webhooks", body: "Notifications from the platform to your systems.", status: CAP.outboundWebhooks },
       ],
@@ -94,9 +95,9 @@ Content-Type: application/json
       tone: "muted",
       items: [
         { q: "Do I have to move my products or orders?", a: "No. Your existing website stays in charge of checkout and orders. Nothing is migrated." },
-        { q: "Can I connect WooCommerce today?", a: "Not yet. A WooCommerce connector is in development. Custom websites can connect today through the event API." },
+        { q: "Can I connect WooCommerce today?", a: "Yes, as an early version. It has been tested with a simulated WooCommerce store, not yet with a live one. It reads your products and orders and never changes them." },
         { q: "What if my key is exposed?", a: "Rotate it. The old key stops working and a new one is shown once." },
-        { q: "Is every feature available for connected stores?", a: "No. Connected stores get event intake, status and activity today. Features that depend on processing those events are planned." },
+        { q: "Is every feature available for connected stores?", a: "No. Connected stores get status, activity and, for WooCommerce, a read-only copy of products and orders. Checkout, counter billing, coupons, returns and reports are for stores created here." },
       ],
     },
   ],

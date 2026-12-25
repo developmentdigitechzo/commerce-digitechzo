@@ -147,6 +147,8 @@ export function planChange(
   if (mode === "rollback") {
     for (const [key, row] of live.capabilities) {
       if (!row.enabled || wanted.has(key)) continue;
+      // Default core capabilities are part of every store: an older version that predates one must not claim to switch it off.
+      if (getCapability(key)?.defaultEnabled) continue;
       if (row.source === "template") {
         items.push({ area: "capability", key, label: capName(key), action: "remove", from: "Enabled", to: "Off", reason: "Not part of the version you are restoring." });
         writes.capabilities.push({ key, enabled: false });

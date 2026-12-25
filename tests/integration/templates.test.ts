@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Db } from "@/server/db/factory";
 import { auditLogs, categories, storeCapabilities, storeCommerceSettings, storeConfigVersions, type Role } from "@/server/db/schema";
 import { createNativeStore } from "@/server/modules/stores";
@@ -151,6 +151,31 @@ describe("apply", () => {
     expect(r.version).toBe(2);
     expect((await versions(store.id)).map((v) => v.version)).toEqual([2, 1]);
     expect(await isCapabilityEnabled(db, ctx.tenantId, store.id, "orders")).toBe(true);
+  });
+});
+
+describe("stores configured before a capability was built", () => {
+  it("shows built core features as on, and a rollback never claims to switch them off", async () => {
+    const { ctx, store } = await setup("oldcaps");
+    // Same state as a store created when returns, coupons and zones were still planned.
+    const late = ["returns", "coupons", "shipping_zones", "media_upload"];
+    const [v1] = await versions(store.id);
+    await db.update(storeConfigVersions).set({ snapshot: { ...v1!.snapshot, capabilities: v1!.snapshot.capabilities.filter((k) => !late.includes(k)) } }).where(eq(storeConfigVersions.id, v1!.id));
+    await db.delete(storeCapabilities).where(and(eq(storeCapabilities.storeId, store.id), inArray(storeCapabilities.capabilityKey, late)));
+    const on = async (k: string) => (await getTemplateOverview(db, ctx, store.id)).capabilities.find((c) => c.key === k)!.enabled;
+    for (const k of late) expect(await on(k), k).toBe(true);
+    expect(await on("size_chart")).toBe(false);
+
+    await applyTemplate(db, ctx, store.id, { templateId: APPAREL, expectedVersion: 1 });
+    expect(await on("size_chart")).toBe(true);
+    await db.delete(storeCapabilities).where(and(eq(storeCapabilities.storeId, store.id), eq(storeCapabilities.capabilityKey, "size_chart")));
+    expect(await on("size_chart")).toBe(true); // the active template includes it, and its form is shown
+
+    const p = await previewRollback(db, ctx, store.id, { version: 1 });
+    for (const k of late) expect(p.diff.items.find((i) => i.key === k), k).toBeUndefined();
+    await rollbackToVersion(db, ctx, store.id, { version: 1, expectedVersion: 2 });
+    for (const k of late) expect(await on(k), k).toBe(true);
+    expect(await on("size_chart")).toBe(false);
   });
 });
 
