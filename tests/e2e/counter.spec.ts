@@ -145,7 +145,7 @@ test.describe.serial("counter billing, stock audit, day close", () => {
     await expect(page.getByTestId("counter-total")).toContainText("250.00");
     const button = page.getByRole("button", { name: /Complete bill/ });
     await expect(button).toBeEnabled();
-    await page.route("**/counter", async (route) => {
+    await page.route("**/counter-items?*", async (route) => {
       await new Promise((r) => setTimeout(r, 700));
       await route.continue();
     });
@@ -161,6 +161,28 @@ test.describe.serial("counter billing, stock audit, day close", () => {
     await expect(page.getByLabel("Phone", { exact: true })).toBeFocused();
     await expect(page.getByLabel("Phone", { exact: true })).toHaveValue("12");
     await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Priya");
+  });
+
+  test("a lookup that hangs does not hold up the total or the bill", async ({ playwright }) => {
+    test.setTimeout(60_000);
+    await page.goto(`${storeUrl}/counter`);
+    await page.getByTestId("counter-result-CB-1").click();
+    await expect(page.getByTestId("counter-total")).toContainText("250.00");
+    await page.route("**/counter-items?*", () => {}); // never answered
+    await page.getByTestId("counter-search").fill("Linen");
+    await page.getByTestId("counter-search").press("Enter");
+    await page.getByTestId("counter-result-CB-1").click();
+    await expect(page.getByTestId("counter-total")).toContainText("500.00");
+    await expect(page.getByTestId("scan-missed")).toContainText("Linen", { timeout: 12_000 });
+    await expect(page.getByRole("button", { name: /Complete bill/ })).toBeEnabled();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    // The lookup is for signed-in staff only.
+    const visitor = await playwright.request.newContext();
+    const url = new URL(page.url());
+    const res = await visitor.get(`${url.origin}/api/app/stores/${url.pathname.split("/")[3]}/counter-items?q=CB`);
+    expect(res.status()).toBe(401);
+    expect((await res.json()).items).toEqual([]);
+    await visitor.dispose();
   });
 
   test("a save that never left keeps choices and ticks on screen", async () => {

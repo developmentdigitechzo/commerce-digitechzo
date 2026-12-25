@@ -21,15 +21,6 @@ const base = (storeId: string) => `/app/stores/${storeId}`;
 
 /* ------------------------------------------------------------------ counter */
 
-export async function counterSearchAction(storeId: string, query: string): Promise<{ items: CounterItem[]; error?: string }> {
-  try {
-    const { ctx } = await requireContext();
-    return { items: await searchCounterItems(await getDb(), ctx, storeId, String(query ?? "").slice(0, 80)) };
-  } catch (e) {
-    return { items: [], error: e instanceof DomainError ? e.message : "Search failed. Try again." };
-  }
-}
-
 export interface CounterQuoteView {
   ok: boolean;
   error?: string;

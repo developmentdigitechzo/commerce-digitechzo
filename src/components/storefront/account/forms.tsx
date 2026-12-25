@@ -183,10 +183,11 @@ export function VerifyForm({ slug, token }: { slug: string; token: string }) {
 }
 
 export function SignOutButton({ slug }: { slug: string }) {
-  const [, action] = useActionState(buyerSignOutAction);
+  const [state, action] = useActionState(buyerSignOutAction);
   return (
-    <form action={action}>
+    <form action={action} className="flex flex-col gap-3">
       <Slug slug={slug} />
+      {!state.ok && state.message && <p role="alert" className="text-sm font-medium text-sf-text">You are still signed in. Check your connection and try again.</p>}
       <Submit pending="Signing out…" variant="outline">Sign out</Submit>
     </form>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { completeBillAction, counterQuoteAction, counterSearchAction, type CounterQuoteView } from "@/server/actions/ops";
+import { completeBillAction, counterQuoteAction, type CounterQuoteView } from "@/server/actions/ops";
 import type { CounterItem } from "@/server/modules/counter";
 import { Alert, Field, Input, buttonClass, cx, inputClass } from "@/components/ui";
 import { Icon, type IconName } from "@/components/icons";
@@ -32,7 +32,8 @@ const OFFLINE = "No connection, so the total could not be worked out. The bill i
 async function lookUp(storeId: string, term: string): Promise<{ items: CounterItem[]; error?: string }> {
   try {
     // A hanging connection must not hold up the bill: after eight seconds the scan is reported as missed.
-    return await Promise.race([counterSearchAction(storeId, term), new Promise<never>((_, no) => setTimeout(() => no(new Error("timeout")), 8000))]);
+    const res = await fetch(`/api/app/stores/${storeId}/counter-items?q=${encodeURIComponent(term)}`, { signal: AbortSignal.timeout(8000) });
+    return (await res.json()) as { items: CounterItem[]; error?: string };
   } catch {
     return { items: [], error: "no connection, scan it again when you are back online" };
   }

@@ -6,12 +6,12 @@ Run on the final tree on 2026-12-25 (embedded PGlite database, no network, no li
 |---|---|---|
 | Typecheck | `npx tsc --noEmit` | no errors |
 | Lint | `npx eslint src tests` | no errors |
-| Unit + integration | `npx vitest run` | Test Files 72 passed, 4 skipped (76); Tests 1379 passed, 7 skipped (1386); 0 failed |
+| Unit + integration | `npx vitest run` | Test Files 76 passed, 4 skipped (80); Tests 1428 passed, 7 skipped (1435); 0 failed |
 | Production build | `npx next build` | Compiled successfully |
-| Same suite on a real PostgreSQL 16 server (local, throwaway) | `TEST_PG_ADMIN_URL=postgres://… npx vitest run` | First run: 40 failed. After the fixes below: 1385 of 1387 passed in the full run; the 2 failures were wrong tests, corrected and rerun green (87 passed in those two files). Full rerun pending with the UI redesign |
+| Same suite on a real PostgreSQL 16 server (local, throwaway) | `TEST_PG_ADMIN_URL=postgres://… npx vitest run` | 1428 passed, 7 skipped, 0 failed. The first such run, earlier the same day, had 40 failures (see below) |
 | Postgres-only suites (`TEST_DATABASE_URL`) | orders, worker, automation, growth fixes, rate limit | 14 passed, 0 failed |
-| End to end (desktop + mobile Chrome) | `E2E_PORT=4811 npx playwright test --trace off` | 143 passed, 1 skipped, 0 failed (5.9 min) |
-| Migrations | `npx drizzle-kit check` | "Everything's fine" (0000 to 0031) |
+| End to end (desktop + mobile Chrome) | `npx playwright test --trace off` per project, in two copies | Full run: desktop 80 passed; phone 78 passed, 2 skipped; 0 failed. The item lookup and shopper sign-out changed after it; the counter and shopper-account journeys were rerun on both sizes: 31 passed, 1 skipped, 0 failed |
+| Migrations | `npx drizzle-kit check` | "Everything's fine" (0000 to 0032) |
 
 ## Independent passes (fresh agents, not the authors)
 
@@ -21,6 +21,10 @@ Run on the final tree on 2026-12-25 (embedded PGlite database, no network, no li
 | Bug hunt 1 | same | 15 findings, all fixed except those listed in FINAL_COMPLETION_REPORT.md |
 | Reviewer 2 | blog, counter billing / stock audit / day close, reports / activity / limits | 0 Critical, 1 High (void after a return double-restocked), Medium and Low; High and the Medium items fixed with tests |
 | Bug hunt 2 | same | 15 findings; walk-in customer leak, activity cursor errors, blog edge cases fixed with tests; rest logged |
+| Interface review | every screen after the redesign | 18 findings (3 High), all fixed |
+| Interface review 2 | the fixes above | 15 findings (5 High: a scan left out of a bill, answers wiped after a failed save), all fixed |
+| Form review | the shared form helper `use-kept-form.ts` | 8 findings (2 High: a delivery zone lost a country on the second save), all fixed |
+| Last check | the fixes above, by reading | 2 findings (a hanging lookup blocked billing; a failed shopper sign-out was silent), both fixed; that last fix was tested but not reviewed again |
 
 ## What real PostgreSQL found
 
