@@ -35,6 +35,7 @@ export function CounterScreen({ storeId, currency, billKey, quick }: { storeId: 
   const [state, action] = useActionState(completeBillAction, { ok: false });
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<CounterItem[] | null>(null);
+  const [resultsFor, setResultsFor] = useState("");
   const [searchError, setSearchError] = useState<string | null>(null);
   const [lines, setLines] = useState<BillLine[]>([]);
   const [coupon, setCoupon] = useState("");
@@ -57,6 +58,7 @@ export function CounterScreen({ storeId, currency, billKey, quick }: { storeId: 
       const r = await counterSearchAction(storeId, term);
       if (seq !== searchSeq.current) return;
       setResults(r.items);
+      setResultsFor(term);
       setSearchError(r.error ?? null);
     }, 250);
     return () => clearTimeout(t);
@@ -84,6 +86,27 @@ export function CounterScreen({ storeId, currency, billKey, quick }: { storeId: 
     setResults(null);
     // Back to the scanner box on a counter computer; on a phone this would only open the keyboard.
     if (window.matchMedia("(pointer: fine)").matches) searchRef.current?.focus();
+  };
+  // Enter can arrive before the search does (a barcode scanner types and presses Enter in one go), so an exact
+  // SKU is taken from what is already on screen, or looked up at once. Old results never decide what is added.
+  const addTyped = async () => {
+    const term = query.trim();
+    if (term === "") return;
+    const sameSku = (it: CounterItem) => it.sku.toLowerCase() === term.toLowerCase();
+    let items = resultsFor === term ? results : null;
+    const known = items?.find(sameSku) ?? quick.find(sameSku);
+    if (known) return add(known);
+    if (!items) {
+      const seq = ++searchSeq.current;
+      const r = await counterSearchAction(storeId, term);
+      if (seq !== searchSeq.current) return;
+      items = r.items;
+      setResults(r.items);
+      setResultsFor(term);
+      setSearchError(r.error ?? null);
+    }
+    const pick = items.find(sameSku) ?? (items.length === 1 ? items[0] : undefined);
+    if (pick) add(pick);
   };
   const setQty = (variantId: string, q: number) => setLines((cur) => (q < 1 ? cur.filter((l) => l.variantId !== variantId) : cur.map((l) => (l.variantId === variantId ? { ...l, quantity: Math.min(q, 999) } : l))));
 
@@ -123,9 +146,7 @@ export function CounterScreen({ storeId, currency, billKey, quick }: { storeId: 
                 onKeyDown={(e) => {
                   if (e.key !== "Enter") return;
                   e.preventDefault();
-                  const exact = shownResults?.find((r) => r.sku.toLowerCase() === query.trim().toLowerCase());
-                  if (exact) add(exact);
-                  else if (shownResults && shownResults.length === 1) add(shownResults[0]!);
+                  void addTyped();
                 }}
               />
             </span>
