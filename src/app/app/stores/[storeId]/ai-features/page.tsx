@@ -28,7 +28,7 @@ export default async function AiFeaturesPage({ params }: { params: Promise<{ sto
       <PageHeader
         breadcrumb={[{ label: "Stores", href: "/app/stores" }, { label: store.name, href: `/app/stores/${store.id}` }, { label: "AI features" }]}
         title="AI features"
-        description={`Chosen for your industry: ${o.industryName}. Each one shows its real state.`}
+        description={`Switched on automatically for this store type: ${o.industryName}. Each one shows its real state.`}
       />
       <div className="flex flex-col gap-6">
         {noKey && (
@@ -38,8 +38,8 @@ export default async function AiFeaturesPage({ params }: { params: Promise<{ sto
         )}
         <ul className="grid gap-4 md:grid-cols-2" data-testid="ai-features">
           {o.features.map((f) => (
-            <li key={f.def.key}>
-              <Card className="flex h-full flex-col gap-3 p-5" data-testid={`ai-feature-${f.def.key}`}>
+            <li key={f.def.key} data-testid={`ai-feature-${f.def.key}`}>
+              <Card className="flex h-full flex-col gap-3 p-5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <h2 className="text-sm font-semibold text-navy-900">{f.def.name}</h2>
                   <StatusBadge meta={addOnStateMeta[f.state]} />
@@ -64,10 +64,15 @@ export default async function AiFeaturesPage({ params }: { params: Promise<{ sto
                   <Card className="flex h-full flex-col gap-2 p-5">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <h3 className="text-sm font-semibold text-navy-900">{x.def.name}</h3>
-                      <StatusBadge meta={addOnStateMeta.planned} />
+                      {x.def.status === "planned" ? (
+                        <StatusBadge meta={addOnStateMeta.planned} />
+                      ) : (
+                        <span className="rounded-md border border-graphite-200 bg-graphite-100 px-2 py-0.5 text-xs font-medium text-graphite-700">Not for this store type</span>
+                      )}
                     </div>
                     <p className="text-xs font-medium text-graphite-500">{x.industryName}</p>
                     <p className="text-sm text-graphite-700">{x.def.description}</p>
+                    {x.def.status !== "planned" && <p className="text-xs text-graphite-500">Built. It appears here automatically when this store uses the {x.industryName} template.</p>}
                     {x.def.requiresComplianceReview && <p className="text-xs text-warning-700">Not built. Health guidance is regulated, so it needs a compliance review before any work starts.</p>}
                   </Card>
                 </li>

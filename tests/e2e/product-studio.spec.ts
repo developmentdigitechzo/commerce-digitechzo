@@ -46,7 +46,7 @@ test("merchant adds a product from one photo: enhance, pick two, template draft,
 
   // A file that is not an image is refused with a plain message; nothing moves forward.
   await page.getByTestId("studio-file-input").setInputFiles({ name: "photo.jpg", mimeType: "image/jpeg", buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>') });
-  await expect(page.getByRole("alert")).toContainText(/JPEG, PNG or WebP/i);
+  await expect(page.getByTestId("studio-flow").getByRole("alert")).toContainText(/JPEG, PNG or WebP/i);
   await expect(page.getByTestId("studio-step-title")).toHaveText("Photo");
 
   await page.getByTestId("studio-file-input").setInputFiles({ name: "IMG_0001.jpg", mimeType: "image/jpeg", buffer: await testPhoto() });
@@ -158,5 +158,6 @@ test("merchant adds a product from one photo: enhance, pick two, template draft,
   await page.goto(`${storeUrl}/ai-features`);
   await expect(page.getByTestId("ai-feature-product_studio")).toContainText("Available");
   await expect(page.getByTestId("ai-features-other")).toContainText("Planned");
+  await expect(page.getByTestId("ai-features-other")).toContainText("Guided product finder");
   await shot("9-ai-features");
 });

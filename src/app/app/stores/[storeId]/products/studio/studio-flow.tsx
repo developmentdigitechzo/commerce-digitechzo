@@ -235,7 +235,7 @@ export function StudioFlow(p: Props) {
   const nextHint = step === 1 ? "Add a photo to continue." : step === 2 ? "Choose at least one image to continue." : step === 3 ? "Enter a product name to continue." : step === 4 ? "Enter a price to continue." : "";
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 pb-28" data-testid="studio-flow">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5" data-testid="studio-flow">
       <ol className="flex items-center gap-1 text-xs" aria-label="Steps">
         {STEPS.map((label, i) => {
           const n = i + 1;
@@ -343,7 +343,7 @@ export function StudioFlow(p: Props) {
           <p className="text-sm text-graphite-700" data-testid="studio-selected-count">{data.selected.length} selected</p>
 
           <div className="rounded-[var(--radius-card)] border border-graphite-200 bg-white p-4" data-testid="studio-ai-panel">
-            <h3 className="text-sm font-semibold text-navy-900">AI scenes for {p.options.industryName}</h3>
+            <h3 className="text-sm font-semibold text-navy-900">AI scenes <span className="font-normal text-graphite-500">· {p.options.industryName}</span></h3>
             <ul className="mt-2 flex flex-col gap-1 text-sm text-graphite-700">
               {p.options.ai.directions.map((d) => (
                 <li key={d.key}><span className="font-medium text-graphite-900">{d.label}.</span> {d.description}</li>
@@ -529,7 +529,7 @@ export function StudioFlow(p: Props) {
         </section>
       )}
 
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-graphite-200 bg-white/95 px-4 py-3 backdrop-blur md:left-[var(--sidebar-w,0px)]" data-testid="studio-actions">
+      <div className="sticky bottom-0 z-20 -mx-4 border-t border-graphite-200 bg-white/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-md sm:border" data-testid="studio-actions">
         <div className="mx-auto flex w-full max-w-3xl items-center gap-3">
           <Button variant="secondary" onClick={() => goTo(step - 1)} disabled={step === 1 || finishing}>Back</Button>
           <span className="min-w-0 flex-1 truncate text-right text-xs text-graphite-500" aria-live="polite">{!canNext ? nextHint : ""}</span>

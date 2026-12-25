@@ -71,7 +71,13 @@ export default async function ProductPage({
         description={`${formatMinor(product.basePriceMinor, currency)} · /${product.slug}`}
       />
       <div className="flex flex-col gap-6">
-        {sp.created && <Alert tone="success">Product created. Add at least one variant to track stock, and set the status to Active to complete the catalogue step.</Alert>}
+        {sp.created && (
+          <Alert tone="success">
+            {variants.length > 0 && product.status === "active"
+              ? "Product created and active."
+              : "Product created. Add at least one variant to track stock, and set the status to Active to complete the catalogue step."}
+          </Alert>
+        )}
         {!canWrite && <Alert tone="info">Your role can view the catalogue but not change it.</Alert>}
 
         <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
@@ -122,7 +128,7 @@ export default async function ProductPage({
         </Card>
 
         {extras && (Object.keys(extras.attributes ?? {}).length > 0 || (extras.features ?? []).length > 0) && (
-          <Card className="p-5" data-testid="product-extras">
+          <Card className="p-5">
             <h2 className="mb-3 text-sm font-semibold text-navy-900">Details you confirmed</h2>
             <dl className="grid gap-2 sm:grid-cols-2">
               {Object.entries(extras.attributes ?? {}).map(([k, v]) => (
