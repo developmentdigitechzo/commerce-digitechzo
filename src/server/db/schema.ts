@@ -438,3 +438,4 @@ export * from "./schema-design";
 export * from "./schema-connectors";
 export * from "./schema-assistant";
 export * from "./schema-media";
+export * from "./schema-buyer";

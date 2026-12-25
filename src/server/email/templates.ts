@@ -114,6 +114,65 @@ export const emailTemplates = {
       ].join("\n"),
     }),
   }),
+  /* Buyer (shopper) accounts of one store. The store name is the sender context; links point at that store. */
+  buyer_email_verify: def({
+    vars: z.object({ recipientName: line(120), storeName: line(120), verifyUrl: link }).strict(),
+    secretVariables: ["verifyUrl"],
+    ttlMs: 48 * HOUR,
+    render: (v) => ({
+      subject: `Confirm your email for ${v.storeName}`,
+      text: [
+        `Hi ${v.recipientName},`,
+        "",
+        `Open this link and enter your password to finish creating your account at ${v.storeName}:`,
+        v.verifyUrl,
+        "",
+        "The link works once and expires in 48 hours. If you did not ask for an account, ignore this message.",
+      ].join("\n"),
+    }),
+  }),
+  buyer_password_reset: def({
+    vars: z.object({ recipientName: line(120), storeName: line(120), resetUrl: link }).strict(),
+    secretVariables: ["resetUrl"],
+    ttlMs: 1 * HOUR,
+    render: (v) => ({
+      subject: `Reset your ${v.storeName} password`,
+      text: [
+        `Hi ${v.recipientName},`,
+        "",
+        `Use this link to choose a new password for your account at ${v.storeName}. It works once and expires in 1 hour:`,
+        v.resetUrl,
+        "",
+        "If you did not ask for this, ignore this message. Your password stays the same.",
+      ].join("\n"),
+    }),
+  }),
+  buyer_password_changed: def({
+    vars: z.object({ recipientName: line(120), storeName: line(120) }).strict(),
+    secretVariables: [],
+    ttlMs: 48 * HOUR,
+    render: (v) => ({
+      subject: `Your ${v.storeName} password was changed`,
+      text: [`Hi ${v.recipientName},`, "", `The password of your account at ${v.storeName} was just changed and other devices were signed out.`, "If this was not you, reset your password right away."].join("\n"),
+    }),
+  }),
+  buyer_account_exists: def({
+    vars: z.object({ recipientName: line(120), storeName: line(120), signInUrl: link }).strict(),
+    secretVariables: [],
+    ttlMs: 24 * HOUR,
+    render: (v) => ({
+      subject: `You already have an account at ${v.storeName}`,
+      text: [
+        `Hi ${v.recipientName},`,
+        "",
+        `Someone (probably you) tried to create an account at ${v.storeName} with this email address, but one already exists.`,
+        "Sign in here, or use \"Forgot password\" on that page:",
+        v.signInUrl,
+        "",
+        "If this was not you, nothing has changed and you can ignore this message.",
+      ].join("\n"),
+    }),
+  }),
 } as const;
 
 export type EmailTemplateId = keyof typeof emailTemplates;

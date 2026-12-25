@@ -47,7 +47,10 @@ describe("storefront rendering (static markup)", () => {
     // No payment method on: no dead buy button, plain explanation.
     const noPay = render("no_payment");
     expect(noPay).toContain("Ordering is not available yet");
-    expect(noPay).not.toMatch(/<button/i);
+    // The only button left is "Save to wishlist" (it never sells anything).
+    expect(noPay).not.toContain("add-to-cart");
+    expect(noPay.match(/<button/gi)).toHaveLength(1);
+    expect(noPay).toContain("wishlist-toggle");
     // Preview never sells.
     const prev = render("open", true);
     expect(prev).toContain("Ordering is switched off in the preview");
@@ -55,14 +58,17 @@ describe("storefront rendering (static markup)", () => {
     // Sold out option: no button.
     const sold = render("open", false, product({ variants: [{ ...product().variants[0]!, availability: "sold_out", stockLabel: "Sold out" }] }));
     expect(sold).toContain("cannot be ordered right now");
-    expect(sold).not.toMatch(/<button/i);
+    // The only button left is "Save to wishlist" (it never sells anything).
+    expect(sold).not.toContain("add-to-cart");
+    expect(sold.match(/<button/gi)).toHaveLength(1);
+    expect(sold).toContain("wishlist-toggle");
   });
 
   it("empty store and empty search states render without products", () => {
     const home = renderToStaticMarkup(createElement(HomeView, { ctx: ctx(), theme: defaultThemeConfig(), view: { kind: "home", categories: [], latest: [], aboutTeaser: "" } }));
     expect(home).toContain("Products are on their way");
     const shop = renderToStaticMarkup(
-      createElement(ShopView, { ctx: ctx(), view: { kind: "shop", result: { items: [], total: 0, page: 1, pageSize: 24, totalPages: 1 }, categories: [], q: "zzz", category: "", sort: "newest" } }),
+      createElement(ShopView, { ctx: ctx(), view: { kind: "shop", result: { items: [], total: 0, page: 1, pageSize: 24, totalPages: 1 }, categories: [], q: "zzz", category: "", sort: "newest", minPrice: "", maxPrice: "" } }),
     );
     expect(shop).toContain("No products match");
   });

@@ -12,6 +12,7 @@ import { loadHomeData, type HomeData } from "@/server/modules/home-data";
 import type { DesignPack, HomeConfig } from "@/lib/design/types";
 import { isLookupSlug } from "@/lib/storefront-routing";
 import { firstParagraph } from "@/lib/page-body";
+import { parseMajorToMinor } from "@/lib/money";
 import {
   getPublicPage,
   getPublicProduct,
@@ -52,7 +53,7 @@ const one = (v: string | string[] | undefined) => ((Array.isArray(v) ? v[0] : v)
 
 export type ViewData =
   | { kind: "home"; categories: PublicCategory[]; latest: PublicProductCard[]; aboutTeaser: string }
-  | { kind: "shop"; result: PublicProductPage; categories: PublicCategory[]; q: string; category: string; sort: ProductSort }
+  | { kind: "shop"; result: PublicProductPage; categories: PublicCategory[]; q: string; category: string; sort: ProductSort; minPrice: string; maxPrice: string }
   | { kind: "product"; product: PublicProduct; variantId: string; ordering: "open" | "no_payment"; /** Set only when shoppers can really use virtual try-on. */ tryOn?: { resultLabel: string } }
   | { kind: "cart" }
   | { kind: "checkout" }
@@ -113,11 +114,19 @@ export async function loadStorefrontView(store: Store, segments: string[], sp: S
     const sort = (PRODUCT_SORTS as readonly string[]).includes(sortRaw) ? (sortRaw as ProductSort) : "newest";
     const q = one(sp.q).trim().slice(0, 80);
     const category = one(sp.category).trim().toLowerCase().slice(0, 80);
+    // Price range is typed in the store currency (major units). Anything unparseable is ignored, never guessed.
+    const price = (raw: string) => {
+      const text = raw.trim().slice(0, 12);
+      const minor = text ? parseMajorToMinor(text, store.currency ?? "") : null;
+      return minor !== null && minor >= 0 ? { text, minor } : { text: "", minor: undefined };
+    };
+    const lo = price(one(sp.min));
+    const hi = price(one(sp.max));
     const [result, categories] = await Promise.all([
-      listPublicProducts(db, store, { q, category, sort, page: Number.parseInt(one(sp.page), 10) || 1, pageSize: 24 }),
+      listPublicProducts(db, store, { q, category, sort, minPriceMinor: lo.minor, maxPriceMinor: hi.minor, page: Number.parseInt(one(sp.page), 10) || 1, pageSize: 24 }),
       listPublicCategories(db, store),
     ]);
-    return { theme, pages, design, view: { kind: "shop", result, categories, q, category, sort } };
+    return { theme, pages, design, view: { kind: "shop", result, categories, q, category, sort, minPrice: lo.text, maxPrice: hi.text } };
   }
   if (first === "products") {
     const product = await getPublicProduct(db, store, decodeSeg(second!));

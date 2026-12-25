@@ -30,7 +30,7 @@ const PAYMENT_TEXT: Record<string, string> = {
   refunded: "Refund recorded by the store",
 };
 
-export function OrderView({ ctx: base, orderNumber, token }: { ctx: SfClientContext; orderNumber: string; token: string }) {
+export function OrderView({ ctx: base, orderNumber, token, signedIn = false }: { ctx: SfClientContext; orderNumber: string; token: string; signedIn?: boolean }) {
   const ctx = { ...base, href: makeHref(base.basePath) };
   const hydrated = useHydrated();
   const [loaded, setLoaded] = useState<View | null>(null);
@@ -195,6 +195,16 @@ export function OrderView({ ctx: base, orderNumber, token }: { ctx: SfClientCont
         Save this page&apos;s address: it is your private link to this order, and anyone who has it can see the order. This store does not send email or WhatsApp
         confirmations from here yet. If you lose the link you can find the order status again with your order number and the email or phone you used.
       </p>
+      <div className="mt-4 rounded-sf border border-sf-border bg-sf-surface px-4 py-3 text-sm text-sf-text" data-testid="order-account-note">
+        {signedIn ? (
+          <>This order is in your account. <a href={ctx.href("/account/orders")} className="inline-flex min-h-11 items-center font-medium underline">See all your orders</a></>
+        ) : (
+          <>
+            Want every order in one place? <a href={ctx.href("/account/signup")} className="inline-flex min-h-11 items-center font-medium underline">Create an account</a> with the email you used here.
+            Your earlier orders appear in it once you confirm that email.
+          </>
+        )}
+      </div>
       <div className="mt-6"><SfButtonLink href={ctx.href("/shop")} variant="outline">Continue shopping</SfButtonLink></div>
     </section>
   );

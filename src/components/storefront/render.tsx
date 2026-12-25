@@ -10,13 +10,17 @@ import { loadCanonicalBase, loadPublicRedirect, loadPublicSeo, loadStorefrontVie
 import type { PublicSeo, PublicSeoRef } from "@/server/modules/seo";
 import { makeHref, type SfContext } from "./parts";
 import { StorefrontShell } from "./shell";
-import { CartLink } from "./commerce/cart-link";
 import { CartView } from "./commerce/cart-view";
 import { CheckoutView } from "./commerce/checkout-view";
 import { OrderView } from "./commerce/order-view";
 import { onlinePaymentProviderId } from "@/server/payments";
 import { toLocationPath } from "@/lib/redirect-rules";
 import { DesignedHome } from "./home";
+import { storefrontChrome } from "./account/chrome";
+import { ProductExtras } from "./account/product-extras";
+import { getBuyer } from "@/server/auth/buyer-session";
+import { getDb } from "@/server/db/client";
+import { listBuyerAddresses } from "@/server/modules/buyer-account";
 import { ClosedView, ContentPageView, HomeView, ProductView, ShopView, jsonLdString, productJsonLd } from "./views";
 
 export interface StorefrontTarget {
@@ -105,7 +109,7 @@ export async function storefrontMetadata(t: StorefrontTarget, segments: string[]
         description: `Browse ${cat ? cat.name.toLowerCase() : "all products"} at ${name}.`,
         path: `/shop${qs}`,
         // Internal search results are thin, near-infinite pages: keep them out of the index.
-        robots: t.preview || view.q || view.result.page > 1 ? { index: false, follow: true } : undefined,
+        robots: t.preview || view.q || view.minPrice || view.maxPrice || view.result.page > 1 ? { index: false, follow: true } : undefined,
       });
     }
     case "product": {
@@ -164,6 +168,30 @@ export async function StorefrontRoute({ target, segments, sp }: { target: Storef
         })
       : null;
 
+  const chrome = target.preview ? null : storefrontChrome(ctx);
+  // Signed-in shoppers get their saved contact details and addresses offered at checkout. Prices and stock
+  // never come from here: the server prices the order again when it is placed.
+  const buyer = !target.preview && (view.kind === "checkout" || view.kind === "order") ? await getBuyer(target.store) : null;
+  const prefill =
+    buyer && view.kind === "checkout"
+      ? {
+          name: buyer.name,
+          email: buyer.email,
+          phone: buyer.phone ?? "",
+          addresses: (await listBuyerAddresses(await getDb(), buyer)).map((a) => ({
+            id: a.id,
+            recipientName: a.recipientName,
+            line1: a.line1,
+            line2: a.line2 ?? "",
+            city: a.city,
+            state: a.state ?? "",
+            postalCode: a.postalCode,
+            country: a.country,
+            isDefault: a.isDefault,
+          })),
+        }
+      : undefined;
+
   return (
     <StorefrontShell
       ctx={ctx}
@@ -171,12 +199,14 @@ export async function StorefrontRoute({ target, segments, sp }: { target: Storef
       pages={pages}
       design={design ? { pack: design.pack, config: design.config } : undefined}
       banner={banner}
-      headerActions={target.preview ? undefined : <CartLink slug={ctx.slug} href={ctx.href("/cart")} />}
+      headerActions={chrome?.headerActions}
+      bottomBar={chrome?.bottomBar}
     >
       {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(jsonLd) }} />}
       {view.kind === "home" && (design?.data ? <DesignedHome ctx={ctx} pack={design.pack} config={design.config} data={design.data} storeName={target.store.name} /> : <HomeView ctx={ctx} theme={theme} view={view} />)}
       {view.kind === "shop" && <ShopView ctx={ctx} view={view} />}
       {view.kind === "product" && <ProductView ctx={ctx} view={view} />}
+      {view.kind === "product" && !target.preview && <ProductExtras ctx={ctx} store={target.store} productSlug={view.product.slug} timezone={target.store.timezone} />}
       {view.kind === "page" && <ContentPageView view={view} />}
       {(view.kind === "cart" || view.kind === "checkout" || view.kind === "order") && target.preview && (
         <section className="mx-auto max-w-xl py-8 text-center" data-testid="preview-no-orders">
@@ -185,8 +215,8 @@ export async function StorefrontRoute({ target, segments, sp }: { target: Storef
         </section>
       )}
       {!target.preview && view.kind === "cart" && <CartView ctx={clientCtx} />}
-      {!target.preview && view.kind === "checkout" && <CheckoutView ctx={clientCtx} defaultCountry={target.store.country ?? "IN"} onlineIsTest={onlinePaymentProviderId() === "fake"} />}
-      {!target.preview && view.kind === "order" && <OrderView ctx={clientCtx} orderNumber={view.orderNumber} token={view.token} />}
+      {!target.preview && view.kind === "checkout" && <CheckoutView ctx={clientCtx} defaultCountry={target.store.country ?? "IN"} onlineIsTest={onlinePaymentProviderId() === "fake"} prefill={prefill} />}
+      {!target.preview && view.kind === "order" && <OrderView ctx={clientCtx} orderNumber={view.orderNumber} token={view.token} signedIn={Boolean(buyer)} />}
     </StorefrontShell>
   );
 }

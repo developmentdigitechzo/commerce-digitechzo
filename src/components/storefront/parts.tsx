@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { formatMinor } from "@/lib/money";
 import { parsePageBody } from "@/lib/page-body";
 import type { Availability, PublicProductCard } from "@/server/modules/storefront";
+import { WishlistToggle } from "./account/wishlist-toggle";
 
 const cx = (...p: (string | false | null | undefined)[]) => p.filter(Boolean).join(" ");
 
@@ -93,7 +94,8 @@ export function StockNote({ availability, label, className }: { availability: Av
 export function ProductCard({ product, ctx }: { product: PublicProductCard; ctx: SfContext }) {
   const soldOut = product.availability === "sold_out";
   return (
-    <li className="group min-w-0" data-testid="product-card">
+    <li className="group relative min-w-0" data-testid="product-card">
+      {!ctx.preview && <WishlistToggle slug={ctx.slug} productSlug={product.slug} productName={product.name} loginHref={ctx.href(`/account/login?next=${encodeURIComponent("/account/wishlist")}`)} />}
       <Link href={ctx.href(`/products/${product.slug}`)} className="block rounded-sf" aria-label={`${product.name}, ${formatMinor(product.priceMinor, product.currency)}, ${product.stockLabel}`}>
         <div className={cx("transition-opacity duration-200 motion-reduce:transition-none", soldOut && "opacity-60")}>
           {product.image ? <SfImage image={product.image} sizes="(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw" /> : <PlaceholderTile name={product.name} />}

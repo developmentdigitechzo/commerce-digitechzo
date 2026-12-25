@@ -190,6 +190,13 @@
       "when": 1798182931518,
       "tag": "0026_media_studio",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798183394131,
+      "tag": "0027_buyer_accounts",
+      "breakpoints": true
     }
   ]
 }

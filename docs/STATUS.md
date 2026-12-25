@@ -67,6 +67,7 @@ The foundation is built and tested: merchants can sign up, create a draft store 
 | Connectors | WooCommerce connect/import/webhooks built; WordPress plugin, cart capture, reconciliation and Shopify not started |
 | Analytics dashboard | Built (BL-ANL-01): real-order numbers only; trends/forecasts, connected-store orders and exports not built |
 | Usage screen (merchant, read-only, warns only), alerts, platform-side limit editing, media/bandwidth measurement | Merchant screen built (`/app/usage`, BL-ANL-01); rest not started (cost plan Phases 3-5); storage and platform-admin decisions pending. Sandbox baseline in [BASELINE.md](BASELINE.md) is not a production measurement |
+| Shopper ("buyer") side of each store | Built (BL-BUY-01..05): accounts per store, account area, order history, addresses, wishlist, search filters, verified-purchase reviews with merchant approval, merchant Customers and Reviews screens. Sign-up needs a real email provider (D-04); until then only the test inbox works. Not built: review photos, phone OTP, social sign-in, processing of delete requests |
 | Real AI providers and pricing | Not started; waiting on D-03 |
 | Audit viewer; in-app password change; real email delivery | Not started. Invitations, email confirmation and password reset are built (see the table above); delivery waits on D-04 |
 | Operations: hosting, off-site backups and schedule, load test | Not started; hosting waits on D-01. Scripts, CI file, runbook and threat model exist (see above) |

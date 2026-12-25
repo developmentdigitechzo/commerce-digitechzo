@@ -45,6 +45,8 @@ export const actions = [
   "connector.data.read",
   "assistant.use",
   "ai.settings.manage",
+  "customers.read",
+  "reviews.moderate",
 ] as const;
 export type Action = (typeof actions)[number];
 
@@ -131,6 +133,10 @@ for (const r of ["admin", "manager"] as const) {
   (matrix[r] as Set<Action>).add("media.manage");
   (matrix[r] as Set<Action>).add("creative.use");
 }
+
+/* Buyer accounts: the customer list holds personal data, so analysts (numbers only) are left out. Moderation is a publishing decision. */
+for (const r of ["admin", "manager", "staff"] as const) (matrix[r] as Set<Action>).add("customers.read");
+for (const r of ["admin", "manager"] as const) (matrix[r] as Set<Action>).add("reviews.moderate");
 
 export interface TenantContext {
   userId: string;
