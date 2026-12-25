@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { Icon } from "@/components/icons";
 import { checkLink } from "@/lib/design/link";
 import type { DesignPack, SectionContent } from "@/lib/design/types";
-import { PlaceholderTile, SfImage, Squiggle, sfOutline, sfPrimary, type SfContext, type SfImageData } from "../parts";
+import { moreLinkClass, PlaceholderTile, SfImage, Squiggle, sfOutline, sfPrimary, type SfContext, type SfImageData } from "../parts";
 import type { HomeData } from "@/server/modules/home-data";
 
 export const cx = (...p: (string | false | null | undefined)[]) => p.filter(Boolean).join(" ");
@@ -47,7 +47,7 @@ export function Heading({ id, children, action, className }: { id: string; child
  * on a custom domain and in preview. The link was validated when saved; it is validated again here and
  * silently dropped if invalid (a stored value can never become a javascript: link).
  */
-export function ConfiguredCta({ ctx, content, variant = "primary", className }: { ctx: SfContext; content: SectionContent; variant?: "primary" | "outline" | "inverse"; className?: string }) {
+export function ConfiguredCta({ ctx, content, variant = "primary", className }: { ctx: SfContext; content: SectionContent; variant?: "primary" | "outline" | "inverse" | "quiet"; className?: string }) {
   const label = content.ctaLabel?.trim();
   const raw = content.ctaHref?.trim();
   if (!label || !raw) return null;
@@ -56,12 +56,13 @@ export function ConfiguredCta({ ctx, content, variant = "primary", className }: 
   const cls = cx(
     variant === "primary" && sfPrimary,
     variant === "outline" && sfOutline,
+    variant === "quiet" && moreLinkClass,
     variant === "inverse" && "inline-flex min-h-12 items-center justify-center gap-2 rounded-sf bg-sf-on-primary px-6 text-sm font-semibold text-sf-primary transition-transform duration-200 ease-spring active:scale-95 motion-reduce:transform-none",
     className,
   );
   const inner = (
     <>
-      {label} <Icon name={check.external ? "external" : "next"} size="sm" />
+      {label} <Icon name={check.external ? "external" : "next"} size="sm" className="transition-transform duration-200 ease-spring group-hover/more:translate-x-1" />
     </>
   );
   return check.external ? (

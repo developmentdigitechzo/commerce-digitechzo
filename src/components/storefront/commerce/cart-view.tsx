@@ -144,7 +144,7 @@ function CartLineRow({ slug, line, quantity, currency, image }: { slug: string; 
     <li className={`grid transition-[grid-template-rows,opacity,translate] duration-200 ease-standard motion-reduce:transition-none ${leaving ? "translate-x-8 grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]"}`} data-testid="cart-line">
       <div className="min-h-0 overflow-hidden">
         <div className="flex gap-3 rounded-sf border border-sf-border bg-sf-bg p-2.5 sm:gap-4 sm:p-3">
-          <div className="w-20 shrink-0 sm:w-28">{image && !gone ? <SfImage image={image} sizes="7rem" /> : <PlaceholderTile name={name} />}</div>
+          <div className="w-16 shrink-0 min-[380px]:w-20 sm:w-28">{image && !gone ? <SfImage image={image} sizes="7rem" /> : <PlaceholderTile name={name} />}</div>
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="flex items-start justify-between gap-2">
               <p className="min-w-0 break-words pt-1 font-semibold leading-snug text-sf-text" data-testid="line-name">{name}</p>

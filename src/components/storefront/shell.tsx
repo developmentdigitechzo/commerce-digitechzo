@@ -124,7 +124,7 @@ export function StorefrontShell({
       {cartBar}
       {bottomBar && (
         <>
-          <div className="h-[calc(4rem+env(safe-area-inset-bottom))] md:hidden" aria-hidden="true" />
+          <div className="h-[calc(4rem+env(safe-area-inset-bottom))] bg-sf-surface md:hidden" aria-hidden="true" />
           {bottomBar}
         </>
       )}

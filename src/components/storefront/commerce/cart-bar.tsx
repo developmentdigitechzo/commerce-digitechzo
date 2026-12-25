@@ -19,7 +19,7 @@ export function CartBar({ slug, href, aboveTabs }: { slug: string; href: string;
   const fresh = state.status === "ready" && settled === lines ? state.quote : null;
   return (
     <>
-      <div className="h-20 md:hidden" aria-hidden="true" />
+      <div className="h-20 bg-sf-surface md:hidden" aria-hidden="true" />
       <div className={`pointer-events-none fixed inset-x-3 z-40 animate-rise-in sm:inset-x-6 md:left-auto ${aboveTabs ? "bottom-[calc(4.25rem+env(safe-area-inset-bottom))] md:bottom-6" : "bottom-[calc(.75rem+env(safe-area-inset-bottom))] md:bottom-6"}`}>
         <Link
           href={href}

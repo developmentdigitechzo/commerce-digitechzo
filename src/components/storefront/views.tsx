@@ -63,7 +63,7 @@ function Hero({ ctx, tagline, view }: { ctx: SfContext; tagline: string; view: E
           </h1>
           {!empty && (
             <div className="mt-5 sm:mt-8">
-              <SfButtonLink href={ctx.href("/shop")} className="!rounded-full !px-5 shadow-e3 sm:min-h-14 sm:!px-8 sm:text-base">
+              <SfButtonLink href={ctx.href("/shop")} className="!rounded-full !px-5 whitespace-nowrap max-[380px]:!px-4 max-[380px]:!gap-1 shadow-e3 sm:min-h-14 sm:!px-8 sm:text-base">
                 Shop the collection <Icon name="next" size="sm" />
               </SfButtonLink>
             </div>
@@ -98,7 +98,7 @@ function HomeSection({ section, ctx, view }: { section: SectionConfig; ctx: SfCo
         ) : (
           <ul className={cx(railClass, "stagger")}>
             {cats.map((c, i) => (
-              <li key={c.slug} className="shrink-0 snap-start scroll-ml-4"><CategoryBlob category={c} index={i} href={link(c.slug)} photo={categoryPhoto(c.slug, view.latest)} /></li>
+              <li key={c.slug} className="shrink-0 snap-start scroll-ml-4"><CategoryBlob large category={c} index={i} href={link(c.slug)} photo={categoryPhoto(c.slug, view.latest)} /></li>
             ))}
           </ul>
         )}
@@ -183,23 +183,23 @@ export function ShopView({ ctx, view }: { ctx: SfContext; view: Extract<ViewData
         </nav>
       )}
 
-      <form action={ctx.href("/shop")} method="get" role="search" className="grid grid-cols-2 items-end gap-x-2 gap-y-3 rounded-[calc(var(--sf-radius)*1.2)] bg-sf-surface p-3 sm:p-4 md:grid-cols-[1fr_6rem_6rem_11rem_auto] md:gap-3">
+      <form action={ctx.href("/shop")} method="get" role="search" className="grid grid-cols-[1.1fr_1.1fr_1.7fr_auto] items-end gap-x-1.5 gap-y-2 rounded-[calc(var(--sf-radius)*1.2)] bg-sf-surface p-3 sm:p-4 md:grid-cols-[1fr_6rem_6rem_11rem_auto] md:gap-3">
         {category && <input type="hidden" name="category" value={category} />}
-        <div className="col-span-2 md:col-span-1">
-          <label htmlFor="shop-q" className="mb-1 block px-1 text-xs font-semibold text-sf-muted">Search</label>
+        <div className="col-span-4 md:col-span-1">
+          <label htmlFor="shop-q" className="mb-1 block px-1 text-xs font-semibold text-sf-muted max-md:sr-only">Search</label>
           <div className="group/s relative">
             <Icon name="search" size="sm" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sf-primary transition-transform duration-300 ease-spring group-focus-within/s:-rotate-12 group-focus-within/s:scale-125" />
-            <input id="shop-q" name="q" type="search" enterKeyHint="search" defaultValue={q} maxLength={80} placeholder="Search products" className={cx(filterField, "pl-10")} />
+            <input id="shop-q" name="q" type="search" enterKeyHint="search" defaultValue={q} maxLength={80} placeholder="Search products" className={cx(filterField, "!pl-10")} />
           </div>
         </div>
-        <fieldset className="col-span-2 grid grid-cols-2 gap-2 md:gap-3" data-testid="price-filter">
+        <fieldset className="col-span-2 grid grid-cols-2 gap-1.5 md:gap-3" data-testid="price-filter">
           <legend className="sr-only">Price range in {ctx.currency}</legend>
           <div>
-            <label htmlFor="shop-min" className="mb-1 block px-1 text-xs font-semibold text-sf-muted">Min price</label>
+            <label htmlFor="shop-min" className="mb-1 block whitespace-nowrap px-0.5 text-[11px] font-semibold md:px-1 md:text-xs text-sf-muted">Min price</label>
             <input id="shop-min" name="min" inputMode="decimal" defaultValue={min} maxLength={12} placeholder="0" className={filterField} />
           </div>
           <div>
-            <label htmlFor="shop-max" className="mb-1 block px-1 text-xs font-semibold text-sf-muted">Max price</label>
+            <label htmlFor="shop-max" className="mb-1 block whitespace-nowrap px-0.5 text-[11px] font-semibold md:px-1 md:text-xs text-sf-muted">Max price</label>
             <input id="shop-max" name="max" inputMode="decimal" defaultValue={max} maxLength={12} placeholder="Any" className={filterField} />
           </div>
         </fieldset>
@@ -211,7 +211,7 @@ export function ShopView({ ctx, view }: { ctx: SfContext; view: Extract<ViewData
             ))}
           </select>
         </div>
-        <button type="submit" className={cx(sfPrimary, "!min-h-11 !rounded-full")}>Apply</button>
+        <button type="submit" className={cx(sfPrimary, "!min-h-11 !rounded-full max-md:!px-3.5")}>Apply</button>
       </form>
 
       {result.items.length === 0 ? (
@@ -250,7 +250,7 @@ export function ShopView({ ctx, view }: { ctx: SfContext; view: Extract<ViewData
   );
 }
 
-const filterField = "h-11 w-full rounded-full border border-sf-border bg-sf-bg px-4 text-base text-sf-text placeholder:text-sf-muted md:text-sm";
+const filterField = "h-11 w-full rounded-full border border-sf-border bg-sf-bg px-2.5 text-base md:px-4 text-sf-text placeholder:text-sf-muted md:text-sm";
 
 /* ------------------------------------------------------------- product */
 
@@ -265,11 +265,11 @@ export function ProductView({ ctx, view }: { ctx: SfContext; view: Extract<ViewD
   const otherImages = images.filter((i) => i !== mainImage).slice(0, 8);
   const extras = product.extras;
   return (
-    <article className="grid gap-6 md:grid-cols-2 md:gap-12" data-testid="product-page">
+    <article className="grid gap-2 sm:gap-6 md:grid-cols-2 md:gap-12" data-testid="product-page">
       <div className="group -mx-4 -mt-4 animate-fade-in sm:mx-auto sm:mt-0 sm:w-full sm:max-w-md md:sticky md:top-24 md:self-start">
         {mainImage ? (
           <div className="flex flex-col gap-3" data-testid="product-gallery">
-            <SfImage image={mainImage} size="hero" sizes="(min-width: 768px) 28rem, 100vw" priority className="max-sm:!rounded-none" />
+            <SfImage image={mainImage} size="hero" sizes="(min-width: 768px) 28rem, 100vw" priority className="max-sm:!aspect-[5/4] max-sm:!rounded-none md:!aspect-square" />
             {otherImages.length > 0 && (
               <ul className="stagger grid grid-cols-4 gap-2 px-4 sm:px-0" aria-label="More photos">
                 {otherImages.map((img) => (
@@ -283,7 +283,7 @@ export function ProductView({ ctx, view }: { ctx: SfContext; view: Extract<ViewD
             )}
           </div>
         ) : (
-          <PlaceholderTile name={product.name} size="hero" caption="Product photo not added yet" className="max-sm:!rounded-none" />
+          <PlaceholderTile name={product.name} size="hero" caption="Product photo not added yet" className="max-sm:!aspect-[3/2] max-sm:!rounded-none" />
         )}
       </div>
       <div className="flex min-w-0 flex-col gap-5">

@@ -121,8 +121,9 @@ export function CardFrame({ product, ctx, aspect, badge, meta, className }: { pr
   const quick = soldOut ? undefined : ctx.quick?.[product.slug];
   return (
     <li className={cx("group relative flex min-w-0 flex-col", className)} data-testid="product-card">
-      <div className="relative transition-transform duration-200 ease-spring group-active:scale-[.98] motion-reduce:transform-none">
-        <div className={cx(soldOut && "opacity-60 grayscale")}>
+      {/* Press feedback scales the picture only: a transform on the wrapper would put the Add button under the card link while pressed. */}
+      <div className="relative">
+        <div className={cx("transition-transform duration-200 ease-spring group-active:scale-[.98] motion-reduce:transform-none", soldOut && "opacity-60 grayscale")}>
           {product.image ? <SfImage image={product.image} aspect={aspect} sizes="(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw" /> : <PlaceholderTile name={product.name} aspect={aspect} />}
         </div>
         {badge && <span className="absolute left-2 top-2">{badge}</span>}
@@ -133,7 +134,7 @@ export function CardFrame({ product, ctx, aspect, badge, meta, className }: { pr
         )}
       </div>
       {!ctx.preview && <WishlistToggle slug={ctx.slug} productSlug={product.slug} productName={product.name} loginHref={ctx.href(`/account/login?next=${encodeURIComponent("/account/wishlist")}`)} />}
-      <div className={cx("flex flex-col gap-0.5 px-0.5", quick ? "mt-6" : "mt-3")}>
+      <div className={cx("flex flex-col gap-0.5 px-0.5", ctx.quick ? "mt-6" : "mt-3")}>
         <span className="text-base font-bold leading-tight text-sf-text sm:text-lg">
           <Price minor={product.priceMinor} currency={product.currency} from={product.hasPriceRange} />
         </span>
@@ -196,10 +197,12 @@ export function SectionHeading({ children, action }: { children: ReactNode; acti
   );
 }
 
+export const moreLinkClass = "group/more inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full pl-4 pr-3 text-sm font-semibold text-sf-primary transition-colors hover:bg-sf-surface";
+
 /** "View all" link with an arrow that leans forward. */
 export function MoreLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <Link href={href} className="group/more inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full pl-4 pr-3 text-sm font-semibold text-sf-primary transition-colors hover:bg-sf-surface">
+    <Link href={href} className={moreLinkClass}>
       {children} <Icon name="next" size="sm" className="transition-transform duration-200 ease-spring group-hover/more:translate-x-1" />
     </Link>
   );

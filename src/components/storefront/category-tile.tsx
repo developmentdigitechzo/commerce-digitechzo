@@ -14,16 +14,16 @@ export function categoryPhoto(slug: string, products: PublicProductCard[]): SfIm
 const count = (n: number) => `${n} ${n === 1 ? "product" : "products"}`;
 
 /** Round, tappable category for a sideways rail. */
-export function CategoryBlob({ category: c, href, index, photo, active }: { category: Pick<PublicCategory, "slug" | "name" | "productCount">; href: string; index: number; photo?: SfImageData | null; active?: boolean }) {
+export function CategoryBlob({ category: c, href, index, photo, active, large }: { category: Pick<PublicCategory, "slug" | "name" | "productCount">; href: string; index: number; photo?: SfImageData | null; active?: boolean; large?: boolean }) {
   return (
-    <Link href={href} aria-current={active ? "true" : undefined} className="group flex w-20 flex-col items-center gap-2 rounded-sf sm:w-28">
+    <Link href={href} aria-current={active ? "true" : undefined} className={`group flex w-20 flex-col items-center gap-2 rounded-sf ${large ? "sm:w-40" : "sm:w-28"}`}>
       <span
-        className={`relative block size-[4.75rem] overflow-hidden transition-[border-radius,transform] duration-500 ease-spring group-hover:-translate-y-1 group-hover:!rounded-[50%] group-active:scale-90 motion-reduce:transform-none sm:size-24 ${active ? "ring-[3px] ring-sf-primary ring-offset-[3px] ring-offset-sf-bg" : ""}`}
+        className={`relative block size-[4.75rem] overflow-hidden transition-[border-radius,transform] duration-500 ease-spring group-hover:-translate-y-1 group-hover:!rounded-[50%] group-active:scale-90 motion-reduce:transform-none ${large ? "sm:size-36" : "sm:size-24"} ${active ? "ring-[3px] ring-sf-primary ring-offset-[3px] ring-offset-sf-bg" : ""}`}
         style={{ borderRadius: BLOBS[index % BLOBS.length] }}
       >
         {photo ? <SfImage image={{ ...photo, alt: "" }} sizes="6rem" aspect="1 / 1" className="!rounded-none" /> : <ProductArt name={c.name} />}
       </span>
-      <span className={`line-clamp-2 break-words text-center text-xs leading-tight text-sf-text group-hover:underline sm:text-sm ${active ? "font-bold" : "font-medium"}`}>{c.name}</span>
+      <span className={`line-clamp-2 break-words text-center text-xs leading-tight text-sf-text group-hover:underline ${large ? "sm:text-base" : "sm:text-sm"} ${active ? "font-bold" : "font-medium"}`}>{c.name}</span>
     </Link>
   );
 }

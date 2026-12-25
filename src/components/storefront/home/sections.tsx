@@ -156,15 +156,16 @@ export function CategoryNavSection({ s, r }: { s: S; r: R }) {
         <ul className={cx("stagger", scroll ? railClass : "flex flex-wrap gap-5 sm:gap-8")} data-testid="category-circles">
           {cats.map((c, i) => (
             <li key={c.slug} className="shrink-0">
-              <CategoryBlob category={c} index={i} href={catHref(r, c)} photo={photoFor(r, c.slug)} />
+              <CategoryBlob large category={c} index={i} href={catHref(r, c)} photo={photoFor(r, c.slug)} />
             </li>
           ))}
         </ul>
       )}
       {(s.variant === "tiles" || s.variant === "with_counts") && (
-        <ul className="stagger grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 sm:gap-4" data-testid="category-tiles">
+        <ul className={cx("stagger grid grid-cols-2 gap-3 sm:gap-4", cats.length % 4 === 0 ? "md:grid-cols-4" : cats.length % 5 === 0 ? "md:grid-cols-5" : "md:grid-cols-3")} data-testid="category-tiles">
           {cats.map((c) => (
-            <li key={c.slug}>
+            // An odd last tile takes the full row on phones instead of leaving a hole.
+            <li key={c.slug} className="max-md:last:odd:col-span-2 max-md:last:odd:[&>a]:aspect-[8/3]">
               <CategoryPoster category={c} href={catHref(r, c)} photo={photoFor(r, c.slug)} showCount={s.variant === "with_counts"} />
             </li>
           ))}
@@ -191,7 +192,7 @@ export function CategoryNavSection({ s, r }: { s: S; r: R }) {
 
 function viewAll(r: R, s: S) {
   const cta = s.content;
-  if (cta.ctaLabel && cta.ctaHref) return <ConfiguredCta ctx={r.ctx} content={cta} variant="outline" className="hidden sm:inline-flex" />;
+  if (cta.ctaLabel && cta.ctaHref) return <ConfiguredCta ctx={r.ctx} content={cta} variant="quiet" />;
   return (
     <MoreLink href={r.ctx.href("/shop")}>{SF_COPY.viewAll}</MoreLink>
   );
@@ -199,14 +200,12 @@ function viewAll(r: R, s: S) {
 
 function ProductSectionFrame({ s, r, id, defaultHeading, items, children }: { s: S; r: R; id: string; defaultHeading: string; items: PublicProductCard[]; children: React.ReactNode }) {
   if (items.length === 0) return null;
-  const mobileCta = s.content.ctaLabel && s.content.ctaHref ? <div className="mt-6 sm:hidden"><ConfiguredCta ctx={r.ctx} content={s.content} variant="outline" className="w-full" /></div> : null;
   return (
     <SectionBox type={s.key} variant={s.variant} labelledBy={id}>
       <Heading id={id} action={viewAll(r, s)}>
         {s.content.headline?.trim() || defaultHeading}
       </Heading>
       {children}
-      {mobileCta}
     </SectionBox>
   );
 }

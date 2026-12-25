@@ -18,12 +18,12 @@ export function OrderJourney({ status, testId }: { status: string; testId: strin
   if (reached < 0) return null;
   const at = 10 + reached * 20;
   return (
-    <div className="relative pt-14" style={{ "--at": `${at}%` } as React.CSSProperties}>
-      <span aria-hidden="true" className="absolute top-0 left-[var(--at)] z-10 block w-[4.5rem] -translate-x-1/2 transition-[left] duration-[1200ms] ease-standard starting:left-[10%]">
+    <div className="relative pt-14 sm:pt-16" style={{ "--at": `${at}%` } as React.CSSProperties}>
+      <span aria-hidden="true" className="absolute top-0 left-[var(--at)] z-10 block w-14 sm:w-[4.5rem] -translate-x-1/2 transition-[left] duration-[1200ms] ease-standard starting:left-[10%]">
         <VanMark className="w-full" />
       </span>
-      <span aria-hidden="true" className="absolute left-[10%] right-[10%] top-[4.35rem] h-1 rounded-full bg-sf-border" />
-      <span aria-hidden="true" className="absolute left-[10%] top-[4.35rem] h-1 w-[calc(var(--at)-10%)] rounded-full bg-sf-primary transition-[width] duration-[1200ms] ease-standard starting:w-0" />
+      <span aria-hidden="true" className="absolute left-[10%] right-[10%] top-[4.55rem] sm:top-[5.05rem] h-1 rounded-full bg-sf-border" />
+      <span aria-hidden="true" className="absolute left-[10%] top-[4.55rem] sm:top-[5.05rem] h-1 w-[calc(var(--at)-10%)] rounded-full bg-sf-primary transition-[width] duration-[1200ms] ease-standard starting:w-0" />
       <ol className="relative grid grid-cols-5" aria-label="Order progress" data-testid={testId}>
         {STEPS.map((s, i) => {
           const done = i <= reached;
