@@ -19,6 +19,8 @@ export interface NavStore {
 export interface NavVisibility {
   showUsage?: boolean;
   showTeam?: boolean;
+  showActivity?: boolean;
+  showReports?: boolean;
 }
 
 interface NavItem {
@@ -58,6 +60,7 @@ function buildGroups(store: NavStore | null, vis: NavVisibility = {}): { label: 
         { href: "/app/stores", label: "Stores", icon: "stores", exact: true, also: ["/app/onboarding"] },
         ...(vis.showUsage ? [{ href: "/app/usage", label: "Usage", icon: "activity" } as NavItem] : []),
         ...(vis.showTeam ? [{ href: "/app/team", label: "Team", icon: "team" } as NavItem] : []),
+        ...(vis.showActivity ? [{ href: "/app/settings/activity", label: "Activity", icon: "info" } as NavItem] : []),
       ],
     },
   ];
@@ -66,6 +69,7 @@ function buildGroups(store: NavStore | null, vis: NavVisibility = {}): { label: 
     const items: NavItem[] = [
       { href: base, label: "Store overview", icon: "home", exact: true },
       { href: `${base}/dashboard`, label: "Dashboard", icon: "analytics" },
+      ...(vis.showReports && store.mode === "native" ? [{ href: `${base}/reports`, label: "Reports", icon: "analytics" } as NavItem] : []),
     ];
     if (store.platform === "woocommerce") items.push({ href: `${base}/integration`, label: "Connection", icon: "integrations" });
     if (store.mode === "native") {

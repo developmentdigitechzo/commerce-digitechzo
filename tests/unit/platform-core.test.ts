@@ -16,9 +16,12 @@ describe("platform permission matrix", () => {
     expect(platformCan("platform_support_readonly", "platform.audit.read")).toBe(false);
   });
 
-  it("every role/action pair is explicit and v1 has no write actions", () => {
+  it("every role/action pair is explicit; the only write action is limits.manage and it is platform owner only", () => {
     expect([...platformRoles]).toEqual(["platform_owner", "platform_support_readonly"]);
-    expect(platformActions.every((a) => /\.(read|list)$/.test(a))).toBe(true);
+    const writes = platformActions.filter((a) => !/\.(read|list)$/.test(a));
+    expect(writes).toEqual(["platform.limits.manage"]);
+    expect(platformCan("platform_owner", "platform.limits.manage")).toBe(true);
+    expect(platformCan("platform_support_readonly", "platform.limits.manage")).toBe(false);
   });
 
   it("platformAuthorize throws forbidden for a denied or unknown role", () => {

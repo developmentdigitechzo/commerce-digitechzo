@@ -77,7 +77,7 @@ Every new task must also include: tenant-isolation test for new tables, permissi
 | ID | Task | PRD | Pri | Deps | Status | Acceptance criteria · tests |
 |---|---|---|---|---|---|---|
 | BL-AUD-01 | Audit rows written for tenant created, store created/published, integration created/connected/disconnected/reconnect started, API key rotated, AI limits changed (sensitive flag, trace id, safe summary only) | R-TEN-07 | P0 | — | done | Entries never contain secrets. F (store.created asserted; others written but only partly asserted) |
-| BL-AUD-02 | Audit log viewer API and UI (`audit.read` permission exists, no reader) | R-TEN-07 | P1 | — | not started | Tenant-scoped, paginated, filterable; owner/admin only. Isolation + permission tests |
+| BL-AUD-02 | Audit log viewer (`/app/settings/activity`): tenant-wide, filters (store, person, action prefix, UTC dates), cursor paging 50 rows, plain-language sentences from an allow-list of summary keys, raw action name for unknown actions | R-TEN-07 | P1 | — | done | `audit.read` owner/admin only; cross-tenant, cursor, secrets-never-shown tests (`tests/integration/audit-log.test.ts`, `tests/unit/reports-core.test.ts`); e2e `reports.spec.ts` |
 | BL-AUD-03 | Extend coverage: member/role changes, sign-in events, exports, deletions, support access | R-TEN-07 | P1 | BL-TEN-03 | not started | Each listed action produces an audit row. Integration |
 | BL-AUD-04 | Retention and tamper-evidence policy for audit data | R-TEN-11 | P2 | D-08 | not started | Documented retention; purge job respects policy |
 
@@ -568,4 +568,5 @@ Decisions: D-R1..R3, D-S1, D-T1, D-I1, D-F1. Migration `0027_commerce_essentials
 | BL-CE-11 | Refund sent through a payment provider | not started (D-02) |
 | BL-CE-12 | Preview of totals on the staff order form before saving; choice of delivery method there (today: cheapest valid method) | not started |
 | BL-CE-13 | Fresh reviewer and bug-hunter passes on BL-CE-01..07 | NOT VERIFIED: not run by the author |
-
+| BL-ANL-02 | Merchant reports for native stores (`/app/stores/[id]/reports`): sales by day, orders by status, top products by sales and units, payment method, coupons, refunds, new vs repeat customers; 7/30/90 days or custom (max 366, store time zone); CSV per report (10,000 rows, formula-safe, audited) | cost plan §5, UI spec | P1 | BL-ANL-01 | done | Saved orders only; empty = "No data yet"; `reports.read` owner/admin/manager/analyst; `tests/integration/reports.test.ts`; e2e `reports.spec.ts`. Not built: connected-store reports, trends, scheduled exports |
+| BL-PLT-26 | Platform entitlements editor (`/platform/tenants/[id]/limits`): view usage vs limit, set/remove the five `tenant_limits`, reason required, bounded, 3-way audit (migration 0029) | cost plan §5 Phase 4, D-07 | P1 | BL-PLT-22, BL-PLT-23 | done | Platform owner edits, read-only staff view; "Unlimited" = no row; no plan names/prices; `tests/integration/platform-limits.test.ts`. Browser check of this page NOT VERIFIED |
