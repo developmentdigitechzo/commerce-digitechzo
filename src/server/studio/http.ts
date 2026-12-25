@@ -93,11 +93,15 @@ export function geminiImageProvider(cfg: Configured): ImageStudioProvider {
         promptFeedback?: { blockReason?: string };
         usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
       };
-      if (json?.promptFeedback?.blockReason) throw new StudioProviderError("policy");
-      const cand = json?.candidates?.[0];
-      const data = cand?.content?.parts?.map((p) => p.inlineData?.data ?? p.inline_data?.data).find(Boolean);
-      if (!data) throw new StudioProviderError(cand?.finishReason && /SAFETY|PROHIBITED|BLOCK/i.test(cand.finishReason) ? "policy" : "malformed");
-      return { image: decodeImage(data), model: cfg.model, inputUnits: int(json.usageMetadata?.promptTokenCount), outputUnits: int(json.usageMetadata?.candidatesTokenCount) };
+      const inputUnits = int(json?.usageMetadata?.promptTokenCount);
+      const outputUnits = int(json?.usageMetadata?.candidatesTokenCount);
+      return withBilling(cfg.model, inputUnits, outputUnits, () => {
+        if (json?.promptFeedback?.blockReason) throw new StudioProviderError("policy");
+        const cand = json?.candidates?.[0];
+        const data = cand?.content?.parts?.map((p) => p.inlineData?.data ?? p.inline_data?.data).find(Boolean);
+        if (!data) throw new StudioProviderError(cand?.finishReason && /SAFETY|PROHIBITED|BLOCK/i.test(cand.finishReason) ? "policy" : "malformed");
+        return { image: decodeImage(data), model: cfg.model, inputUnits, outputUnits };
+      });
     },
   };
 }
@@ -120,9 +124,21 @@ export function openAiCompatibleImagesProvider(cfg: Configured): ImageStudioProv
         data?: { b64_json?: string }[];
         usage?: { input_tokens?: number; output_tokens?: number };
       };
-      return { image: decodeImage(json?.data?.[0]?.b64_json), model: cfg.model, inputUnits: int(json.usage?.input_tokens), outputUnits: int(json.usage?.output_tokens) };
+      const inputUnits = int(json?.usage?.input_tokens);
+      const outputUnits = int(json?.usage?.output_tokens);
+      return withBilling(cfg.model, inputUnits, outputUnits, () => ({ image: decodeImage(json?.data?.[0]?.b64_json), model: cfg.model, inputUnits, outputUnits }));
     },
   };
+}
+
+/** Attaches the reported units to a failure after the provider answered, so a billed call is still counted. */
+function withBilling<T>(model: string, inputUnits: number, outputUnits: number, read: () => T): T {
+  try {
+    return read();
+  } catch (e) {
+    if (e instanceof StudioProviderError && inputUnits + outputUnits > 0) throw new StudioProviderError(e.category, { model, inputUnits, outputUnits });
+    throw e;
+  }
 }
 
 /** Builds the adapter for a configured resolution. */

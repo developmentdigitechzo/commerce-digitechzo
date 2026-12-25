@@ -154,12 +154,14 @@ export async function startStudioJob(db: Db, ctx: TenantContext, storeId: string
   const s = { tenantId: ctx.tenantId, storeId: store.id };
 
   const [existing] = await db.select().from(studioJobs).where(and(eq(studioJobs.tenantId, s.tenantId), eq(studioJobs.storeId, s.storeId), eq(studioJobs.idempotencyKey, data.idempotencyKey))).limit(1);
+  const packDirections = async () => resolveIndustryAi(await storeLineage(db, ctx.tenantId, store.id)).studioDirections.slice(0, MAX_AI_DIRECTIONS_PER_JOB);
   const replay = async (job: StudioJob) => {
     // The same key must mean the same request; otherwise the merchant would be shown another photo's results.
     const sameDirections = async () => {
-      if (data.mode === "local" || !data.directions?.length) return true;
+      if (data.mode === "local") return true;
+      const wanted = data.directions?.length ? [...new Set(data.directions)] : (await packDirections()).map((d) => d.key);
       const made = (await itemsOf(db, s, job.id)).map((i) => i.direction).sort().join();
-      return made === [...new Set(data.directions)].sort().join();
+      return made === wanted.sort().join();
     };
     if (job.sourceAssetId !== data.sourceAssetId || (job.provider === "local") !== (data.mode === "local") || !(await sameDirections())) {
       throw new DomainError("conflict", "That studio request was already used for a different photo or style. Refresh and try again.");
@@ -177,10 +179,11 @@ export async function startStudioJob(db: Db, ctx: TenantContext, storeId: string
   if (data.mode === "ai") {
     const res = await resolveTenantAiProvider(db, ctx, "image");
     if (!res.configured) throw new DomainError("unavailable", "AI images need an AI key that supports images. Nothing was sent. You can use the photo enhancements now.");
-    await assertImageBudget(db, ctx.tenantId);
+    await assertImageBudget(db, ctx.tenantId, { merchantKey: res.source === "tenant" });
     provider = imageProviderFor(res).id;
     const pack = resolveIndustryAi(await storeLineage(db, ctx.tenantId, store.id)).studioDirections;
-    directions = (data.directions?.length ? pack.filter((d) => data.directions!.includes(d.key)) : pack).slice(0, MAX_AI_DIRECTIONS_PER_JOB);
+    if (data.directions?.some((key) => !pack.some((d) => d.key === key))) throw new DomainError("validation", "One of the chosen styles is not available for this store. Refresh and choose again.");
+    directions = data.directions?.length ? pack.filter((d) => data.directions!.includes(d.key)) : await packDirections();
     if (directions.length === 0) throw new DomainError("validation", "Choose at least one creative direction.");
   }
 
@@ -223,12 +226,12 @@ async function settleJob(db: Db, job: StudioJob, attention?: string | null): Pro
   return row!;
 }
 
-async function providerForJob(db: Db, ctx: TenantContext, job: StudioJob): Promise<ImageStudioProvider | null> {
-  if (job.provider === "local") return localStudioProvider;
+async function providerForJob(db: Db, ctx: TenantContext, job: StudioJob): Promise<{ provider: ImageStudioProvider; merchantKey: boolean } | null> {
+  if (job.provider === "local") return { provider: localStudioProvider, merchantKey: false };
   const res = await resolveTenantAiProvider(db, ctx, "image");
   if (!res.configured) return null;
   const p = imageProviderFor(res);
-  return p.id === job.provider ? p : null;
+  return p.id === job.provider ? { provider: p, merchantKey: res.source === "tenant" } : null;
 }
 
 async function directionFor(db: Db, job: StudioJob, key: string): Promise<StudioDirection | null> {
@@ -285,15 +288,18 @@ export async function runNextStudioItem(db: Db, ctx: TenantContext, storeId: str
   if (!claimed) return viewOf(db, ctx, await settleJob(db, job, job.status === "needs_attention" ? job.attentionReason : null));
   if (claimed.exhausted) return viewOf(db, ctx, await settleJob(db, job));
 
+  // Only while this call still holds the claim: after its lease another call may have finished the item.
   const release = (patch: Partial<typeof studioJobItems.$inferInsert>) =>
-    db.update(studioJobItems).set({ leaseUntil: null, updatedAt: new Date(), ...patch }).where(and(eq(studioJobItems.tenantId, s.tenantId), eq(studioJobItems.id, claimed.id)));
+    db.update(studioJobItems).set({ leaseUntil: null, updatedAt: new Date(), ...patch }).where(and(eq(studioJobItems.tenantId, s.tenantId), eq(studioJobItems.id, claimed.id), eq(studioJobItems.status, "in_progress"), eq(studioJobItems.leaseUntil, claimed.leaseUntil!)));
   const isAi = job.provider !== "local";
   let attention: string | null = null;
   // Every provider call has its own ledger id. `attempts` restarts on "Try again", so it cannot be part of it.
-  const usage = { ...s, userId: ctx.userId, requestId: `studio:${claimed.id}:${crypto.randomUUID()}`, featureKey: STUDIO_FEATURE_KEY, provider: job.provider };
+  const usage = { ...s, userId: ctx.userId, requestId: `studio:${claimed.id}:${crypto.randomUUID()}`, featureKey: STUDIO_FEATURE_KEY, provider: job.provider, merchantKey: false };
   let ledger: "none" | "reserved" | "settled" = "none";
   try {
-    const provider = await providerForJob(db, ctx, job);
+    const resolved = await providerForJob(db, ctx, job);
+    const provider = resolved?.provider;
+    usage.merchantKey = resolved?.merchantKey ?? false;
     const direction = await directionFor(db, job, claimed.direction);
     if (!provider) {
       attention = "The AI key for images is no longer configured. Add it again, then press Try again.";
@@ -303,7 +309,7 @@ export async function runNextStudioItem(db: Db, ctx: TenantContext, storeId: str
     } else {
       const src = await readAssetBytes(db, s, job.sourceAssetId, 1600);
       if (isAi) {
-        await assertStorageRoom(db, s.tenantId); // do not pay for a picture that cannot be saved
+        await assertStorageRoom(db, s); // do not pay for a picture that cannot be saved
         await reserveImageUse(db, usage, { now });
         ledger = "reserved";
       }
@@ -337,7 +343,7 @@ export async function runNextStudioItem(db: Db, ctx: TenantContext, storeId: str
     }
   } catch (e) {
     const failure = e instanceof StudioProviderError ? e.category : isDomainError(e) ? e.code : "internal";
-    if (ledger === "reserved") await recordImageUsage(db, { ...usage, model: null, ok: false, errorCategory: failure, inputUnits: 0, outputUnits: 0 });
+    if (ledger === "reserved") await recordImageUsage(db, { ...usage, ...(e instanceof StudioProviderError && e.billed ? { ...e.billed, ok: true } : { model: null, ok: false, inputUnits: 0, outputUnits: 0 }), errorCategory: failure });
     // A limit found BEFORE any provider call: nothing was spent, the item simply waits.
     if (isDomainError(e) && e.code === "limit_reached" && ledger === "none") {
       attention = e.message;

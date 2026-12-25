@@ -4,6 +4,7 @@
  * or confirmation id belonging to anyone else behaves exactly like one that does not exist.
  */
 import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { AssistantCard, AssistantMessageView, ConfirmationCard, PendingView, StepView, TurnStatus } from "@/lib/assistant-types";
 import type { Db } from "@/server/db/factory";
 import { assistantConversations, assistantMessages, assistantPendingActions, type AssistantConversation, type AssistantMessage, type AssistantPendingAction } from "@/server/db/schema";
@@ -61,13 +62,29 @@ export async function openConversation(db: Db, ctx: TenantContext, id: string | 
   return row!;
 }
 
-/** True when the assistant's most recent message was a confirmation request (so a bare "yes" refers to it). */
+/** Whether the merchant has not written anything after this message: only then may its turn save the conversation memory. */
+export async function isLatestUserMessage(db: Db, ctx: TenantContext, conversationId: string, messageId: string): Promise<boolean> {
+  const [last] = await db
+    .select({ id: assistantMessages.id })
+    .from(assistantMessages)
+    .where(and(eq(assistantMessages.tenantId, ctx.tenantId), eq(assistantMessages.conversationId, conversationId), eq(assistantMessages.role, "user")))
+    .orderBy(desc(assistantMessages.createdAt), desc(assistantMessages.id))
+    .limit(1);
+  return last?.id === messageId;
+}
+
+/**
+ * True when the assistant's answer to the newest answered message was a confirmation request (so a bare "yes" refers
+ * to it). Ordered by the message answered, so a slow reply to an older message does not hide a newer question.
+ */
 export async function lastAssistantAskedToConfirm(db: Db, ctx: TenantContext, conversationId: string): Promise<boolean> {
+  const asked = alias(assistantMessages, "asked");
   const [last] = await db
     .select({ status: assistantMessages.status })
     .from(assistantMessages)
+    .leftJoin(asked, and(eq(asked.tenantId, assistantMessages.tenantId), eq(asked.id, assistantMessages.replyTo)))
     .where(and(eq(assistantMessages.tenantId, ctx.tenantId), eq(assistantMessages.conversationId, conversationId), eq(assistantMessages.role, "assistant")))
-    .orderBy(desc(assistantMessages.createdAt), desc(assistantMessages.id))
+    .orderBy(desc(sql`coalesce(${asked.createdAt}, ${assistantMessages.createdAt})`), desc(assistantMessages.createdAt), desc(assistantMessages.id))
     .limit(1);
   return last?.status === "needs_confirmation";
 }

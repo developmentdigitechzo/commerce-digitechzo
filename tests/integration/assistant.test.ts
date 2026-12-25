@@ -322,6 +322,29 @@ describe("assistant: permissions, isolation, idempotency, bounds", () => {
     expect(await productNames(w)).toEqual([]);
   });
 
+  it("a slow turn does not disturb the question a newer message just asked", async () => {
+    const w = await workspace("slowturn");
+    await createProduct(db, w.ctx, w.store.id, { name: "Blue Kurta", basePriceMinor: 49900, status: "active" });
+    const engines = await resolveEngines(db, w.ctx, getRegistry().toolSpecs(), {});
+    const slow = (meanwhile: () => Promise<unknown>) => {
+      const service = Object.create(engines.rules.service) as typeof engines.rules.service;
+      service.invoke = async (...args) => {
+        const res = await engines.rules.service.invoke(...args);
+        await meanwhile();
+        return res;
+      };
+      return { engines: { ...engines, primary: null, rules: { ...engines.rules, service } } };
+    };
+    await say(w, "how many orders today?", slow(() => say(w, "change price of Blue Kurta to 599")));
+    expect((await say(w, "yes")).m.status).toBe("done");
+
+    let asked: string | undefined;
+    await say(w, "how many orders today?", slow(async () => (asked = (await say(w, "add a product called Second Kurta")).m.status)));
+    expect(asked).toBe("clarify");
+    expect((await say(w, "250")).m.status).toBe("done");
+    expect(await productNames(w)).toContain("Second Kurta");
+  });
+
   it("a re-sent message is answered from the stored turn and never runs twice", async () => {
     const w = await workspace("idem");
     const id = "client-msg-0001";

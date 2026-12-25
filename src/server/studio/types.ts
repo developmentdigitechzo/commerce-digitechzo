@@ -43,7 +43,11 @@ export interface ImageStudioProvider {
 
 /** Thrown by adapters. Carries a category only: never provider text, prompts, keys or image data. */
 export class StudioProviderError extends Error {
-  constructor(public readonly category: ProviderErrorCategory) {
+  constructor(
+    public readonly category: ProviderErrorCategory,
+    /** Units the provider reported although it returned no usable picture: the call was billed. */
+    public readonly billed?: { model: string; inputUnits: number; outputUnits: number },
+  ) {
     super(`studio provider error: ${category}`);
   }
   get retryable(): boolean {

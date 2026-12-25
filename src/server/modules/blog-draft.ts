@@ -115,7 +115,7 @@ export async function draftBlogPost(db: Db, ctx: TenantContext, storeId: string,
       try {
         const brand = can(ctx.role, "brand.read") ? (await getBrandProfile(db, ctx, store.id)).content : null;
         const adapter = tenantTextAdapter(res);
-        const ai = new AiService(db, { providers: [adapter], routing: { version: "tenant-key-1", preferences: { default: [adapter.id] }, maxFallbacks: 0 }, maxRetries: 1, timeoutMs: 60_000 });
+        const ai = new AiService(db, { providers: [adapter], routing: { version: "tenant-key-1", preferences: { default: [adapter.id] }, maxFallbacks: 0 }, maxRetries: 1, timeoutMs: 60_000, capExempt: res.source === "tenant" });
         const system = [
           "You write a blog post draft for an online store. Output ONE JSON object and nothing else.",
           'Keys: "title", "excerpt" (max 250 characters), "body", "seoTitle" (max 60 characters), "seoDescription" (max 155 characters).',

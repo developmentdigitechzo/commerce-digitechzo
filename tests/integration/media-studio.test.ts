@@ -378,7 +378,7 @@ describe("product copy", () => {
     expect(d.attributes.find((a) => a.key === "fabric")).toMatchObject({ status: "needs_answer", value: "" });
     const ledger = await db.select().from(aiUsage).where(eq(aiUsage.tenantId, ctx.tenantId));
     expect(ledger).toHaveLength(1);
-    expect(ledger[0]).toMatchObject({ storeId: store.id, featureKey: "product.copy", inputUnits: 400, outputUnits: 120, status: "succeeded", model: "text-model-test" });
+    expect(ledger[0]).toMatchObject({ storeId: store.id, featureKey: "product.copy", inputUnits: 400, outputUnits: 120, status: "succeeded", model: "text-model-test", metadata: { billing: "merchant_key" } });
   });
 });
 
@@ -532,7 +532,7 @@ describe("AI features and virtual try-on", () => {
     const media = await uploadMedia(db, ctx, store.id, await photo());
     const direction = (await getStudioOptions(db, ctx, store.id)).ai.directions[0]!.key;
     const job = await startStudioJob(db, ctx, store.id, { sourceAssetId: media.id, idempotencyKey: "full-store-1", mode: "ai", directions: [direction] });
-    vi.stubEnv("MEDIA_TENANT_MAX_BYTES", "1");
+    vi.stubEnv("MEDIA_TENANT_MAX_BYTES", String((await tenantStorageBytes(db, ctx.tenantId)) + 1000)); // a little room is not enough
     expect(await runStudioJob(db, ctx, store.id, job.id)).toMatchObject({ status: "needs_attention", attentionReason: expect.stringContaining("storage is full") });
     expect(fn).not.toHaveBeenCalled();
     expect(await db.select().from(aiUsage).where(eq(aiUsage.tenantId, ctx.tenantId))).toHaveLength(0);
@@ -547,6 +547,75 @@ describe("AI features and virtual try-on", () => {
     await expect(use(r.findIndex((x) => x.status === "fulfilled") + 1)).rejects.toMatchObject({ code: "limit_reached" });
     await db.update(aiUsage).set({ operation: "text", reservedUnits: IMAGE_RESERVE_UNITS * 2 }).where(eq(aiUsage.tenantId, ctx.tenantId));
     await expect(use(9)).rejects.toMatchObject({ code: "limit_reached" });
+  });
+
+  it("work paid with the merchant's own key stays out of the platform unit cap; platform-paid work does not", async () => {
+    const { ctx, store } = await setup("ownkey");
+    await setAiLimits(db, ctx, { monthlyUnitCap: 100, alertThresholdPct: 80 });
+    await stubGemini();
+    const media = await uploadMedia(db, ctx, store.id, await photo());
+    forTenant(ctx.tenantId, imageKey);
+    const direction = (await getStudioOptions(db, ctx, store.id)).ai.directions[0]!.key;
+    const start = (key: string) => startStudioJob(db, ctx, store.id, { sourceAssetId: media.id, idempotencyKey: key, mode: "ai", directions: [direction] });
+    expect((await runStudioJob(db, ctx, store.id, (await start("own-key-0001")).id)).status).toBe("completed");
+    const [row] = await db.select().from(aiUsage).where(eq(aiUsage.tenantId, ctx.tenantId));
+    expect(row).toMatchObject({ status: "succeeded", outputUnits: 1290, metadata: { images: 1, billing: "merchant_key" } });
+
+    forTenant(ctx.tenantId, { ...imageKey, source: "platform" } as TenantAiResolution);
+    await expect(start("own-key-0002")).rejects.toMatchObject({ code: "limit_reached", message: expect.stringContaining("too small for one AI image") });
+  });
+
+  it("counts a billed answer that held no picture, and marks a timeout as possibly billed", async () => {
+    const { ctx, store } = await setup("billed");
+    forTenant(ctx.tenantId, imageKey);
+    const media = await uploadMedia(db, ctx, store.id, await photo());
+    const direction = (await getStudioOptions(db, ctx, store.id)).ai.directions[0]!.key;
+    const run = async (key: string) => runNextStudioItem(db, ctx, store.id, (await startStudioJob(db, ctx, store.id, { sourceAssetId: media.id, idempotencyKey: key, mode: "ai", directions: [direction] })).id);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ candidates: [{ finishReason: "SAFETY" }], usageMetadata: { promptTokenCount: 300, candidatesTokenCount: 7 } })));
+    expect((await run("billed-0001")).status).toBe("failed");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 504 })));
+    await run("billed-0002");
+    const rows = await db.select().from(aiUsage).where(eq(aiUsage.tenantId, ctx.tenantId));
+    expect(rows.find((r) => r.errorCategory === "policy")).toMatchObject({ status: "succeeded", inputUnits: 300, outputUnits: 7 });
+    expect(rows.find((r) => r.errorCategory === "timeout")).toMatchObject({ status: "failed", metadata: { billable_unknown: true } });
+  });
+
+  it("the same key must mean the same styles, and an unknown style is refused", async () => {
+    const { ctx, store } = await setup("styles", true);
+    forTenant(ctx.tenantId, imageKey);
+    const media = await uploadMedia(db, ctx, store.id, await photo());
+    const all = (await getStudioOptions(db, ctx, store.id)).ai.directions.map((d) => d.key);
+    const start = (key: string, directions?: string[]) => startStudioJob(db, ctx, store.id, { sourceAssetId: media.id, idempotencyKey: key, mode: "ai", directions });
+    const first = await start("styles-0001", [all[0]!]);
+    expect((await start("styles-0001", [all[0]!])).id).toBe(first.id);
+    await expect(start("styles-0001")).rejects.toMatchObject({ code: "conflict" });
+    const every = await start("styles-0002");
+    expect((await start("styles-0002")).id).toBe(every.id);
+    await expect(start("styles-0003", [all[0]!, "no_such_style"])).rejects.toMatchObject({ code: "validation" });
+  });
+
+  it("a worker that lost its claim cannot overwrite the result of the one that took over", async () => {
+    const { ctx, store } = await setup("latework");
+    forTenant(ctx.tenantId, imageKey);
+    const media = await uploadMedia(db, ctx, store.id, await photo());
+    const direction = (await getStudioOptions(db, ctx, store.id)).ai.directions[0]!.key;
+    const job = await startStudioJob(db, ctx, store.id, { sourceAssetId: media.id, idempotencyKey: "late-work-1", mode: "ai", directions: [direction] });
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      // Meanwhile the lease ran out and another worker claimed the item.
+      await db.update(studioJobItems).set({ leaseUntil: new Date(Date.now() + 500_000), attempts: 2 }).where(eq(studioJobItems.jobId, job.id));
+      return new Response("{}", { status: 400 });
+    }));
+    await runNextStudioItem(db, ctx, store.id, job.id);
+    const [item] = await db.select().from(studioJobItems).where(eq(studioJobItems.jobId, job.id));
+    expect(item).toMatchObject({ status: "in_progress", attempts: 2 });
+  });
+
+  it("a draft cannot pick a photo that was removed", async () => {
+    const { ctx, store } = await setup("gonephoto");
+    const media = await uploadMedia(db, ctx, store.id, await photo());
+    const draft = await createStudioDraft(db, ctx, store.id);
+    await deleteMedia(db, ctx, store.id, media.id);
+    await expect(saveStudioDraft(db, ctx, store.id, draft.id, { sourceAssetId: media.id, name: "X" })).rejects.toMatchObject({ code: "validation" });
   });
 
   it("finishing one product draft keeps the photos another open draft works with", async () => {

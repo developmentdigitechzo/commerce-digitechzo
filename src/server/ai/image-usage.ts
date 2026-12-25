@@ -24,7 +24,8 @@ export function imageMonthlyCap(): number {
 }
 
 /** Throws `limit_reached` when the organization may not start another AI image this month. Nothing is sent. */
-export async function assertImageBudget(db: Db, tenantId: string, now = new Date()): Promise<void> {
+export async function assertImageBudget(db: Db, tenantId: string, opts: { now?: Date; merchantKey?: boolean } = {}): Promise<void> {
+  const now = opts.now ?? new Date();
   const { start, end } = monthWindow(now);
   const inMonth = and(eq(aiUsage.tenantId, tenantId), gte(aiUsage.requestedAt, start), lt(aiUsage.requestedAt, end));
   const live = sql`(${aiUsage.status} = 'reserved' and ${aiUsage.reservedUntil} > ${now})`;
@@ -38,8 +39,13 @@ export async function assertImageBudget(db: Db, tenantId: string, now = new Date
     .where(inMonth);
   const limitReached = new DomainError("limit_reached", "Your monthly AI limit has been reached. Nothing was sent to the AI provider and nothing was charged. Ask a workspace owner to review the limit.");
   if ((row?.images ?? 0) >= imageMonthlyCap()) throw limitReached;
+  if (opts.merchantKey) return; // the merchant pays their provider directly; the unit cap is about platform-paid use
   const [limits] = await db.select().from(aiTenantLimits).where(eq(aiTenantLimits.tenantId, tenantId)).limit(1);
-  if (limits && limits.monthlyUnitCap !== null && limits.overagePolicy !== "allow" && (row?.units ?? 0) + IMAGE_RESERVE_UNITS > limits.monthlyUnitCap) throw limitReached;
+  if (!limits || limits.monthlyUnitCap === null || limits.overagePolicy === "allow") return;
+  if (limits.monthlyUnitCap < IMAGE_RESERVE_UNITS) {
+    throw new DomainError("limit_reached", `Your monthly AI limit is too small for one AI image, which needs ${IMAGE_RESERVE_UNITS} units free. Nothing was sent. Ask a workspace owner to review the limit.`);
+  }
+  if ((row?.units ?? 0) + IMAGE_RESERVE_UNITS > limits.monthlyUnitCap) throw limitReached;
 }
 
 /** Serialises AI admissions (image and text: both lock this row) of one organization until the transaction ends. */
@@ -57,7 +63,7 @@ const RESERVE_MS = 180_000;
  */
 export async function reserveImageUse(
   db: Db,
-  r: Pick<ImageUsageInput, "tenantId" | "storeId" | "userId" | "requestId" | "featureKey" | "provider">,
+  r: Pick<ImageUsageInput, "tenantId" | "storeId" | "userId" | "requestId" | "featureKey" | "provider" | "merchantKey">,
   opts: { now?: Date; daily?: { since: Date; cap: number } } = {},
 ): Promise<void> {
   const now = opts.now ?? new Date();
@@ -67,10 +73,11 @@ export async function reserveImageUse(
     if (opts.daily && (await countFeatureUses(t, r.tenantId, r.storeId, r.featureKey, opts.daily.since)) >= opts.daily.cap) {
       throw new DomainError("limit_reached", "The daily limit for this feature has been reached. Nothing was sent to the AI provider.");
     }
-    await assertImageBudget(t, r.tenantId, now);
+    await assertImageBudget(t, r.tenantId, { now, merchantKey: r.merchantKey });
+    const { merchantKey, ...row } = r;
     const held = await t
       .insert(aiUsage)
-      .values({ ...r, taskType: "image_generation", operation: IMAGE_OPERATION, status: "reserved", reservedUnits: IMAGE_RESERVE_UNITS, reservedUntil: new Date(now.getTime() + RESERVE_MS), traceId: newTraceId(), requestedAt: now, metadata: { images: 0 } })
+      .values({ ...row, taskType: "image_generation", operation: IMAGE_OPERATION, status: "reserved", reservedUnits: merchantKey ? 0 : IMAGE_RESERVE_UNITS, reservedUntil: new Date(now.getTime() + RESERVE_MS), traceId: newTraceId(), requestedAt: now, metadata: { images: 0, ...billing(merchantKey) } })
       .onConflictDoNothing({ target: [aiUsage.tenantId, aiUsage.requestId] })
       .returning({ id: aiUsage.id });
     // Without its own ledger row a call would never be counted, so it must not happen.
@@ -86,13 +93,18 @@ export interface ImageUsageInput {
   requestId: string;
   featureKey: string;
   provider: string;
+  /** The merchant's own AI key pays: marked like text calls, and outside the platform unit cap. */
+  merchantKey?: boolean;
   model: string | null;
+  /** The provider answered and billed the call, even if the picture could not be used. */
   ok: boolean;
   errorCategory?: string | null;
   inputUnits: number;
   outputUnits: number;
   now?: Date;
 }
+
+const billing = (merchantKey?: boolean) => (merchantKey ? { billing: "merchant_key" } : {});
 
 /** Writes one ledger row. Cost is an ESTIMATE from configured prices; with no price it stays empty ("unpriced"). */
 export async function recordImageUsage(db: Db, input: ImageUsageInput): Promise<void> {
@@ -102,7 +114,7 @@ export async function recordImageUsage(db: Db, input: ImageUsageInput): Promise<
       provider: input.provider,
       model: input.model,
       status: input.ok ? ("succeeded" as const) : ("failed" as const),
-      errorCategory: input.ok ? null : (input.errorCategory ?? "permanent"),
+      errorCategory: input.errorCategory ?? (input.ok ? null : "permanent"),
       inputUnits: input.ok ? input.inputUnits : 0,
       outputUnits: input.ok ? input.outputUnits : 0,
       costEstimateMicros: price ? costMicros(price, input.inputUnits, input.outputUnits) : null,
@@ -112,9 +124,9 @@ export async function recordImageUsage(db: Db, input: ImageUsageInput): Promise<
       reservedUnits: 0,
       reservedUntil: null,
       completedAt: now,
-      metadata: { images: input.ok ? 1 : 0 },
+      metadata: { images: input.ok ? 1 : 0, ...billing(input.merchantKey), ...(input.errorCategory === "timeout" ? { billable_unknown: true } : {}) },
   };
-  await db
+  const write = () => db
     .insert(aiUsage)
     .values({
       ...settled,
@@ -134,6 +146,16 @@ export async function recordImageUsage(db: Db, input: ImageUsageInput): Promise<
       set: settled,
       setWhere: sql`${aiUsage.status} = 'reserved' or ${aiUsage.errorCategory} = 'abandoned'`,
     });
+  // The provider may already have been paid: retry the write (idempotent), never the call.
+  for (let i = 0; ; i++) {
+    try {
+      await write();
+      return;
+    } catch (e) {
+      if (i === 2) throw e;
+      await new Promise((r) => setTimeout(r, 100 * 2 ** i));
+    }
+  }
 }
 
 /** Calls (reserved, succeeded or failed) of one feature in one store since `since` (per-store daily caps). */

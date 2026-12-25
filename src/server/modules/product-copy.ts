@@ -304,7 +304,7 @@ export async function draftProductCopy(db: Db, ctx: TenantContext, storeId: stri
   if (!res.configured) return { ...template, note: "AI drafts need an AI key. This is a template draft built from what you typed." };
   try {
     const adapter = tenantTextAdapter(res);
-    const ai = new AiService(db, { providers: [adapter], routing: { version: "tenant-key-1", preferences: { default: [adapter.id] }, maxFallbacks: 0 }, maxRetries: 1, timeoutMs: 45_000 });
+    const ai = new AiService(db, { providers: [adapter], routing: { version: "tenant-key-1", preferences: { default: [adapter.id] }, maxFallbacks: 0 }, maxRetries: 1, timeoutMs: 45_000, capExempt: res.source === "tenant" });
     const prompt = buildCopyPrompt(facts, cx);
     const out = await ai.invoke(ctx, {
       requestId: `copy:${facts.requestId ?? crypto.randomUUID()}`,

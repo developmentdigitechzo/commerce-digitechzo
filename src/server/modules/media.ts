@@ -196,9 +196,14 @@ export interface StoreAssetInput extends Scoped {
   createdBy: string | null;
 }
 
-/** Throws `limit_reached` when the organization has no photo storage left at all (cheap check before paid work). */
-export async function assertStorageRoom(db: Db, tenantId: string): Promise<void> {
-  if ((await tenantStorageBytes(db, tenantId)) >= tenantMediaByteCap()) throw new DomainError("limit_reached", "Your photo storage is full. Remove photos you no longer use, then try again. Nothing was made or charged.");
+/** Room one finished picture (all sizes) may need. */
+const ASSET_ROOM_BYTES = 2 * 1024 * 1024;
+
+/** Throws `limit_reached` when another picture might not fit any more (checked before paid work). */
+export async function assertStorageRoom(db: Db, s: Scoped): Promise<void> {
+  if ((await tenantStorageBytes(db, s.tenantId)) + ASSET_ROOM_BYTES > tenantMediaByteCap()) throw new DomainError("limit_reached", "Your photo storage is full. Remove photos you no longer use, then try again. Nothing was made or charged.");
+  const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(mediaAssets).where(and(eq(mediaAssets.tenantId, s.tenantId), eq(mediaAssets.storeId, s.storeId)));
+  if ((count?.n ?? 0) >= MAX_STORE_ASSETS) throw new DomainError("limit_reached", `This store already has ${MAX_STORE_ASSETS} photos. Remove some, then try again. Nothing was made or charged.`);
 }
 
 /**

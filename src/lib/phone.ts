@@ -40,6 +40,8 @@ export function phoneForms(raw: string, country: string | null | undefined): str
   };
 
   let national: string | null = null;
+  /** The other possible reading where national numbers vary in length: 62 812... typed without "+". */
+  let second: string | null = null;
   let international: string | null = null;
   if (s.startsWith("+")) {
     international = digits;
@@ -51,16 +53,23 @@ export function phoneForms(raw: string, country: string | null | undefined): str
     national = digits.slice(plan.trunk.length);
   } else if (fits(digits)) {
     national = digits;
+    second = afterCode(digits);
   } else {
     national = afterCode(digits); // country code typed without "+"
   }
-  if (plan && national) international = plan.code + national;
-
-  const forms = new Set([s, digits]);
-  if (international) for (const f of [`+${international}`, `00${international}`, international]) forms.add(f);
-  if (plan && national) {
-    forms.add(national);
-    if (plan.trunk) for (const f of [plan.trunk + national, `+${plan.code}${plan.trunk}${national}`]) forms.add(f);
+  const forms = new Set([s]);
+  const addNational = (n: string) => {
+    if (!plan) return;
+    for (const f of [`+${plan.code}${n}`, `00${plan.code}${n}`, plan.code + n, n]) forms.add(f);
+    if (plan.trunk) for (const f of [plan.trunk + n, `+${plan.code}${plan.trunk}${n}`]) forms.add(f);
+  };
+  if (!national && !international) forms.add(digits);
+  if (national) addNational(national);
+  if (second) addNational(second);
+  if (!national && international) {
+    for (const f of [`+${international}`, `00${international}`]) forms.add(f);
+    // Another country's number without its "+" may be exactly a local person's number: leave that form out.
+    if (!fits(international)) forms.add(international);
   }
   return [...forms];
 }

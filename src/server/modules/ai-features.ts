@@ -152,7 +152,7 @@ export async function runTryOn(db: Db, store: PublicStoreRef, input: { productSl
   const now = input.now ?? new Date();
   const [feature] = await db.select().from(storeAiFeatures).where(and(eq(storeAiFeatures.tenantId, store.tenantId), eq(storeAiFeatures.storeId, store.id), eq(storeAiFeatures.featureKey, TRY_ON_KEY))).limit(1);
   const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-  const busy = new DomainError("limit_reached", "Try-on has reached its limit for today. Please try again tomorrow.");
+  const busy = new DomainError("limit_reached", "Try-on has reached its limit for now. Please try again later.");
   const res = await resolveTenantAiProvider(db, store, "image");
   if (!res.configured) throw unavailable;
   const provider = imageProviderFor(res);
@@ -162,7 +162,7 @@ export async function runTryOn(db: Db, store: PublicStoreRef, input: { productSl
   const garment = await readAssetBytes(db, { tenantId: store.tenantId, storeId: store.id }, p.assetId, 800);
 
   const requestId = `tryon:${crypto.randomUUID()}`;
-  const usage = { tenantId: store.tenantId, storeId: store.id, userId: null, requestId, featureKey: TRY_ON_FEATURE_KEY, provider: provider.id };
+  const usage = { tenantId: store.tenantId, storeId: store.id, userId: null, requestId, featureKey: TRY_ON_FEATURE_KEY, provider: provider.id, merchantKey: res.source === "tenant" };
   try {
     await reserveImageUse(db, usage, { now, daily: { since: dayStart, cap: feature?.dailyCap ?? DEFAULT_DAILY_CAP } });
   } catch (e) {
@@ -182,7 +182,7 @@ export async function runTryOn(db: Db, store: PublicStoreRef, input: { productSl
     })).renditions[0]!.bytes;
     return { image, label: TRY_ON_RESULT_LABEL };
   } catch (e) {
-    if (!metered) await recordImageUsage(db, { ...usage, model: null, ok: false, errorCategory: e instanceof StudioProviderError ? e.category : "internal", inputUnits: 0, outputUnits: 0, now });
+    if (!metered) await recordImageUsage(db, { ...usage, ...(e instanceof StudioProviderError && e.billed ? { ...e.billed, ok: true } : { model: null, ok: false, inputUnits: 0, outputUnits: 0 }), errorCategory: e instanceof StudioProviderError ? e.category : "internal", now });
     if (e instanceof StudioProviderError) {
       throw new DomainError("unavailable", e.category === "policy" ? "That photo could not be used. Try a different photo." : "The preview could not be made right now. Please try again in a moment.");
     }

@@ -118,13 +118,41 @@ export async function saveStudioDraft(db: Db, ctx: TenantContext, storeId: strin
   if (draft.status !== "open") throw new DomainError("conflict", "This draft is already finished.");
   const parsed = studioDraftData.safeParse(data);
   if (!parsed.success) throw new DomainError("validation", "The draft could not be saved. Refresh and try again.");
-  const [row] = await db
-    .update(productStudioDrafts)
-    .set({ data: parsed.data, updatedAt: new Date() })
-    .where(and(eq(productStudioDrafts.tenantId, ctx.tenantId), eq(productStudioDrafts.storeId, store.id), eq(productStudioDrafts.id, draft.id), eq(productStudioDrafts.status, "open")))
-    .returning();
+  const sourceId = parsed.data.sourceAssetId;
+  const row = await db.transaction(async (tx) => {
+    if (sourceId) {
+      await lockSourcePhoto(tx as unknown as Db, sourceId);
+      const [photo] = await tx.select({ id: mediaAssets.id }).from(mediaAssets).where(and(eq(mediaAssets.tenantId, ctx.tenantId), eq(mediaAssets.storeId, store.id), eq(mediaAssets.id, sourceId))).limit(1);
+      if (!photo) throw new DomainError("validation", "That photo is no longer available. Add the photo again.");
+    }
+    const [saved] = await tx
+      .update(productStudioDrafts)
+      .set({ data: parsed.data, updatedAt: new Date() })
+      .where(and(eq(productStudioDrafts.tenantId, ctx.tenantId), eq(productStudioDrafts.storeId, store.id), eq(productStudioDrafts.id, draft.id), eq(productStudioDrafts.status, "open")))
+      .returning();
+    return saved;
+  });
   if (!row) throw new DomainError("conflict", "This draft is already finished.");
   return toView(row);
+}
+
+/** Saving a draft and cleaning up after one take turns per photo, so a photo is never deleted while a draft picks it. */
+async function lockSourcePhoto(tx: Db, sourceAssetId: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`studio-photo:${sourceAssetId}`}))`);
+}
+
+/** Removes the results nobody kept and, unless a product uses it, the photo itself. Leaves both alone while an open draft works from them. */
+async function cleanUpSourcePhoto(db: Db, ctx: TenantContext, storeId: string, sourceAssetId: string, keepPhoto: boolean): Promise<void> {
+  if (!can(ctx.role, "media.manage")) return;
+  const s = { tenantId: ctx.tenantId, storeId };
+  await db.transaction(async (outer) => {
+    const tx = outer as unknown as Db;
+    await lockSourcePhoto(tx, sourceAssetId);
+    if (await usedByOpenDraft(tx, s, sourceAssetId)) return;
+    await discardUnkeptCandidates(tx, s, sourceAssetId);
+    // Its own savepoint: a photo still used elsewhere is refused and stays.
+    if (!keepPhoto) await tx.transaction((inner) => deleteMedia(inner as unknown as Db, ctx, storeId, sourceAssetId)).catch(() => undefined);
+  });
 }
 
 /** Whether an open draft (the finished one is no longer open) works from this photo; its results must then survive. */
@@ -145,11 +173,7 @@ export async function discardStudioDraft(db: Db, ctx: TenantContext, storeId: st
   if (draft.status !== "open") return;
   const data = studioDraftData.parse(draft.data ?? {});
   await db.update(productStudioDrafts).set({ status: "discarded", updatedAt: new Date() }).where(and(eq(productStudioDrafts.tenantId, ctx.tenantId), eq(productStudioDrafts.id, draft.id)));
-  // Another open draft works from the same photo: leave the photo and its results alone.
-  if (data.sourceAssetId && can(ctx.role, "media.manage") && !(await usedByOpenDraft(db, { tenantId: ctx.tenantId, storeId: store.id }, data.sourceAssetId))) {
-    await discardUnkeptCandidates(db, { tenantId: ctx.tenantId, storeId: store.id }, data.sourceAssetId);
-    await deleteMedia(db, ctx, store.id, data.sourceAssetId).catch(() => undefined); // still used elsewhere: keep it
-  }
+  if (data.sourceAssetId) await cleanUpSourcePhoto(db, ctx, store.id, data.sourceAssetId, false);
 }
 
 /* ----------------------------------------------------------------- extras */
@@ -314,10 +338,7 @@ export async function completeStudioDraft(db: Db, ctx: TenantContext, storeId: s
     await updateProduct(db, ctx, store.id, productId, { status: "active" });
   }
   await db.update(productStudioDrafts).set({ status: "completed", updatedAt: new Date() }).where(and(eq(productStudioDrafts.tenantId, s.tenantId), eq(productStudioDrafts.id, draft.id)));
-  if (d.sourceAssetId && can(ctx.role, "media.manage") && !(await usedByOpenDraft(db, s, d.sourceAssetId))) {
-    await discardUnkeptCandidates(db, s, d.sourceAssetId);
-    // The original photo stays as the protected reference when an image made from it is used; otherwise it is removed if unused.
-    if (!d.selected.includes(d.sourceAssetId)) await deleteMedia(db, ctx, store.id, d.sourceAssetId).catch(() => undefined);
-  }
+  // The original photo stays as the protected reference when an image made from it is used; otherwise it is removed if unused.
+  if (d.sourceAssetId) await cleanUpSourcePhoto(db, ctx, store.id, d.sourceAssetId, d.selected.includes(d.sourceAssetId));
   return { productId };
 }

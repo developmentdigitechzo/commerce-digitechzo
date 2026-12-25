@@ -34,6 +34,7 @@ import {
   findReply,
   finishPending,
   getConversation,
+  isLatestUserMessage,
   lastAssistantAskedToConfirm,
   reopenPending,
   livePending,
@@ -372,7 +373,8 @@ export async function runTurn(db: Db, ctx: TenantContext, env: TurnEnv, input: T
   const closed = await findReply(db, ctx, conv.id, userRow.id);
   if (closed) return { conversationId: conv.id, messages: [toView(userRow), toView(closed)] }; // keep the newer turn's state
   const saved = await addAssistantMessage(db, ctx, conv.id, { text: finalText, status: status as TurnStatus, toolName: c.firstAction, result, replyTo: userRow.id });
-  await saveConversationState(db, ctx, conv.id, { memory: status === "clarify" ? c.memory : null });
+  // A newer message owns the memory: a slow turn must not wipe the question it just asked.
+  if (await isLatestUserMessage(db, ctx, conv.id, userRow.id)) await saveConversationState(db, ctx, conv.id, { memory: status === "clarify" ? c.memory : null });
   return { conversationId: conv.id, messages: [toView(userRow), toView(saved)] };
 }
 

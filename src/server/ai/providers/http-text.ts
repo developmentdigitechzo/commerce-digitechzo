@@ -50,6 +50,7 @@ export function tenantTextAdapter(cfg: Configured): ProviderAdapter {
     models: [{ model: cfg.model, capabilities: ["text", "structured_output"], tier: "premium", maxInputUnits: 200_000 }],
     // The organization's own key: product and brand text only. Customer data is not approved to leave.
     approvedSensitivity: ["public", "internal"],
+    ...(cfg.source === "tenant" ? { usageMetadata: { billing: "merchant_key" } } : {}),
     async complete(req: ProviderRequest): Promise<ProviderResult> {
       const estimate = Math.ceil(req.messages.reduce((n, m) => n + m.content.length, 0) / 3);
       if (cfg.kind === "gemini") {
