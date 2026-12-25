@@ -203,10 +203,10 @@ export function DesignEditor(p: Props) {
                     </span>
                   </div>
                   <div className="flex gap-1">
-                    <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label={S.moveUp(def.label)} data-testid={`up-${s.key}`} className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-white text-navy-900 shadow-e1 transition-transform duration-200 ease-spring hover:scale-110 active:scale-90 disabled:opacity-40 disabled:hover:scale-100">
+                    <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label={S.moveUp(def.label)} data-testid={`up-${s.key}`} className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-white text-navy-900 shadow-e1 transition-transform duration-200 ease-spring hover:scale-110 active:scale-90 disabled:opacity-40 disabled:hover:scale-100">
                       <Icon name="expand" size="sm" className="rotate-180" />
                     </button>
-                    <button type="button" onClick={() => move(i, 1)} disabled={i === config.sections.length - 1} aria-label={S.moveDown(def.label)} data-testid={`down-${s.key}`} className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-white text-navy-900 shadow-e1 transition-transform duration-200 ease-spring hover:scale-110 active:scale-90 disabled:opacity-40 disabled:hover:scale-100">
+                    <button type="button" onClick={() => move(i, 1)} disabled={i === config.sections.length - 1} aria-label={S.moveDown(def.label)} data-testid={`down-${s.key}`} className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-white text-navy-900 shadow-e1 transition-transform duration-200 ease-spring hover:scale-110 active:scale-90 disabled:opacity-40 disabled:hover:scale-100">
                       <Icon name="expand" size="sm" />
                     </button>
                   </div>

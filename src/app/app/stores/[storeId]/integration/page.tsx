@@ -69,7 +69,7 @@ export default async function WooIntegrationPage({ params }: { params: Promise<{
           </span>
         }
       />
-      <div className="flex flex-col gap-6">
+      <div className="max-md:[&_button]:min-h-12 flex flex-col gap-6">
         {/* Connection: the cable is drawn from the saved status only */}
         <section className="on-dark relative overflow-hidden rounded-[var(--radius-panel)] bg-navy-950 text-white shadow-e4">
           <span aria-hidden="true" className={cx("absolute inset-0 opacity-70", linkState === "connected" ? "bg-[radial-gradient(34rem_16rem_at_50%_30%,#12605f_0%,transparent_70%)]" : linkState === "trouble" ? "bg-[radial-gradient(34rem_16rem_at_50%_30%,#7a3a2a_0%,transparent_70%)]" : linkState === "waiting" ? "bg-[radial-gradient(34rem_16rem_at_50%_30%,#6b4a10_0%,transparent_70%)]" : "bg-navy-900")} />
