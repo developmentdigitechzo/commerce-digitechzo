@@ -102,7 +102,7 @@ export async function quoteCartAction(input: unknown): Promise<PublicResult<Quot
 }
 
 export interface PlacedOrderDto {
-  /** The unguessable order link token. Returned ONLY here (and by a replay of the same checkout), never stored raw. */
+  /** The unguessable order link token. Returned ONLY by the first successful call, never stored raw. A replay of the same checkout returns "" (the first response still holds the live link). */
   accessToken: string;
   orderNumber: number;
   paymentMethod: "cod" | "online";

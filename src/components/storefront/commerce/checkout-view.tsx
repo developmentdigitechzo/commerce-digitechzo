@@ -77,7 +77,7 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest }: { ctx:
         setDone(true);
         clearCart(ctx.slug);
         // The private order link: it survives refresh and can be bookmarked; nothing about the buyer is in the URL.
-        router.push(ctx.href(`/order/${res.data.accessToken}`));
+        router.push(ctx.href(res.data.accessToken ? `/order/${res.data.accessToken}` : `/order?n=${res.data.orderNumber}`));
         return; // stay "busy" while navigating
       }
       if (res.quote) {

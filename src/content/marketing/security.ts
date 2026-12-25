@@ -56,7 +56,7 @@ export const security: MarketingPageContent = {
         "Backups exist as tested scripts only. There is no backup schedule or off-site copy yet.",
         "No independent penetration test has been carried out. An internal threat model exists and has not been independently reviewed.",
         "Two-step sign-in for merchants is not available.",
-        "Email verification and password reset are in development.",
+        "Email verification and password reset are in an early version: messages go to a test outbox until an email provider is connected.",
         "The audit trail is recorded, and there is no screen to view it yet.",
         "No statement is made about compliance with any specific data protection law. Legal texts are drafts pending review.",
       ],
