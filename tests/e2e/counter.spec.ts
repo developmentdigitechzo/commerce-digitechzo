@@ -1,0 +1,156 @@
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+
+/**
+ * Unified operations, end to end with synthetic data (INR, no tax configured so totals are exact):
+ *   Linen Shirt LS-1 1,000.00 x 2 + Canvas Bag CB-1 250.00 x 1 = 2,250.00, cash 3,000.00 received, change 750.00.
+ * Then: stock reduced (8 and 4), a stock count finds 1 shirt missing and applies it (7), and the day is closed with
+ * the cash counted (2,250.00 expected).
+ */
+const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+const SHOTS = process.env.E2E_SHOTS_DIR;
+
+async function noSidewaysScroll(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+}
+
+test.describe.serial("counter billing, stock audit, day close", () => {
+  let context: BrowserContext;
+  let page: Page;
+  let storeUrl = "";
+
+  test.beforeAll(async ({ browser }, testInfo) => {
+    const u = testInfo.project.use;
+    context = await browser.newContext({ baseURL: u.baseURL, viewport: u.viewport ?? undefined, userAgent: u.userAgent, isMobile: u.isMobile, hasTouch: u.hasTouch, deviceScaleFactor: u.deviceScaleFactor });
+    page = await context.newPage();
+    await page.goto("/signup");
+    await page.getByLabel("Your name").fill("Kavya Raman");
+    await page.getByLabel("Work email").fill(`counter-${uid()}@example.test`);
+    await page.getByLabel("Business or organization name").fill("Jasmine Retail");
+    await page.getByLabel("Password").fill("correct-horse-battery");
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page).toHaveURL(/\/app\/onboarding$/);
+    await page.getByTestId("choose-create").click();
+    await page.getByLabel("Store name").fill("Jasmine Goods");
+    await page.getByLabel("Country / region").selectOption("IN");
+    await page.getByRole("button", { name: "Create draft store" }).click();
+    await expect(page).toHaveURL(/\/app\/stores\/[0-9a-f-]{36}$/);
+    storeUrl = page.url();
+
+    for (const p of [
+      { name: "Linen Shirt", price: "1000.00", sku: "LS-1", stock: "10" },
+      { name: "Canvas Bag", price: "250.00", sku: "CB-1", stock: "5" },
+    ]) {
+      await page.goto(`${storeUrl}/products/new`);
+      await page.getByLabel("Product name").fill(p.name);
+      await page.getByLabel(/Base price/).fill(p.price);
+      await page.getByLabel("Status").selectOption("active");
+      await page.getByRole("button", { name: "Create product" }).click();
+      await expect(page).toHaveURL(/\?created=1$/);
+      const add = page.getByTestId("add-variant-form");
+      await add.getByLabel("SKU").fill(p.sku);
+      await add.getByLabel("Variant title").fill("Default");
+      await add.getByLabel("Opening stock").fill(p.stock);
+      await add.getByRole("button", { name: "Add variant" }).click();
+      await expect(page.getByTestId("variant-row")).toHaveCount(1);
+    }
+  });
+  test.afterAll(async () => {
+    await context.close();
+  });
+
+  test("bill two items with cash, see the receipt and the reduced stock", async ({}, testInfo) => {
+    await page.goto(`${storeUrl}/counter`);
+    await expect(page.getByRole("heading", { name: "Counter billing" })).toBeVisible();
+    await expect(page.getByTestId("bill-empty")).toBeVisible();
+    await noSidewaysScroll(page);
+
+    await page.getByTestId("counter-search").fill("LS-1");
+    await page.getByTestId("counter-result-LS-1").click();
+    await page.getByRole("button", { name: /More Linen Shirt/ }).click();
+    await page.getByTestId("counter-search").fill("CB-1");
+    await expect(page.getByTestId("counter-result-CB-1")).toBeVisible();
+    await page.getByTestId("counter-search").press("Enter"); // exact SKU is added without a tap
+    await expect(page.getByTestId("bill-line")).toHaveCount(2);
+    await expect(page.getByTestId("counter-total")).toContainText("2,250.00");
+
+    await page.getByTestId("tender-cash").click();
+    await page.getByTestId("cash-received").fill("3000");
+    await expect(page.getByTestId("cash-change")).toContainText("750.00");
+    await page.getByLabel("Name", { exact: true }).fill("Priya");
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/counter-${testInfo.project.name}.png`, fullPage: true });
+    await noSidewaysScroll(page);
+    await page.getByTestId("complete-bill").click();
+
+    await expect(page).toHaveURL(/\/counter\/bills\/[0-9a-f-]{36}$/);
+    await expect(page.getByTestId("bill-saved")).toContainText("Cash of");
+    await expect(page.getByTestId("bill-saved")).toContainText("recorded as received");
+    await expect(page.getByTestId("invoice-number")).toContainText("1");
+    await expect(page.getByTestId("invoice-total")).toContainText("2,250.00");
+    await expect(page.getByTestId("invoice-payment")).toContainText("Received at the counter");
+    await expect(page.getByTestId("invoice-page")).toContainText("Linen Shirt");
+    await expect(page.getByTestId("invoice-page")).toContainText("Canvas Bag");
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/receipt-${testInfo.project.name}.png`, fullPage: true });
+    await noSidewaysScroll(page);
+
+    // Stock came off the shelf exactly like an online sale: 10 -> 8 and 5 -> 4.
+    await page.goto(`${storeUrl}/counter`);
+    await page.getByTestId("counter-search").fill("LS-1");
+    await expect(page.getByTestId("counter-result-LS-1")).toContainText("8 in stock");
+    await page.getByTestId("counter-search").fill("CB-1");
+    await expect(page.getByTestId("counter-result-CB-1")).toContainText("4 in stock");
+    await expect(page.getByTestId("recent-bills")).toContainText("Cash");
+  });
+
+  test("stock audit: count, review the variance, apply once", async ({}, testInfo) => {
+    await page.goto(`${storeUrl}/stock-audit`);
+    await page.getByLabel("Name (optional)").fill("Shelf count");
+    await page.getByRole("button", { name: "Create stock count" }).click();
+    await expect(page).toHaveURL(/\/stock-audit\/[0-9a-f-]{36}$/);
+    await page.getByRole("button", { name: "Start counting" }).click();
+    await expect(page.getByTestId("count-LS-1")).toBeVisible();
+    await page.getByTestId("count-LS-1").fill("7");
+    await page.getByTestId("count-CB-1").fill("4");
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/audit-count-${testInfo.project.name}.png`, fullPage: true });
+    await page.getByRole("button", { name: "Save counts" }).click();
+    await expect(page.getByText("Saved 2 counts.")).toBeVisible();
+    await page.getByRole("button", { name: "Review differences" }).click();
+    await expect(page.getByTestId("audit-report")).toBeVisible();
+    await expect(page.getByTestId("variance-LS-1")).toHaveText("-1");
+    await expect(page.getByTestId("variance-CB-1")).toHaveText("0");
+    await expect(page.getByTestId("audit-variance-count")).toHaveText("1");
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/audit-review-${testInfo.project.name}.png`, fullPage: true });
+    await noSidewaysScroll(page);
+    await page.getByRole("button", { name: "Apply to stock" }).first().click(); // opens the confirmation
+    await page.getByRole("dialog").getByRole("button", { name: "Apply to stock" }).click();
+    await expect(page.getByTestId("audit-applied")).toBeVisible();
+    await expect(page.getByTestId("audit-status")).toHaveAttribute("data-status", "applied");
+    await expect(page.getByRole("button", { name: "Apply to stock" })).toHaveCount(0);
+
+    // The correction is real: the counter now shows 7 shirts.
+    await page.goto(`${storeUrl}/counter`);
+    await page.getByTestId("counter-search").fill("LS-1");
+    await expect(page.getByTestId("counter-result-LS-1")).toContainText("7 in stock");
+  });
+
+  test("day close: totals by method, count the cash, close once", async ({}, testInfo) => {
+    await page.goto(`${storeUrl}/day-close`);
+    await expect(page.getByTestId("sum-cash")).toContainText("2,250.00");
+    await expect(page.getByTestId("sum-card")).toContainText("0.00");
+    await expect(page.getByTestId("sum-expected")).toContainText("2,250.00");
+    await page.getByLabel(/Cash counted/).fill("2200");
+    await page.getByRole("button", { name: "Close the day" }).click();
+    await expect(page.getByTestId("close-day-form-message")).toContainText("is closed");
+    await expect(page.getByTestId("day-state")).toContainText("Closed");
+    await expect(page.getByTestId("closed-variance")).toContainText("50.00");
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/day-close-${testInfo.project.name}.png`, fullPage: true });
+    await noSidewaysScroll(page);
+    // The owner may reopen it; the form is there for the owner only.
+    await expect(page.getByTestId("reopen-form")).toBeVisible();
+    // A closed day takes no new bill.
+    await page.goto(`${storeUrl}/counter`);
+    await page.getByTestId("counter-search").fill("CB-1");
+    await page.getByTestId("counter-result-CB-1").click();
+    await page.getByTestId("complete-bill").click();
+    await expect(page.getByText(/already closed/)).toBeVisible();
+  });
+});

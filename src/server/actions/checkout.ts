@@ -160,7 +160,7 @@ export async function placeOrderAction(input: unknown): Promise<PublicResult<Pla
       data: {
         accessToken: placed.accessToken,
         orderNumber: placed.order.orderNumber,
-        paymentMethod: placed.order.paymentMethod,
+        paymentMethod: placed.order.paymentMethod as "cod" | "online",
         paymentStatus: placed.payment.status,
         totalMinor: placed.order.totalMinor,
         currency: placed.order.currency,

@@ -107,4 +107,4 @@ export const paymentStatusMeta: Record<PaymentStatusKey, StatusMeta> = {
   refunded: { label: "Refund recorded", tone: "neutral", icon: "dot", hint: "The store recorded a refund. DigiTechzo does not move money." },
 };
 
-export const paymentMethodLabel = { cod: "Cash on delivery", online: "Online payment" } as const;
+export const paymentMethodLabel = { cod: "Cash on delivery", online: "Online payment", counter: "Paid at the counter" } as const;

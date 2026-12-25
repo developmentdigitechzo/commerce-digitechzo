@@ -6,6 +6,7 @@ import { PrintButton } from "./print-button";
 
 const pct = (ppm: number) => `${Number((ppm / 10_000).toFixed(3))}%`;
 const TITLE: Record<InvoiceView["kind"], string> = { tax_invoice: "Tax invoice", invoice: "Invoice", order_summary: "Order summary" };
+const TENDER = { cash: "Cash", card: "Card at counter", upi: "UPI at counter" } as const;
 const PAYMENT: Record<string, string> = {
   pay_on_delivery: "Cash on delivery, not collected yet",
   awaiting_payment: "Online, not paid yet",
@@ -22,6 +23,7 @@ const PAYMENT: Record<string, string> = {
 export function InvoiceDocument({ invoice: v, backHref }: { invoice: InvoiceView; backHref?: string }) {
   const c = v.currency;
   const a = v.buyer.address;
+  const counter = v.source === "counter";
   const state = a.country === "IN" ? (indiaStateName(a.stateCode) ?? a.state) : a.state;
   return (
     <div className="mx-auto max-w-3xl bg-white p-4 text-sm text-black sm:p-8 print:p-0" data-testid="invoice-page">
@@ -31,7 +33,7 @@ export function InvoiceDocument({ invoice: v, backHref }: { invoice: InvoiceView
       </div>
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-black pb-4">
         <div>
-          <h1 className="text-2xl font-semibold" data-testid="invoice-title">{TITLE[v.kind]}</h1>
+          <h1 className="text-2xl font-semibold" data-testid="invoice-title">{counter && v.kind !== "tax_invoice" ? "Bill / receipt" : TITLE[v.kind]}</h1>
           {v.invoiceNumber !== null ? (
             <p data-testid="invoice-number">Invoice no. {v.invoiceNumber}</p>
           ) : (
@@ -52,7 +54,10 @@ export function InvoiceDocument({ invoice: v, backHref }: { invoice: InvoiceView
       </header>
 
       <section className="mt-4">
-        <h2 className="font-semibold">Bill to / ship to</h2>
+        <h2 className="font-semibold">{counter ? "Customer" : "Bill to / ship to"}</h2>
+        {counter ? (
+          <p>{v.buyer.name}</p>
+        ) : (
         <address className="not-italic">
           {v.buyer.name}
           <br />
@@ -64,6 +69,7 @@ export function InvoiceDocument({ invoice: v, backHref }: { invoice: InvoiceView
           <br />
           {a.country}
         </address>
+        )}
       </section>
 
       <div className="mt-6 overflow-x-auto">
@@ -104,7 +110,7 @@ export function InvoiceDocument({ invoice: v, backHref }: { invoice: InvoiceView
       <dl className="ml-auto mt-4 flex max-w-xs flex-col gap-1" data-testid="invoice-totals">
         <Row label="Subtotal" value={formatMinor(v.subtotalMinor, c)} />
         {v.discountMinor > 0 && <Row label={v.discountCode ? `Discount (${v.discountCode})` : "Discount"} value={`− ${formatMinor(v.discountMinor, c)}`} testId="invoice-discount" />}
-        <Row label={v.shippingName ? `Shipping (${v.shippingName})` : "Shipping"} value={formatMinor(v.shippingMinor - v.codFeeMinor, c)} testId="invoice-shipping" />
+        {!counter && <Row label={v.shippingName ? `Shipping (${v.shippingName})` : "Shipping"} value={formatMinor(v.shippingMinor - v.codFeeMinor, c)} testId="invoice-shipping" />}
         {v.codFeeMinor > 0 && <Row label="Cash on delivery fee" value={formatMinor(v.codFeeMinor, c)} />}
         {v.taxLines.map((t) => (
           <Row key={`${t.label}-${t.ratePpm}`} label={`${t.label} ${pct(t.ratePpm)}${v.taxInclusive ? " (included in prices)" : ""}`} value={formatMinor(t.amountMinor, c)} testId="invoice-tax" />
@@ -115,7 +121,9 @@ export function InvoiceDocument({ invoice: v, backHref }: { invoice: InvoiceView
         </div>
         {v.refundedMinor > 0 && <Row label="Refund recorded" value={formatMinor(v.refundedMinor, c)} testId="invoice-refunded" />}
       </dl>
-      <p className="mt-4">Payment: {PAYMENT[v.paymentStatus] ?? v.paymentStatus}</p>
+      <p className="mt-4" data-testid="invoice-payment">
+        Payment: {counter && v.counterTender && v.paymentStatus === "paid" ? `Received at the counter by the seller (${TENDER[v.counterTender]})` : (PAYMENT[v.paymentStatus] ?? v.paymentStatus)}
+      </p>
       {v.kind !== "tax_invoice" && (
         <p className="mt-4 text-xs text-neutral-600" data-testid="invoice-not-tax">
           This document is not a tax invoice{v.invoiceNumber === null ? "" : ": the seller had no tax registration number on record when it was issued"}.

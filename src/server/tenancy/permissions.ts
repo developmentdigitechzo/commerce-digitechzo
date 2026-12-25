@@ -52,6 +52,9 @@ export const actions = [
   "ai.settings.manage",
   "customers.read",
   "reviews.moderate",
+  "counter.bill",
+  "stock.audit",
+  "day.close",
 ] as const;
 export type Action = (typeof actions)[number];
 
@@ -153,6 +156,15 @@ for (const r of ["admin", "manager", "staff"] as const) {
   (matrix[r] as Set<Action>).add("orders.create");
   (matrix[r] as Set<Action>).add("returns.manage");
 }
+
+/* Unified operations (counter billing, stock audit, day closing). Staff work the counter and count stock; closing
+   the day and voiding a bill (orders.refund) stay with owner, admin, manager. Reopening a closed day is owner-only
+   (checked in the service). The analyst role can read reports only. */
+for (const r of ["admin", "manager", "staff"] as const) {
+  (matrix[r] as Set<Action>).add("counter.bill");
+  (matrix[r] as Set<Action>).add("stock.audit");
+}
+for (const r of ["admin", "manager"] as const) (matrix[r] as Set<Action>).add("day.close");
 
 export interface TenantContext {
   userId: string;
