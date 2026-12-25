@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { confirmShippingTaxReview, getCommerceReview } from "@/server/modules/commerce-review";
 import { getCommerceSettings, updateCommerceSettings } from "@/server/modules/order-settings";
+import { listShippingZones } from "@/server/modules/shipping";
 import { defineAction, type ActionModule } from "../types";
 import { clarify, money, parsePrice, resolveNativeStore, storeHref } from "./helpers";
 
@@ -90,9 +91,11 @@ export const settingsActions: ActionModule = {
           ...(input.shippingFee !== undefined ? [{ label: "Shipping fee", before: money(before.shippingFlatMinor, s), after: money(after.shippingFlatMinor, s) }] : []),
           ...(input.taxRatePercent !== undefined ? [{ label: "Tax rate", before: pct(before.taxRateBp), after: pct(after.taxRateBp) }] : []),
         ];
+        // With delivery zones set up, buyers are charged by zone rates, not this flat fee: say so instead of implying it applies.
+        const usesZones = input.shippingFee !== undefined && (await listShippingZones(env.db, env.ctx, s.id)).length > 0;
         return {
           status: "done",
-          summary: `Done — ${rows.map((r) => `${r.label.toLowerCase()} is now ${r.after.toLowerCase()}`).join("; ")}.`,
+          summary: `Done — ${rows.map((r) => `${r.label.toLowerCase()} is now ${r.after.toLowerCase()}`).join("; ")}.${usesZones ? " Note: this store has delivery zones, so buyers are charged the zone rates; the flat fee is only used when no zone is set up." : ""}`,
           cards: [{ kind: "change", title: "Checkout settings saved", rows, href: storeHref(s, "/settings"), hrefLabel: "Open checkout settings" }],
           data: { codEnabled: after.codEnabled, shippingFlatMinor: after.shippingFlatMinor, taxRateBp: after.taxRateBp },
           target: { type: "store", id: s.id, storeId: s.id },
