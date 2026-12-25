@@ -1,9 +1,10 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import { createNativeStoreAction } from "@/server/actions/stores";
 import { Alert, Card, Field, Input, Select, StickyActions } from "@/components/ui";
 import { ShopSign } from "@/components/living/sign";
+import { useKeptForm } from "@/components/use-kept-form";
 import { SubmitButton } from "@/components/submit-button";
 
 interface Country {
@@ -14,7 +15,7 @@ interface Country {
 }
 
 export function CreateStoreForm({ countries, timezones }: { countries: Country[]; timezones: string[] }) {
-  const [state, action] = useActionState(createNativeStoreAction, { ok: false });
+  const [state, form] = useKeptForm(createNativeStoreAction);
   const v = state.values ?? {};
   const fe = state.fieldErrors ?? {};
   const initialCountry = v.country || "IN";
@@ -29,7 +30,7 @@ export function CreateStoreForm({ countries, timezones }: { countries: Country[]
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:items-start">
     <ShopSign name={name} place={countries.find((c) => c.code === country)?.name} currency={currency} className="lg:order-last lg:sticky lg:top-24" />
     <Card className="p-5 sm:p-6">
-    <form action={action} className="flex flex-col gap-5" noValidate>
+    <form {...form} className="flex flex-col gap-5" noValidate>
       {state.message && !state.ok && <Alert>{state.message}</Alert>}
       <Field label="Store name" name="name" error={fe.name} hint="Shown to customers.">
         <Input name="name" defaultValue={v.name} invalid={!!fe.name} required maxLength={80} placeholder="Store name" onChange={(e) => setName(e.target.value)} />

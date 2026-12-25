@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { useKeptForm } from "@/components/use-kept-form";
 import { SubmitButton } from "@/components/submit-button";
 import { Alert, Card, Field, Input, KeyValue, Select } from "@/components/ui";
 import { Helper } from "@/components/living/helper";
@@ -17,7 +18,7 @@ const MODEL_HINT: Record<AiProviderType, string> = {
 };
 
 export function AiSettingsForm({ settings }: { settings: AiSettingsView }) {
-  const [save, saveAction] = useActionState(saveAiSettingsAction, initial);
+  const [save, saveForm, saves] = useKeptForm(saveAiSettingsAction);
   const [test, testAction] = useActionState<TestState, FormData>(testAiConnectionAction, initial);
   const [del, delAction] = useActionState(deleteAiSettingsAction, initial);
   const [type, setType] = useState<AiProviderType>((save.values?.providerType as AiProviderType) || settings.providerType || "openai_compatible");
@@ -76,7 +77,7 @@ export function AiSettingsForm({ settings }: { settings: AiSettingsView }) {
             </Alert>
           </div>
         )}
-        <form action={saveAction} className="mt-3 flex flex-col gap-4" autoComplete="off">
+        <form {...saveForm} className="mt-3 flex flex-col gap-4" autoComplete="off">
           <Field label="Provider" name="providerType" error={save.fieldErrors?.providerType}>
             <Select name="providerType" id="providerType" value={type} onChange={(e) => setType(e.target.value as AiProviderType)}>
               {AI_PROVIDER_TYPES.map((t) => (
@@ -100,7 +101,7 @@ export function AiSettingsForm({ settings }: { settings: AiSettingsView }) {
             error={save.fieldErrors?.apiKey}
             hint="Create a key in your provider's dashboard and paste it here. It is encrypted and never shown again."
           >
-            <Input name="apiKey" id="apiKey" type="password" autoComplete="off" invalid={Boolean(save.fieldErrors?.apiKey)} maxLength={400} data-testid="ai-key-input" />
+            <Input key={saves} name="apiKey" id="apiKey" type="password" autoComplete="off" invalid={Boolean(save.fieldErrors?.apiKey)} maxLength={400} data-testid="ai-key-input" />
           </Field>
           {save.message && <Alert tone={save.ok ? "success" : "danger"}>{save.message}</Alert>}
           <div>

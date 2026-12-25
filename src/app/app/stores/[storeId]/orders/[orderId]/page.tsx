@@ -250,7 +250,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ st
                     <ActionForm action={partialRefundAction} testId="partial-refund-form" withKey>
                       <input type="hidden" name="storeId" value={store.id} />
                       <input type="hidden" name="orderId" value={order.id} />
-                      <AField label={`Amount (${order.currency})`} name="amount" errorKey="amountMinor" inputMode="decimal" keep={false} hint={`Up to ${formatMinor(remainingPaid, order.currency)} is still paid on this order.`} />
+                      <AField label={`Amount (${order.currency})`} name="amount" inputMode="decimal" keep={false} hint={`Up to ${formatMinor(remainingPaid, order.currency)} is still paid on this order.`} />
                       <AField label="Note (optional)" name="note" maxLength={300} keep={false} />
                       <div><SubmitButton variant="secondary" pendingLabel="Saving…">I have refunded this amount: record it</SubmitButton></div>
                     </ActionForm>

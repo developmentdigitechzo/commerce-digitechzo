@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useRef, type FormEvent } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent } from "react";
 import { unstable_rethrow } from "next/navigation";
 import type { FormState } from "@/server/actions/result";
 import { focusFirstError } from "@/components/focus-first-error";
@@ -11,8 +11,10 @@ const LOST = "We could not reach the server, so this may not be saved. Check you
  * useActionState for forms people type into. React empties a form after every action, also after a refused or
  * unsent one, which silently undoes ticks, choices and typed text. Here the form is sent from onSubmit, so
  * nothing is emptied; a lost connection becomes a message instead of replacing the page; and after a refusal the
- * first wrong field (or the element marked data-form-message) comes into view.
- * Usage: `const [state, form] = useKeptForm(action); <form {...form}>`. `action` stays set for visitors without JavaScript.
+ * first wrong field (or else the message: data-form-message, or any alert in the form) comes into view.
+ * Usage: `const [state, form, saves] = useKeptForm(action); <form {...form}>`. `saves` goes up with every success:
+ * use it as a key on what must start afresh after a save. Prefer that to resetOnSuccess when the form holds
+ * controlled fields or a multiple select, which a browser reset puts back to their first values.
  */
 export function useKeptForm<S extends FormState>(
   action: (prev: S, fd: FormData) => Promise<S>,
@@ -28,11 +30,17 @@ export function useKeptForm<S extends FormState>(
       return { ...(prev as S), ok: false, message: lost, fieldErrors: undefined, values };
     }
   }, { ok: false } as Awaited<S>);
+  const [seen, setSeen] = useState(state);
+  const [saves, setSaves] = useState(0);
+  if (state !== seen) {
+    setSeen(state);
+    if (state.ok) setSaves(saves + 1);
+  }
   useEffect(() => {
     if (state.ok) {
       if (resetOnSuccess) ref.current?.reset();
     } else if (state.message && !focusFirstError(ref.current)) {
-      ref.current?.querySelector("[data-form-message]")?.scrollIntoView({ block: "center" });
+      (ref.current?.querySelector("[data-form-message]") ?? ref.current?.querySelector('[role="alert"]'))?.scrollIntoView({ block: "center" });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per answer
   }, [state]);
@@ -41,5 +49,5 @@ export function useKeptForm<S extends FormState>(
     const fd = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
     startTransition(() => run(fd));
   };
-  return [state, { ref, action: run, onSubmit }] as const;
+  return [state, { ref, action: run, onSubmit }, saves] as const;
 }

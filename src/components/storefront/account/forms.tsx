@@ -7,13 +7,14 @@
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState as useReactActionState, useCallback, useEffect, useId, useState, type ComponentProps, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useState, type ComponentProps, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import { addToCart } from "@/lib/cart-storage";
 import { Icon, StatusGlyph } from "@/components/icons";
 import { sfOutline, sfPrimary } from "../parts";
 import { countryOptions } from "@/lib/locale-options";
 import type { FormState } from "@/server/actions/result";
+import { useKeptForm } from "@/components/use-kept-form";
 import {
   buyerAddressChangeAction,
   buyerAddressSaveAction,
@@ -32,13 +33,11 @@ import {
   buyerVerifyAction,
 } from "@/server/actions/buyer";
 
-const initial: FormState = { ok: false };
-
 /**
  * useActionState plus what the browser must do after a successful action: go to the address the server names
  * (a full page load, so every part of the page sees the new sign-in state), or re-read the page's saved data.
  */
-function useActionState(action: (prev: FormState, fd: FormData) => Promise<FormState>, init: FormState) {
+function useActionState(action: (prev: FormState, fd: FormData) => Promise<FormState>) {
   const router = useRouter();
   // Navigation starts as soon as the answer arrives: the page may re-render (and drop this form) right after
   // an action that changes the sign-in cookie, so it cannot wait for an effect.
@@ -50,12 +49,12 @@ function useActionState(action: (prev: FormState, fd: FormData) => Promise<FormS
     },
     [action],
   );
-  const result = useReactActionState(run, init);
-  const state = result[0];
+  const [state, form] = useKeptForm(run);
   useEffect(() => {
     if (state.ok && !state.data?.go) router.refresh();
   }, [state, router]);
-  return result;
+  // The plain action for one-button forms; `form` for those people type or choose in.
+  return [state, form.action, form] as const;
 }
 export const accInput =
   "min-h-13 w-full rounded-[min(var(--sf-radius),1rem)] border-2 border-sf-border bg-sf-bg px-4 text-base text-sf-text transition-colors duration-150 placeholder:text-sf-muted hover:border-[color-mix(in_oklab,var(--sf-primary)_40%,var(--sf-border))] focus:border-sf-primary aria-[invalid=true]:border-sf-text";
@@ -101,7 +100,7 @@ const Slug = ({ slug }: { slug: string }) => <input type="hidden" name="slug" va
 /* -------------------------------------------------------------------- auth */
 
 export function SignInForm({ slug, next, forgotHref }: { slug: string; next: string; forgotHref: string }) {
-  const [state, action] = useActionState(buyerSignInAction, initial);
+  const [state, action] = useActionState(buyerSignInAction);
   return (
     <form action={action} className="flex flex-col gap-4" data-testid="buyer-signin-form">
       <Slug slug={slug} />
@@ -116,7 +115,7 @@ export function SignInForm({ slug, next, forgotHref }: { slug: string; next: str
 }
 
 export function SignUpForm({ slug, storeName }: { slug: string; storeName: string }) {
-  const [state, action] = useActionState(buyerSignUpAction, initial);
+  const [state, , form] = useActionState(buyerSignUpAction);
   if (state.ok) {
     return (
       <div className="flex flex-col gap-4" data-testid="buyer-signup-done">
@@ -131,7 +130,7 @@ export function SignUpForm({ slug, storeName }: { slug: string; storeName: strin
     );
   }
   return (
-    <form action={action} className="flex flex-col gap-4" data-testid="buyer-signup-form">
+    <form {...form} className="flex flex-col gap-4" data-testid="buyer-signup-form">
       <Slug slug={slug} />
       <Message state={state} />
       <Field label="Full name" name="name" autoComplete="name" required maxLength={100} defaultValue={state.values?.name} error={state.fieldErrors?.name} />
@@ -145,7 +144,7 @@ export function SignUpForm({ slug, storeName }: { slug: string; storeName: strin
 }
 
 export function ForgotForm({ slug }: { slug: string }) {
-  const [state, action] = useActionState(buyerForgotAction, initial);
+  const [state, action] = useActionState(buyerForgotAction);
   return (
     <form action={action} className="flex flex-col gap-4" data-testid="buyer-forgot-form">
       <Slug slug={slug} />
@@ -157,7 +156,7 @@ export function ForgotForm({ slug }: { slug: string }) {
 }
 
 export function ResetForm({ slug, token }: { slug: string; token: string }) {
-  const [state, action] = useActionState(buyerResetAction, initial);
+  const [state, action] = useActionState(buyerResetAction);
   return (
     <form action={action} className="flex flex-col gap-4" data-testid="buyer-reset-form">
       <Slug slug={slug} />
@@ -171,7 +170,7 @@ export function ResetForm({ slug, token }: { slug: string; token: string }) {
 }
 
 export function VerifyForm({ slug, token }: { slug: string; token: string }) {
-  const [state, action] = useActionState(buyerVerifyAction, initial);
+  const [state, action] = useActionState(buyerVerifyAction);
   return (
     <form action={action} className="flex flex-col gap-4" data-testid="buyer-verify-form">
       <Slug slug={slug} />
@@ -184,7 +183,7 @@ export function VerifyForm({ slug, token }: { slug: string; token: string }) {
 }
 
 export function SignOutButton({ slug }: { slug: string }) {
-  const [, action] = useActionState(buyerSignOutAction, initial);
+  const [, action] = useActionState(buyerSignOutAction);
   return (
     <form action={action}>
       <Slug slug={slug} />
@@ -196,9 +195,9 @@ export function SignOutButton({ slug }: { slug: string }) {
 /* ----------------------------------------------------------------- profile */
 
 export function ProfileForm({ slug, name, phone, email }: { slug: string; name: string; phone: string; email: string }) {
-  const [state, action] = useActionState(buyerProfileAction, initial);
+  const [state, , form] = useActionState(buyerProfileAction);
   return (
-    <form action={action} className="flex flex-col gap-4" data-testid="buyer-profile-form">
+    <form {...form} className="flex flex-col gap-4" data-testid="buyer-profile-form">
       <Slug slug={slug} />
       <Message state={state} />
       <Field label="Full name" name="name" autoComplete="name" required maxLength={100} defaultValue={state.values?.name ?? name} error={state.fieldErrors?.name} />
@@ -214,7 +213,7 @@ export function ProfileForm({ slug, name, phone, email }: { slug: string; name: 
 }
 
 export function PasswordForm({ slug }: { slug: string }) {
-  const [state, action] = useActionState(buyerPasswordAction, initial);
+  const [state, action] = useActionState(buyerPasswordAction);
   return (
     <form action={action} key={state.ok ? "done" : "edit"} className="flex flex-col gap-4" data-testid="buyer-password-form">
       <Slug slug={slug} />
@@ -228,10 +227,10 @@ export function PasswordForm({ slug }: { slug: string }) {
 }
 
 export function ConsentForm({ slug, on, storeName }: { slug: string; on: boolean; storeName: string }) {
-  const [state, action] = useActionState(buyerConsentAction, initial);
+  const [state, , form] = useActionState(buyerConsentAction);
   const current = state.ok ? state.values?.marketing === "on" : on;
   return (
-    <form action={action} key={String(current)} className="flex flex-col gap-4" data-testid="buyer-consent-form">
+    <form {...form} key={String(current)} className="flex flex-col gap-4" data-testid="buyer-consent-form">
       <Slug slug={slug} />
       <Message state={state} />
       <label className="flex min-h-12 items-start gap-3 text-base text-sf-text">
@@ -247,7 +246,7 @@ export function ConsentForm({ slug, on, storeName }: { slug: string; on: boolean
 }
 
 export function DeletionForm({ slug, requested }: { slug: string; requested: boolean }) {
-  const [state, action] = useActionState(buyerDeletionAction, initial);
+  const [state, action] = useActionState(buyerDeletionAction);
   return (
     <form action={action} className="flex flex-col gap-4" data-testid="buyer-deletion-form">
       <Slug slug={slug} />
@@ -281,12 +280,12 @@ export interface AddressValues {
 }
 
 export function AddressForm({ slug, address, cancelHref }: { slug: string; address: AddressValues; cancelHref: string }) {
-  const [state, action] = useActionState(buyerAddressSaveAction, initial);
+  const [state, , form] = useActionState(buyerAddressSaveAction);
   const v = (k: keyof AddressValues) => state.values?.[k] ?? String(address[k] ?? "");
   const e = state.fieldErrors ?? {};
   const countryId = useId();
   return (
-    <form action={action} className="grid gap-4 sm:grid-cols-2" data-testid="buyer-address-form">
+    <form {...form} className="grid gap-4 sm:grid-cols-2" data-testid="buyer-address-form">
       <Slug slug={slug} />
       {address.id && <input type="hidden" name="addressId" value={address.id} />}
       <div className="sm:col-span-2"><Message state={state} /></div>
@@ -319,7 +318,7 @@ export function AddressForm({ slug, address, cancelHref }: { slug: string; addre
 }
 
 export function AddressRowActions({ slug, addressId, isDefault, editHref }: { slug: string; addressId: string; isDefault: boolean; editHref: string }) {
-  const [state, action] = useActionState(buyerAddressChangeAction, initial);
+  const [state, action] = useActionState(buyerAddressChangeAction);
   return (
     <div className="flex flex-col gap-2">
       {state.message && !state.ok && <Message state={state} />}
@@ -347,12 +346,12 @@ export function AddressRowActions({ slug, addressId, isDefault, editHref }: { sl
 /* ------------------------------------------------------------------ orders */
 
 export function CancelRequestForm({ slug, orderNumber }: { slug: string; orderNumber: number }) {
-  const [state, action] = useActionState(buyerCancelRequestAction, initial);
+  const [state, , form] = useActionState(buyerCancelRequestAction);
   if (state.ok) return <Message state={state} />;
   return (
     <details className="rounded-sf border border-sf-border p-4" data-testid="cancel-request">
       <summary className="inline-flex min-h-11 cursor-pointer items-center text-base font-medium text-sf-text">Ask the store to cancel this order</summary>
-      <form action={action} className="mt-3 flex flex-col gap-4">
+      <form {...form} className="mt-3 flex flex-col gap-4">
         <Slug slug={slug} />
         <input type="hidden" name="orderNumber" value={orderNumber} />
         <Message state={state} />
@@ -409,11 +408,11 @@ export function BuyAgainButton({ slug, orderNumber, cartHref }: { slug: string; 
 /* ----------------------------------------------------------------- reviews */
 
 export function ReviewForm({ slug, productSlug, existing }: { slug: string; productSlug: string; existing: { rating: number; body: string } | null }) {
-  const [state, action] = useActionState(buyerReviewAction, initial);
+  const [state, , form] = useActionState(buyerReviewAction);
   const rating = state.values?.rating ?? (existing ? String(existing.rating) : "");
   const bodyId = useId();
   return (
-    <form action={action} className="flex flex-col gap-4" data-testid="review-form">
+    <form {...form} className="flex flex-col gap-4" data-testid="review-form">
       <Slug slug={slug} />
       <input type="hidden" name="productSlug" value={productSlug} />
       <Message state={state} />

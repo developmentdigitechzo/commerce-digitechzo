@@ -329,7 +329,7 @@ export async function partialRefundAction(_prev: FormState, fd: FormData): Promi
   try {
     const { ctx, db, currency } = await storeContext(values.storeId!);
     const errors: Errors = {};
-    const amountMinor = amount(values.amount!, currency, errors, "amountMinor");
+    const amountMinor = amount(values.amount!, currency, errors, "amount");
     if (Object.keys(errors).length > 0) return invalid(errors, values);
     await recordPartialRefund(db, ctx, values.storeId!, values.orderId!, { amountMinor: amountMinor!, note: values.note, idempotencyKey: values.idempotencyKey! });
     refreshOrder(values.storeId!, values.orderId!);

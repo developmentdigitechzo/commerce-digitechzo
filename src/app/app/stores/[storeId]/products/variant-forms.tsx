@@ -12,18 +12,14 @@ import { Alert, Field, Input, Select, cx, inputClass } from "@/components/ui";
 import { useKeptForm } from "@/components/use-kept-form";
 import { SubmitButton } from "@/components/submit-button";
 
-/** Remounts a form when an action result arrives so uncontrolled fields re-sync to echoed values (or clear on success). */
-const stateKey = (s: { ok: boolean; message?: string; values?: Record<string, string> }) =>
-  `${s.ok}|${s.message ?? ""}|${JSON.stringify(s.values ?? {})}`;
-
 const TICK = "inline-flex min-h-11 cursor-pointer items-center gap-2.5 rounded-full border border-graphite-300 bg-white px-4 text-sm font-medium text-graphite-900 transition-colors duration-150 has-checked:border-transparent has-checked:bg-hue-soft";
 
 export function AddVariantForm({ storeId, productId, currency }: { storeId: string; productId: string; currency: string }) {
-  const [state, form] = useKeptForm(saveVariantAction);
+  const [state, form, saves] = useKeptForm(saveVariantAction);
   const v = state.ok ? {} : (state.values ?? {});
   const fe = state.fieldErrors ?? {};
   return (
-    <form key={stateKey(state)} {...form} className="grid gap-x-3 gap-y-4 sm:grid-cols-2 xl:grid-cols-3" noValidate data-testid="add-variant-form">
+    <form key={saves} {...form} className="grid gap-x-3 gap-y-4 sm:grid-cols-2 xl:grid-cols-3" noValidate data-testid="add-variant-form">
       <input type="hidden" name="storeId" value={storeId} />
       <input type="hidden" name="productId" value={productId} />
       {state.message && (
@@ -77,7 +73,7 @@ const REMOVE_REASONS = [
 ] as const;
 
 export function AdjustStockForm({ storeId, variantId, sku }: { storeId: string; variantId: string; sku: string }) {
-  const [state, action] = useActionState(adjustStockAction, { ok: false });
+  const [state, form, saves] = useKeptForm(adjustStockAction);
   const v = state.ok ? {} : (state.values ?? {});
   const fe = state.fieldErrors ?? {};
   const id = `adj-${variantId}`;
@@ -88,7 +84,7 @@ export function AdjustStockForm({ storeId, variantId, sku }: { storeId: string; 
   const [reason, setReason] = useState<string>(v.reason ?? reasons[0]!.value);
   const reasonValue = reasons.some((r) => r.value === reason) ? reason : reasons[0]!.value;
   return (
-    <form key={stateKey(state)} action={action} className="grid grid-cols-2 gap-3 sm:grid-cols-[9rem_6rem_1fr]" noValidate aria-label={`Adjust stock for ${sku}`}>
+    <form key={saves} {...form} className="grid grid-cols-2 gap-3 sm:grid-cols-[9rem_6rem_1fr]" noValidate aria-label={`Adjust stock for ${sku}`}>
       <input type="hidden" name="storeId" value={storeId} />
       <input type="hidden" name="variantId" value={variantId} />
       {state.message && <div className="col-span-full"><Alert tone={state.ok ? "success" : "danger"}>{state.message}</Alert></div>}

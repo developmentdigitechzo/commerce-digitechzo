@@ -32,7 +32,7 @@ export function ActionForm({
 }) {
   // Emptied after a success only: an "add another" form starts blank, an edit form shows the saved values.
   const [state, form] = useKeptForm(action, { resetOnSuccess: true });
-  // Once a refused form is being corrected, its summary line no longer describes what is on screen.
+  // Once a refused field is being corrected, its summary line no longer describes what is on screen.
   const [correcting, setCorrecting] = useState<FormState | null>(null);
   const [key, setKey] = useState("");
   useEffect(() => {
@@ -43,7 +43,7 @@ export function ActionForm({
   }, [state]);
   return (
     <Ctx.Provider value={state}>
-      <form {...form} onInput={() => state.fieldErrors && setCorrecting(state)} noValidate className={className ?? "flex flex-col gap-4"} data-testid={testId}>
+      <form {...form} onInput={(e) => (e.target as Element).matches('[aria-invalid="true"]') && setCorrecting(state)} noValidate className={className ?? "flex flex-col gap-4"} data-testid={testId}>
         {withKey && <input type="hidden" name="idempotencyKey" value={key} />}
         {state.message && correcting !== state && (
           <div data-form-message data-testid={testId ? `${testId}-message` : undefined}>

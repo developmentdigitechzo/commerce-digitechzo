@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { changeRoleAction, inviteAction, removeMemberAction, resendInviteAction, revokeInviteAction } from "@/server/actions/team";
 import { Alert, Button, Field, Input, Select } from "@/components/ui";
+import { useKeptForm } from "@/components/use-kept-form";
 import { SubmitButton } from "@/components/submit-button";
 import { Icon } from "@/components/icons";
 import { Face } from "@/components/living/pieces";
@@ -44,10 +45,10 @@ function OneTimeLink({ link }: { link: string }) {
 }
 
 export function InviteForm({ roles, verified }: { roles: RoleOption[]; verified: boolean }) {
-  const [state, action] = useActionState(inviteAction, { ok: false });
+  const [state, form] = useKeptForm(inviteAction, { resetOnSuccess: true });
   const fe = state.fieldErrors ?? {};
   return (
-    <form action={action} className="flex flex-col gap-3" noValidate>
+    <form {...form} className="flex flex-col gap-3" noValidate>
       {!verified && (
         <Alert tone="warning" title="Confirm your email first">
           You can invite people after you confirm your own email address. Use the banner at the top of the page to get a new link.

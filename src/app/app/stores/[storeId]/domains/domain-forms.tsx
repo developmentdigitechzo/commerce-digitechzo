@@ -4,10 +4,11 @@ import { useActionState, useState } from "react";
 import { addDomainAction, removeDomainAction, setPrimaryAction, unpublishStoreAction, verifyDomainAction } from "@/server/actions/domains";
 import { Alert, Button, Field, Input } from "@/components/ui";
 import { Icon } from "@/components/icons";
+import { useKeptForm } from "@/components/use-kept-form";
 import { SubmitButton } from "@/components/submit-button";
 
 export function AddDomainForm({ storeId }: { storeId: string }) {
-  const [state, action] = useActionState(addDomainAction, { ok: false });
+  const [state, form] = useKeptForm(addDomainAction, { resetOnSuccess: true });
   const fe = state.fieldErrors ?? {};
   // The confirmation box appears only for international names: typed with non-ASCII letters, or after the server asked.
   const [typed, setTyped] = useState("");
@@ -19,7 +20,7 @@ export function AddDomainForm({ storeId }: { storeId: string }) {
   }
   const needsAck = /[^\x00-\x7f]/.test(typed) || /(^|\.)xn--/i.test(typed) || Boolean(fe.acknowledgeIdn);
   return (
-    <form action={action} className="flex flex-col gap-3 rounded-[1.5rem] border-2 border-dashed border-hue bg-hue-soft p-4 sm:p-5" noValidate data-testid="add-domain-form">
+    <form {...form} className="flex flex-col gap-3 rounded-[1.5rem] border-2 border-dashed border-hue bg-hue-soft p-4 sm:p-5" noValidate data-testid="add-domain-form">
       <input type="hidden" name="storeId" value={storeId} />
       <Field label="Your domain" name="hostname" error={fe.hostname} hint="For example shop.example.com. Enter the name only, without https://.">
         <Input name="hostname" defaultValue={state.ok ? "" : (state.values?.hostname ?? "")} invalid={!!fe.hostname} autoComplete="off" autoCapitalize="none" spellCheck={false} inputMode="url" maxLength={253} onChange={(e) => setTyped(e.target.value)} />

@@ -121,10 +121,10 @@ export function SeoEditor({
 }
 
 export function RedirectForm({ storeId }: { storeId: string }) {
-  const [state, action] = useActionState(createRedirectAction, { ok: false });
+  const [state, form] = useKeptForm(createRedirectAction, { resetOnSuccess: true });
   const fe = state.fieldErrors ?? {};
   return (
-    <form action={action} className="flex flex-col gap-3" noValidate data-testid="redirect-form">
+    <form {...form} className="flex flex-col gap-3" noValidate data-testid="redirect-form">
       <input type="hidden" name="storeId" value={storeId} />
       <div className="grid gap-3 sm:grid-cols-[1fr_1fr_11rem]">
       <Field label="Old path" name="fromPath" error={fe.fromPath} hint="For example /old-scarf">

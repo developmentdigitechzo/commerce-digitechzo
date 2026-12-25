@@ -37,7 +37,7 @@ export function SettingsForm({
   /** The platform default window, shown as a hint for the empty field. */
   defaultExpiryMinutes: number;
 }) {
-  const [state, form] = useKeptForm(saveCommerceSettingsAction);
+  const [state, form, saves] = useKeptForm(saveCommerceSettingsAction);
   const fe = state.fieldErrors ?? {};
   const v = state.values;
   const text = (k: keyof SettingsFormValues, key: string) => (v ? (v[key] ?? "") : String(initial[k] ?? ""));
@@ -117,7 +117,7 @@ export function SettingsForm({
         <legend className="sr-only">Review</legend>
         <label className={`${pickClass} flex min-h-11 items-start gap-4 border-2 border-dashed border-hue p-5 text-sm`}>
           <PickTick />
-          <input type="checkbox" name="reviewed" defaultChecked={false} className="mt-0.5 h-7 w-7 shrink-0 accent-navy-900" data-testid="reviewed-checkbox" />
+          <input key={saves} type="checkbox" name="reviewed" defaultChecked={false} className="mt-0.5 h-7 w-7 shrink-0 accent-navy-900" data-testid="reviewed-checkbox" />
           <span>
             <span className="block text-lg font-bold leading-6 tracking-[-0.015em] text-navy-900">I have reviewed shipping and tax for this store</span>
             <span className="mt-1 block text-sm leading-5 text-graphite-700">

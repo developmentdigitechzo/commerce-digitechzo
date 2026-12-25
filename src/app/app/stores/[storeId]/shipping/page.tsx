@@ -80,7 +80,8 @@ function ZoneForm({ storeId, zone, defaultCountry }: { storeId: string; zone?: Z
       <AField label="Zone name" name="name" defaultValue={zone?.name ?? ""} maxLength={80} hint="Only you see this, for example South India or Rest of the world." />
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`countries-${id}`} className="text-sm font-medium text-graphite-900">Countries</label>
-        <select id={`countries-${id}`} name="countries" multiple size={5} defaultValue={zone?.countries ?? [defaultCountry]} className="w-full rounded-[var(--radius-control)] border border-graphite-400 bg-white p-1.5 text-base focus:border-accent-600 focus:outline-none focus:ring-4 focus:ring-accent-600/20 md:text-sm [&_option]:rounded-lg [&_option]:px-2 [&_option]:py-1.5" data-testid={zone ? undefined : "zone-countries"}>
+        {/* Keyed by the saved list: a browser reset would otherwise bring back the list from before the save. */}
+        <select key={(zone?.countries ?? []).join()} id={`countries-${id}`} name="countries" multiple size={5} defaultValue={zone?.countries ?? [defaultCountry]} className="w-full rounded-[var(--radius-control)] border border-graphite-400 bg-white p-1.5 text-base focus:border-accent-600 focus:outline-none focus:ring-4 focus:ring-accent-600/20 md:text-sm [&_option]:rounded-lg [&_option]:px-2 [&_option]:py-1.5" data-testid={zone ? undefined : "zone-countries"}>
           {countryOptions.map((c) => (
             <option key={c.code} value={c.code}>{c.name}</option>
           ))}

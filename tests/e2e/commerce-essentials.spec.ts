@@ -323,4 +323,65 @@ test.describe.serial("commerce essentials: zone, GST, coupon, tracking, return, 
     await expect(page.getByTestId("usage-active")).toContainText("1");
     await expect(page.getByTestId("usage-given")).toContainText("₹200.00");
   });
+
+  test("forms keep choices after a refusal, empty after each success, and never save an old list", async () => {
+    // Three variants in a row: each starts from an empty form, and a refused one keeps its ticks.
+    await page.goto(`${storeUrl}/products`);
+    await page.locator('[data-testid="products-table"]:visible a, [data-testid="products-cards"]:visible a').first().click();
+    const add = page.getByTestId("add-variant-form");
+    await add.getByLabel("SKU").fill("LS-1");
+    await add.getByLabel("Variant title").fill("Copy");
+    await add.getByLabel("Track stock").uncheck();
+    await add.getByLabel(/Allow negative stock/).check();
+    await add.getByRole("button", { name: "Add variant" }).click();
+    await expect(page.getByText("This SKU is already used in this store.")).toBeVisible();
+    await expect(add.getByLabel("Track stock")).not.toBeChecked();
+    await expect(add.getByLabel(/Allow negative stock/)).toBeChecked();
+    await add.getByLabel("Track stock").check(); // opening stock needs it
+    for (const [i, sku] of ["LS-2", "LS-3"].entries()) {
+      await add.getByLabel("SKU").fill(sku);
+      await add.getByLabel("Variant title").fill(sku);
+      await add.getByLabel("Opening stock").fill("7");
+      await add.getByRole("button", { name: "Add variant" }).click();
+      await expect(page.getByTestId("variant-row")).toHaveCount(2 + i);
+      await expect(add.getByLabel("SKU")).toHaveValue("");
+      await expect(add.getByLabel("Opening stock")).toHaveValue("0");
+      await expect(add.getByLabel("Track stock")).toBeChecked();
+    }
+
+    // "I have reviewed" confirms one save only, and a lost connection is reported where the merchant is looking.
+    await page.goto(`${storeUrl}/settings`);
+    const reviewed = page.getByTestId("reviewed-checkbox");
+    const save = page.getByRole("button", { name: "Save checkout settings" });
+    await reviewed.check();
+    await save.click();
+    await expect(page.getByText(/Checkout settings saved/)).toBeVisible();
+    await expect(reviewed).not.toBeChecked();
+    await reviewed.scrollIntoViewIfNeeded();
+    await context.setOffline(true);
+    await save.click();
+    await expect(page.getByText(/We could not reach the server/)).toBeInViewport();
+    await context.setOffline(false);
+
+    // Saving a zone twice keeps the country added the first time.
+    await page.goto(`${storeUrl}/shipping`);
+    const fresh = page.getByTestId("zone-form");
+    await fresh.getByLabel("Zone name").fill("Overseas");
+    await page.getByTestId("zone-countries").selectOption(["SG", "AE"]);
+    await fresh.getByRole("button", { name: "Add zone" }).click();
+    const card = page.getByTestId("zone-card").filter({ hasText: "Overseas" });
+    await expect(card).toHaveCount(1);
+    const box = card.locator("xpath=..");
+    await box.getByText("Edit or delete this zone").click();
+    const list = box.locator('select[name="countries"]');
+    await list.selectOption(["SG", "AE", "GB"]);
+    const chosen = () => list.evaluate((el) => [...(el as HTMLSelectElement).selectedOptions].map((o) => o.value).sort());
+    for (let i = 0; i < 2; i++) {
+      await box.getByRole("button", { name: "Save zone" }).click();
+      await expect(box.getByText(/saved/i).first()).toBeVisible();
+      await expect.poll(chosen).toEqual(["AE", "GB", "SG"]);
+    }
+    await page.reload();
+    expect(await chosen()).toEqual(["AE", "GB", "SG"]);
+  });
 });
