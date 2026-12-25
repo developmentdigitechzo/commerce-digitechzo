@@ -102,6 +102,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {/* Search slot: intentionally empty until a real search exists (no dead controls). */}
           <div className="ml-auto flex items-center gap-2">
             <Link
+              prefetch={false}
               href={ASSISTANT_HREF}
               className="hidden min-h-10 items-center gap-2 rounded-lg border border-graphite-300 bg-white px-3 text-sm font-medium text-graphite-900 shadow-e1 transition-colors duration-150 hover:border-graphite-400 hover:bg-graphite-50 md:inline-flex"
             >

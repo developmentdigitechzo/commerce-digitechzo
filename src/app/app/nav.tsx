@@ -31,6 +31,10 @@ interface NavItem {
   also?: string[];
 }
 
+/**
+ * Shell links use prefetch={false}: the grouped nav renders about 16 dynamic routes, and viewport prefetch
+ * would server-render every one of them on each page load (and keep the network busy).
+ */
 const STORE_PATH = /^\/app\/stores\/([0-9a-f-]{36})(?:\/|$)/;
 
 /** The store the current page is about (from the URL), else the active store from the session. */
@@ -125,6 +129,7 @@ export function NavLinks({
               return (
                 <li key={i.href}>
                   <Link
+                    prefetch={false}
                     href={i.href}
                     aria-current={active ? "page" : undefined}
                     title={collapsed ? i.label : undefined}
@@ -182,6 +187,7 @@ export const ASSISTANT_HREF = "/app/assistant";
 export function AssistantTabButton({ active }: { active: boolean }) {
   return (
     <Link
+      prefetch={false}
       href={ASSISTANT_HREF}
       aria-current={active ? "page" : undefined}
       className="group flex min-h-16 flex-col items-center justify-end gap-0.5 pb-1.5 text-[0.6875rem] font-medium text-graphite-600"
@@ -202,6 +208,7 @@ export function AssistantTabButton({ active }: { active: boolean }) {
 function TabLink({ item, active }: { item: NavItem; active: boolean }) {
   return (
     <Link
+      prefetch={false}
       href={item.href}
       aria-current={active ? "page" : undefined}
       className={cx(
@@ -341,6 +348,7 @@ function MoreSheet({
                 {items.map((i) => (
                   <li key={i.href}>
                     <Link
+                      prefetch={false}
                       href={i.href}
                       aria-current={isActive(pathname, i) ? "page" : undefined}
                       className="flex min-h-12 items-center gap-3 px-4 text-[0.9375rem] text-graphite-900 active:bg-graphite-100"
