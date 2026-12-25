@@ -225,6 +225,13 @@
       "when": 1798187817281,
       "tag": "0031_reports_audit",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798198220782,
+      "tag": "0032_one_open_stock_audit",
+      "breakpoints": true
     }
   ]
 }

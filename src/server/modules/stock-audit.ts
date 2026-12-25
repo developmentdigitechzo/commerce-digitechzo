@@ -17,7 +17,7 @@ import { authorize, type TenantContext } from "@/server/tenancy/permissions";
 import { recordAudit } from "./audit";
 import { applyStockDelta } from "./catalogue";
 import { DomainError } from "./errors";
-import { asDb, assertUuid, merchantNativeStore, parse } from "./order-core";
+import { asDb, assertUuid, isUniqueViolation, merchantNativeStore, parse } from "./order-core";
 
 const CONTROL = /[\u0000-\u001f\u007f]/;
 const OPEN: StockAuditStatus[] = ["draft", "counting", "reviewed"];
@@ -84,6 +84,10 @@ export async function createStockAudit(db: Db, ctx: TenantContext, storeId: stri
     const [a] = await t.insert(stockAudits).values({ tenantId: ctx.tenantId, storeId, title: title || "Stock count", createdByUserId: ctx.userId }).returning();
     await auditLog(t, ctx, storeId, "stock_audit.created", a!.id, { title: a!.title });
     return a!;
+  }).catch((e) => {
+    // Two people started at the same moment: the one-open-audit index lets a single one through.
+    if (isUniqueViolation(e)) throw new DomainError("conflict", "A stock audit is already in progress. Finish or cancel it before starting another.");
+    throw e;
   });
 }
 

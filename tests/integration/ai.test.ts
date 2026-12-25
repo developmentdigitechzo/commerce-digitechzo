@@ -123,10 +123,29 @@ describe("AI gateway", () => {
   });
 
   it("concurrent requests cannot jointly exceed the cap", async () => {
-    const { db, ctx, ai } = await setup();
+    // Providers stay open until every request was either admitted or refused, so all reservations overlap.
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    let decided = 0;
+    const decide = () => {
+      if (++decided === 4) open();
+    };
+    class Gated extends FakeProvider {
+      override async complete(r: Parameters<FakeProvider["complete"]>[0]) {
+        decide();
+        await gate;
+        return super.complete(r);
+      }
+    }
+    const { db, ctx, ai } = await setup([new Gated("a"), new Gated("b")]);
     await setAiLimits(db, ctx, { monthlyUnitCap: 1200, alertThresholdPct: 80 });
     const results = await Promise.allSettled(
-      Array.from({ length: 4 }, () => ai.invoke(ctx, req({ maxOutputTokens: 500 }))),
+      Array.from({ length: 4 }, () =>
+        ai.invoke(ctx, req({ maxOutputTokens: 500 })).catch((e) => {
+          decide();
+          throw e;
+        }),
+      ),
     );
     const ok = results.filter((r) => r.status === "fulfilled").length;
     expect(ok).toBeLessThanOrEqual(2); // 2 * ~515 reserved <= 1200 < 3 * 515

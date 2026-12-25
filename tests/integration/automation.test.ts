@@ -407,7 +407,10 @@ describe("concurrency, leases and bounded batches", () => {
     const results = await Promise.all(
       ["w1", "w2", "w3", "w4"].map((w) => processDueRuns(db, { now: at(61 * MIN), sender, workerId: w, batchSize: 5, perTenantLimit: 9 })),
     );
-    const claimed = results.reduce((n, r) => n + r.claimed, 0);
+    let claimed = results.reduce((n, r) => n + r.claimed, 0);
+    // On a real server parallel workers can pick the same candidates; the losers skip them and the rest wait for
+    // the next pass. What must hold: every job runs, and none runs twice.
+    for (let i = 0; i < 3 && claimed < 9; i++) claimed += (await processDueRuns(db, { now: at(61 * MIN), sender, workerId: "w5", batchSize: 5, perTenantLimit: 9 })).claimed;
     expect(claimed).toBe(9);
     expect(sender.sent).toHaveLength(9);
     expect([...sender.attemptsByKey.values()].every((n) => n === 1)).toBe(true);

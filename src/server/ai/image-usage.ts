@@ -3,7 +3,7 @@
  * table with text calls so the Usage screen, estimated cost and the platform view cover them too.
  * Rows hold counts and categories only: never prompts, image bytes, shopper data or keys.
  */
-import { and, eq, gte, lt, sql } from "drizzle-orm";
+import { and, eq, gt, gte, lt, or, sql } from "drizzle-orm";
 import type { Db } from "@/server/db/factory";
 import { aiTenantLimits, aiUsage } from "@/server/db/schema";
 import { DomainError } from "@/server/modules/errors";
@@ -23,7 +23,7 @@ export function imageMonthlyCap(): number {
 /** Throws `limit_reached` when the organization may not start another AI image this month. Nothing is sent. */
 export async function assertImageBudget(db: Db, tenantId: string, now = new Date()): Promise<void> {
   const { start, end } = monthWindow(now);
-  const inMonth = and(eq(aiUsage.tenantId, tenantId), gte(aiUsage.requestedAt, start), lt(aiUsage.requestedAt, end), eq(aiUsage.status, "succeeded"));
+  const inMonth = and(eq(aiUsage.tenantId, tenantId), gte(aiUsage.requestedAt, start), lt(aiUsage.requestedAt, end), or(eq(aiUsage.status, "succeeded"), and(eq(aiUsage.status, "reserved"), gt(aiUsage.reservedUntil, now))));
   const [row] = await db
     .select({
       images: sql<number>`count(*) filter (where ${aiUsage.operation} = ${IMAGE_OPERATION})::int`,
@@ -35,6 +35,38 @@ export async function assertImageBudget(db: Db, tenantId: string, now = new Date
   if ((row?.images ?? 0) >= imageMonthlyCap()) throw limitReached;
   const [limits] = await db.select().from(aiTenantLimits).where(eq(aiTenantLimits.tenantId, tenantId)).limit(1);
   if (limits && limits.monthlyUnitCap !== null && limits.overagePolicy !== "allow" && (row?.units ?? 0) >= limits.monthlyUnitCap) throw limitReached;
+}
+
+/** Serialises image admissions of one organization until the surrounding transaction ends. */
+export async function lockImageAdmission(tx: Db, tenantId: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`ai-image:${tenantId}`}))`);
+}
+
+/** Longer than any provider timeout plus processing; an expired reservation stops counting and is swept. */
+const RESERVE_MS = 180_000;
+
+/**
+ * Admits one AI image call: checks the limits and writes a "reserved" ledger row under a per-organization lock,
+ * so parallel requests cannot jointly pass a cap. `recordImageUsage` with the same request id settles the row.
+ */
+export async function reserveImageUse(
+  db: Db,
+  r: Pick<ImageUsageInput, "tenantId" | "storeId" | "userId" | "requestId" | "featureKey" | "provider">,
+  opts: { now?: Date; daily?: { since: Date; cap: number } } = {},
+): Promise<void> {
+  const now = opts.now ?? new Date();
+  await db.transaction(async (tx) => {
+    const t = tx as unknown as Db;
+    await lockImageAdmission(t, r.tenantId);
+    if (opts.daily && (await countFeatureUses(t, r.tenantId, r.storeId, r.featureKey, opts.daily.since)) >= opts.daily.cap) {
+      throw new DomainError("limit_reached", "The daily limit for this feature has been reached. Nothing was sent to the AI provider.");
+    }
+    await assertImageBudget(t, r.tenantId, now);
+    await t
+      .insert(aiUsage)
+      .values({ ...r, taskType: "image_generation", operation: IMAGE_OPERATION, status: "reserved", reservedUnits: 0, reservedUntil: new Date(now.getTime() + RESERVE_MS), traceId: newTraceId(), requestedAt: now, metadata: { images: 0 } })
+      .onConflictDoNothing({ target: [aiUsage.tenantId, aiUsage.requestId] });
+  });
 }
 
 export interface ImageUsageInput {
@@ -57,19 +89,10 @@ export interface ImageUsageInput {
 export async function recordImageUsage(db: Db, input: ImageUsageInput): Promise<void> {
   const now = input.now ?? new Date();
   const price = input.ok && input.model ? await findPricing(db, input.provider, input.model, now) : null;
-  await db
-    .insert(aiUsage)
-    .values({
-      tenantId: input.tenantId,
-      storeId: input.storeId,
-      userId: input.userId,
-      requestId: input.requestId,
-      featureKey: input.featureKey,
-      taskType: "image_generation",
-      operation: IMAGE_OPERATION,
+  const settled = {
       provider: input.provider,
       model: input.model,
-      status: input.ok ? "succeeded" : "failed",
+      status: input.ok ? ("succeeded" as const) : ("failed" as const),
       errorCategory: input.ok ? null : (input.errorCategory ?? "permanent"),
       inputUnits: input.ok ? input.inputUnits : 0,
       outputUnits: input.ok ? input.outputUnits : 0,
@@ -77,15 +100,34 @@ export async function recordImageUsage(db: Db, input: ImageUsageInput): Promise<
       currency: price?.currency ?? null,
       pricingId: price?.id ?? null,
       attempts: 1,
-      traceId: newTraceId(),
-      requestedAt: now,
+      reservedUnits: 0,
+      reservedUntil: null,
       completedAt: now,
       metadata: { images: input.ok ? 1 : 0 },
+  };
+  await db
+    .insert(aiUsage)
+    .values({
+      ...settled,
+      tenantId: input.tenantId,
+      storeId: input.storeId,
+      userId: input.userId,
+      requestId: input.requestId,
+      featureKey: input.featureKey,
+      taskType: "image_generation",
+      operation: IMAGE_OPERATION,
+      traceId: newTraceId(),
+      requestedAt: now,
     })
-    .onConflictDoNothing({ target: [aiUsage.tenantId, aiUsage.requestId] });
+    // Settles this call's own reservation (even one swept as abandoned); a settled row is never rewritten.
+    .onConflictDoUpdate({
+      target: [aiUsage.tenantId, aiUsage.requestId],
+      set: settled,
+      setWhere: sql`${aiUsage.status} = 'reserved' or ${aiUsage.errorCategory} = 'abandoned'`,
+    });
 }
 
-/** Succeeded uses of one feature in one store since `since` (per-store daily caps). */
+/** Calls (reserved, succeeded or failed) of one feature in one store since `since` (per-store daily caps). */
 export async function countFeatureUses(db: Db, tenantId: string, storeId: string, featureKey: string, since: Date): Promise<number> {
   const [row] = await db
     .select({ n: sql<number>`count(*)::int` })

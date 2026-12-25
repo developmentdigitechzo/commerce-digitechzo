@@ -672,8 +672,8 @@ describe("merchant state machine", () => {
     expect([await onHand(s), await onHand(s, other.variant.id)]).toEqual([7, 8]);
     const results = await Promise.allSettled([
       cancelOrder(db, s.ctx, s.store.id, r.order.id, { reason: "Customer asked" }),
-      cancelOrder(db, s.ctx, s.store.id, r.order.id),
-      cancelOrder(db, s.ctx, s.store.id, r.order.id),
+      cancelOrder(db, s.ctx, s.store.id, r.order.id, { reason: "Customer asked" }),
+      cancelOrder(db, s.ctx, s.store.id, r.order.id, { reason: "Customer asked" }),
     ]);
     expect(results.every((x) => x.status === "fulfilled")).toBe(true);
     await cancelOrder(db, s.ctx, s.store.id, r.order.id); // and once more later

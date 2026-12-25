@@ -1,9 +1,25 @@
+import { randomUUID } from "node:crypto";
 import { createDb, type Db } from "@/server/db/factory";
 import { signUp } from "@/server/modules/accounts";
 import { resolveSession } from "@/server/modules/accounts";
 import type { TenantContext } from "@/server/tenancy/permissions";
 
+/**
+ * In-memory PGlite by default. Set TEST_PG_ADMIN_URL (a throwaway server, role allowed to CREATE DATABASE) to run
+ * the whole suite on real Postgres: every call then gets its own new database.
+ */
 export async function freshDb(): Promise<Db> {
+  const admin = process.env.TEST_PG_ADMIN_URL;
+  if (admin) {
+    const { default: postgres } = await import("postgres");
+    const name = `t_${randomUUID().replaceAll("-", "")}`;
+    const sql = postgres(admin, { max: 1 });
+    await sql.unsafe(`create database ${name}`);
+    await sql.end();
+    const url = new URL(admin);
+    url.pathname = `/${name}`;
+    return createDb({ databaseUrl: url.toString() });
+  }
   return createDb({ pgliteDir: "memory://" });
 }
 

@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "stock_audits_one_open_key" ON "stock_audits" USING btree ("store_id") WHERE "stock_audits"."status" in ('draft', 'counting', 'reviewed');

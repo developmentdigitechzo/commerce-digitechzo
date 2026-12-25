@@ -14,7 +14,7 @@
  */
 import { and, asc, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { assertImageBudget, recordImageUsage } from "@/server/ai/image-usage";
+import { assertImageBudget, lockImageAdmission, recordImageUsage, reserveImageUse } from "@/server/ai/image-usage";
 import { resolveTenantAiProvider } from "@/server/ai/tenant-provider";
 import type { Db } from "@/server/db/factory";
 import { mediaAssets, studioJobItems, studioJobs, type StudioItemStatus, type StudioJob, type StudioJobItem, type StudioJobStatus } from "@/server/db/schema";
@@ -154,7 +154,14 @@ export async function startStudioJob(db: Db, ctx: TenantContext, storeId: string
   const s = { tenantId: ctx.tenantId, storeId: store.id };
 
   const [existing] = await db.select().from(studioJobs).where(and(eq(studioJobs.tenantId, s.tenantId), eq(studioJobs.storeId, s.storeId), eq(studioJobs.idempotencyKey, data.idempotencyKey))).limit(1);
-  if (existing) return viewOf(db, ctx, existing);
+  const replay = (job: StudioJob) => {
+    // The same key must mean the same request; otherwise the merchant would be shown another photo's results.
+    if (job.sourceAssetId !== data.sourceAssetId || (job.provider === "local") !== (data.mode === "local")) {
+      throw new DomainError("conflict", "That studio request was already used for another photo. Refresh and try again.");
+    }
+    return viewOf(db, ctx, job);
+  };
+  if (existing) return replay(existing);
 
   const [source] = await db.select().from(mediaAssets).where(and(eq(mediaAssets.tenantId, s.tenantId), eq(mediaAssets.storeId, s.storeId), eq(mediaAssets.id, data.sourceAssetId))).limit(1);
   if (!source) throw new DomainError("not_found", "Photo not found.");
@@ -186,7 +193,7 @@ export async function startStudioJob(db: Db, ctx: TenantContext, storeId: string
   if (!job) {
     const [again] = await db.select().from(studioJobs).where(and(eq(studioJobs.tenantId, s.tenantId), eq(studioJobs.storeId, s.storeId), eq(studioJobs.idempotencyKey, data.idempotencyKey))).limit(1);
     if (!again) throw new DomainError("conflict", "That studio request is already in use. Refresh and try again.");
-    return viewOf(db, ctx, again);
+    return replay(again);
   }
   return viewOf(db, ctx, job);
 }
@@ -237,6 +244,7 @@ export async function runNextStudioItem(db: Db, ctx: TenantContext, storeId: str
   const now = opts.now ?? new Date();
 
   const claimed = await db.transaction(async (tx) => {
+    await lockImageAdmission(tx as unknown as Db, s.tenantId); // makes the concurrency count below exact
     const [busy] = await tx
       .select({ n: sql<number>`count(*)::int` })
       .from(studioJobItems)
@@ -285,7 +293,7 @@ export async function runNextStudioItem(db: Db, ctx: TenantContext, storeId: str
     } else if (!direction) {
       await release({ status: "failed", errorCategory: "permanent" });
     } else {
-      if (isAi) await assertImageBudget(db, s.tenantId, now);
+      if (isAi) await reserveImageUse(db, { ...s, userId: ctx.userId, requestId: `studio:${claimed.id}:${claimed.attempts}`, featureKey: STUDIO_FEATURE_KEY, provider: provider.id }, { now });
       const src = await readAssetBytes(db, s, job.sourceAssetId, 1600);
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), PROVIDER_TIMEOUT_MS);

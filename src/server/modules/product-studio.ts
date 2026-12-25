@@ -6,7 +6,7 @@
  * `completeStudioDraft` reuses the catalogue, media and SEO services (their validation, authorization and
  * audit apply). It can be repeated safely: each step skips what a previous attempt already did.
  */
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { parseMajorToMinor } from "@/lib/money";
 import type { Db } from "@/server/db/factory";
@@ -135,7 +135,15 @@ export async function discardStudioDraft(db: Db, ctx: TenantContext, storeId: st
   if (draft.status !== "open") return;
   const data = studioDraftData.parse(draft.data ?? {});
   await db.update(productStudioDrafts).set({ status: "discarded", updatedAt: new Date() }).where(and(eq(productStudioDrafts.tenantId, ctx.tenantId), eq(productStudioDrafts.id, draft.id)));
-  if (data.sourceAssetId && can(ctx.role, "media.manage")) {
+  const [shared] = data.sourceAssetId
+    ? await db
+        .select({ id: productStudioDrafts.id })
+        .from(productStudioDrafts)
+        .where(and(eq(productStudioDrafts.tenantId, ctx.tenantId), eq(productStudioDrafts.storeId, store.id), eq(productStudioDrafts.status, "open"), sql`${productStudioDrafts.data}->>'sourceAssetId' = ${data.sourceAssetId}`))
+        .limit(1)
+    : [];
+  // Another open draft works from the same photo: leave the photo and its results alone.
+  if (data.sourceAssetId && !shared && can(ctx.role, "media.manage")) {
     await discardUnkeptCandidates(db, { tenantId: ctx.tenantId, storeId: store.id }, data.sourceAssetId);
     await deleteMedia(db, ctx, store.id, data.sourceAssetId).catch(() => undefined); // still used elsewhere: keep it
   }

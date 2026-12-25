@@ -229,6 +229,9 @@ describe("studio jobs: local provider", () => {
     expect(started).toMatchObject({ status: "queued", provider: "local", resultLabel: "Enhanced", hasWork: true, counts: { total: 5, completed: 0, failed: 0, pending: 5 } });
     expect((await startStudioJob(db, ctx, store.id, input)).id).toBe(started.id);
     expect(await db.select().from(studioJobs).where(eq(studioJobs.storeId, store.id))).toHaveLength(1);
+    // The same key for another photo is a different request, not a replay.
+    const other = await uploadMedia(db, ctx, store.id, await photo());
+    await expect(startStudioJob(db, ctx, store.id, { ...input, sourceAssetId: other.id })).rejects.toMatchObject({ code: "conflict" });
 
     const one = await runNextStudioItem(db, ctx, store.id, started.id);
     expect(one).toMatchObject({ status: "in_progress", counts: { completed: 1, pending: 4 } });
@@ -485,6 +488,20 @@ describe("AI features and virtual try-on", () => {
     setTenantAiProviderResolver(null);
     expect(await isTryOnLive(db, store)).toBe(false);
     expect((await getAiFeaturesOverview(db, ctx, store.id)).features.find((f) => f.def.key === TRY_ON_KEY)).toMatchObject({ enabled: true, live: false, state: "needs_ai_key" });
+  });
+
+  it("parallel try-ons cannot jointly pass the daily cap", async () => {
+    const { ctx, store } = await setup("tryrace", true);
+    forTenant(ctx.tenantId, imageKey);
+    const { calls } = await stubGemini();
+    const { p } = await productWithPhoto(ctx, store, "Race Kurta");
+    await setAiFeature(db, ctx, store.id, TRY_ON_KEY, { enabled: true, dailyCap: 2 });
+    const shopper = await sharp({ create: { width: 700, height: 900, channels: 3, background: { r: 90, g: 70, b: 60 } } }).jpeg().toBuffer();
+    const results = await Promise.allSettled(Array.from({ length: 5 }, () => runTryOn(db, store, { productSlug: p.slug, photo: shopper, consent: true })));
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(2);
+    expect(calls).toHaveLength(2);
+    const ledger = await db.select().from(aiUsage).where(and(eq(aiUsage.tenantId, ctx.tenantId), eq(aiUsage.featureKey, "apparel.virtual_try_on")));
+    expect(ledger.map((r) => r.status)).toEqual(["succeeded", "succeeded"]);
   });
 
   it("saves a size guide from the merchant's numbers and shows it on the product", async () => {

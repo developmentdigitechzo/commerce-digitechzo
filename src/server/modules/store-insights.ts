@@ -15,33 +15,27 @@ import { merchantNativeStore } from "./order-core";
 export const INSIGHT_PERIODS = ["today", "yesterday", "7d", "30d"] as const;
 export type InsightPeriod = (typeof INSIGHT_PERIODS)[number];
 
-/** Calendar parts of `at` in `timeZone`. */
-function zoneParts(at: Date, timeZone: string): { y: number; m: number; d: number; h: number; mi: number; s: number } {
-  const f = new Intl.DateTimeFormat("en-CA", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
-  const p = Object.fromEntries(f.formatToParts(at).map((x) => [x.type, x.value]));
-  return { y: Number(p.year), m: Number(p.month), d: Number(p.day), h: Number(p.hour), mi: Number(p.minute), s: Number(p.second) };
-}
-
-/** The instant at which the calendar day containing `at` began in `timeZone` (falls back to UTC for a bad zone). */
+/**
+ * The instant at which the calendar day containing `at` began in `timeZone` (falls back to UTC for a bad zone).
+ * Searches for the first second that carries the same local date, so days that start at 01:00 (a daylight-saving
+ * change at midnight) and days of 23 or 25 hours are all exact.
+ */
 export function startOfDayInZone(at: Date, timeZone: string | null | undefined): Date {
-  let tz = timeZone || "UTC";
+  let f: Intl.DateTimeFormat;
   try {
-    new Intl.DateTimeFormat("en", { timeZone: tz });
+    f = new Intl.DateTimeFormat("en-CA", { timeZone: timeZone || "UTC", year: "numeric", month: "2-digit", day: "2-digit" });
   } catch {
-    tz = "UTC";
+    f = new Intl.DateTimeFormat("en-CA", { timeZone: "UTC", year: "numeric", month: "2-digit", day: "2-digit" });
   }
-  const p = zoneParts(at, tz);
-  // Offset of the zone at `at`: (wall clock read as UTC) - (real instant).
-  const wallAsUtc = Date.UTC(p.y, p.m - 1, p.d, p.h, p.mi, p.s);
-  const offset = wallAsUtc - Math.floor(at.getTime() / 1000) * 1000;
-  let start = new Date(Date.UTC(p.y, p.m - 1, p.d) - offset);
-  // A daylight-saving change between midnight and `at` shifts the offset: correct once.
-  const q = zoneParts(start, tz);
-  if (q.h !== 0 || q.mi !== 0) {
-    const drift = (q.d === p.d ? q.h * 60 + q.mi : q.h * 60 + q.mi - 24 * 60) * 60_000;
-    start = new Date(start.getTime() - drift);
+  let hi = Math.floor(at.getTime() / 1000); // on the target day
+  let lo = hi - 26 * 3600; // always on an earlier day
+  const target = f.format(hi * 1000);
+  while (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (f.format(mid * 1000) === target) hi = mid;
+    else lo = mid;
   }
-  return start;
+  return new Date(hi * 1000);
 }
 
 export function periodWindow(period: InsightPeriod, now: Date, timeZone: string | null | undefined): { from: Date; to: Date } {

@@ -7,7 +7,7 @@
  * Every table carries tenant_id + store_id with the composite FK (tenant_id, store_id) -> stores.
  */
 import { sql } from "drizzle-orm";
-import { type AnyPgColumn, check, foreignKey, index, integer, jsonb, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, check, foreignKey, index, integer, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { stores } from "./schema";
 import { variants } from "./schema-catalogue";
 import { orders } from "./schema-orders";
@@ -81,6 +81,7 @@ export const stockAudits = pgTable(
     unique("stock_audits_tenant_store_id_key").on(t.tenantId, t.storeId, t.id),
     check("stock_audits_status", sql`${t.status} in ('draft', 'counting', 'reviewed', 'applied', 'cancelled')`),
     index("stock_audits_store_idx").on(t.tenantId, t.storeId, t.createdAt),
+    uniqueIndex("stock_audits_one_open_key").on(t.storeId).where(sql`${t.status} in ('draft', 'counting', 'reviewed')`),
   ],
 );
 

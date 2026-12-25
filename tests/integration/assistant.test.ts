@@ -317,6 +317,12 @@ describe("assistant: permissions, isolation, idempotency, bounds", () => {
     expect(await productNames(w)).toEqual(["Once Only"]);
     expect(await audits(w.ctx.tenantId)).toHaveLength(1);
     expect((await db.select().from(aiUsage).where(eq(aiUsage.tenantId, w.ctx.tenantId))).length).toBe(1);
+    // The server stopped before replying: a resend is refused while it may still run, then closed without re-running.
+    await db.delete(assistantMessages).where(eq(assistantMessages.id, first.m.id));
+    await expect(say(w, "add a product called Once Only at 100", {}, { clientMessageId: id })).rejects.toMatchObject({ code: "conflict" });
+    await db.update(assistantMessages).set({ createdAt: new Date(Date.now() - 11 * 60_000) }).where(eq(assistantMessages.id, first.user.id));
+    expect((await say(w, "add a product called Once Only at 100", {}, { clientMessageId: id })).m).toMatchObject({ status: "failed", text: expect.stringContaining("interrupted") });
+    expect(await productNames(w)).toEqual(["Once Only"]);
     await expect(runTurn(db, w.ctx, w.env, { text: "x", clientMessageId: "bad id!" })).rejects.toMatchObject({ code: "validation" });
     await expect(runTurn(db, w.ctx, w.env, { text: "x".repeat(1001) })).rejects.toMatchObject({ code: "validation" });
     await expect(runTurn(db, w.ctx, w.env, { text: "   " })).rejects.toMatchObject({ code: "validation" });

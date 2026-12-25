@@ -157,6 +157,17 @@ describe("coupons", () => {
     expect(await usedCount(d.id)).toBe(2);
   });
 
+  it("treat the same phone written differently as one customer", async () => {
+    const s = await shop();
+    const d = await coupon(s, { perCustomerLimit: 1 });
+    const buyer = (n: number, phone: string) => ({ name: "Asha Buyer", email: `phone-${n}@example.test`, phone, marketingConsent: false });
+    await placeOrder(db, order(s, { couponCode: d.code, customer: buyer(1, "+91 98765 43210") }));
+    for (const [i, phone] of ["9876543210", "098765 43210", "+919876543210"].entries()) {
+      await expect(placeOrder(db, order(s, { couponCode: d.code, customer: buyer(i + 2, phone) }))).rejects.toMatchObject({ fieldErrors: { couponCode: expect.stringContaining("already used") } });
+    }
+    await expect(placeOrder(db, order(s, { couponCode: d.code, customer: buyer(9, "9876543211") }))).resolves.toBeTruthy();
+  });
+
   it("a cancelled order gives its use back, once", async () => {
     const s = await shop();
     const d = await coupon(s, { usageLimit: 1 });

@@ -3,6 +3,15 @@ import path from "node:path";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "./schema";
 
+/**
+ * drizzle turns off postgres-js date serialisation (typed columns are already strings by then), so a Date bound
+ * directly inside a raw sql`...` fragment would throw on a real server while working on PGlite. Timestamp OIDs:
+ * 1082 date, 1114 timestamp, 1184 timestamptz. Strings pass through untouched.
+ */
+function acceptDates(client: { options: { serializers: Record<number, unknown> } }): void {
+  for (const oid of [1082, 1114, 1184]) client.options.serializers[oid] = (v: unknown) => (v instanceof Date ? v.toISOString() : v);
+}
+
 export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 
 const migrationsFolder = path.join(process.cwd(), "drizzle");
@@ -28,6 +37,7 @@ export async function createDb(opts: CreateDbOptions = {}): Promise<Db> {
     // Conservative pool: the target host is small (see cost directive).
     const client = postgres(opts.databaseUrl, { max: 5, idle_timeout: 30, prepare: false });
     const db = drizzle(client, { schema });
+    acceptDates(client);
     // Migrations use a direct connection when one is given (a pooler can drop session state between statements).
     const separate = Boolean(opts.migrationUrl && opts.migrationUrl !== opts.databaseUrl);
     const mClient = separate ? postgres(opts.migrationUrl!, { max: 2, idle_timeout: 5, prepare: false }) : client;

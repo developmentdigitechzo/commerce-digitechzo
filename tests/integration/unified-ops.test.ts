@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import type { Db } from "@/server/db/factory";
-import { auditLogs, counterSales, dayClosings, inventoryLevels, orders, stockAuditLines, stockAudits, stockMovements, stores, type Role } from "@/server/db/schema";
+import { auditLogs, counterSales, dayClosings, inventoryLevels, orders, stockAuditLines, stockAudits, stockMovements, stores, variants, type Role } from "@/server/db/schema";
 import { adjustStock, createProduct, createVariant } from "@/server/modules/catalogue";
 import { createDiscount } from "@/server/modules/discounts";
 import { createNativeStore } from "@/server/modules/stores";
@@ -394,8 +394,8 @@ describe("review fixes", () => {
     const s = await shop({ stock: 5 });
     const r = await bill(s, [{ variantId: s.variant.id, quantity: 3 }]);
     const item = (await db.query.orderItems.findFirst({ where: (o, { eq: e }) => e(o.orderId, r.order.id) }))!;
-    const filed = await createReturnForOrder(db, s.ctx, s.store.id, r.order.id, { items: [{ orderItemId: item.id, quantity: 1 }], reason: "Too big", resolution: "refund", idempotencyKey: `ret-${key()}` }).then(() => true, () => false);
-    if (!filed) return; // return rules refused it (not eligible): nothing to double-restock
+    const filed = await createReturnForOrder(db, s.ctx, s.store.id, r.order.id, { items: [{ orderItemId: item.id, quantity: 1 }], reason: "Too big", resolution: "refund", idempotencyKey: `ret-${key()}` });
+    expect(filed.items).toHaveLength(1);
     await expect(voidCounterSale(db, s.ctx, s.store.id, r.order.id, "Wrong bill")).rejects.toMatchObject({ code: "conflict" });
     expect(await onHand(s, s.variant.id)).toBe(2);
   });
@@ -409,5 +409,24 @@ describe("review fixes", () => {
     const row = (await db.select().from(dayClosings).where(eq(dayClosings.storeId, s.store.id)))[0];
     expect(row?.status).toBe("closed");
     await expect(bill(s, [{ variantId: s.variant.id, quantity: 1 }])).rejects.toMatchObject({ code: "conflict" });
+  });
+  it("two people starting a count at the same moment get one audit", async () => {
+    const s = await shop();
+    const r = await Promise.allSettled([createStockAudit(db, s.ctx, s.store.id, "A"), createStockAudit(db, s.ctx, s.store.id, "B")]);
+    expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(1);
+    expect((r.find((x) => x.status === "rejected") as PromiseRejectedResult).reason).toMatchObject({ code: "conflict" });
+  });
+
+  it("applying a count leaves a variant alone once stock tracking was switched off", async () => {
+    const s = await shop({ stock: 10 });
+    const other = await extra(s, 20000, 5);
+    const a = await createStockAudit(db, s.ctx, s.store.id, "Untracked check");
+    await startCounting(db, s.ctx, s.store.id, a.id);
+    await saveCounts(db, s.ctx, s.store.id, a.id, [{ variantId: s.variant.id, countedQty: 2 }, { variantId: other.id, countedQty: 4 }]);
+    await reviewStockAudit(db, s.ctx, s.store.id, a.id);
+    await db.update(variants).set({ trackStock: false }).where(eq(variants.id, s.variant.id));
+    await applyStockAudit(db, s.ctx, s.store.id, a.id);
+    expect(await onHand(s, s.variant.id)).toBe(10);
+    expect(await onHand(s, other.id)).toBe(4);
   });
 });

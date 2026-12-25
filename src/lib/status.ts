@@ -101,7 +101,7 @@ export const orderStatusMeta: Record<OrderStatusKey, StatusMeta> = {
 export const paymentStatusMeta: Record<PaymentStatusKey, StatusMeta> = {
   pay_on_delivery: { label: "Pay on delivery", tone: "info", icon: "clock", hint: "Cash is collected when the order is delivered. Nothing has been paid yet." },
   awaiting_payment: { label: "Awaiting payment", tone: "warning", icon: "clock", hint: "The online payment has not been confirmed yet." },
-  paid: { label: "Paid", tone: "success", icon: "check", hint: "Payment was confirmed." },
+  paid: { label: "Paid", tone: "success", icon: "check", hint: "The payment was received. For cash and counter sales this is what the store recorded." },
   failed: { label: "Payment failed", tone: "danger", icon: "alert", hint: "The online payment failed." },
   cancelled: { label: "Payment cancelled", tone: "neutral", icon: "x", hint: "The payment was cancelled with the order." },
   refunded: { label: "Refund recorded", tone: "neutral", icon: "dot", hint: "The store recorded a refund. DigiTechzo does not move money." },

@@ -148,6 +148,9 @@ async function ask(engine: Engine, ctx: TenantContext, requestId: string, messag
   return parseTurn(res.text);
 }
 
+/** Longer than any turn can run (bounded rounds, each with a provider timeout). */
+const TURN_ABANDONED_MS = 10 * 60_000;
+
 function composeStatus(c: Collected): TurnStatus {
   if (c.pending) return "needs_confirmation";
   if (c.statuses.includes("clarify")) return "clarify";
@@ -177,7 +180,17 @@ export async function runTurn(db: Db, ctx: TenantContext, env: TurnEnv, input: T
   if (duplicate) {
     // Idempotent re-send: answer from the stored turn. Nothing runs a second time.
     const reply = await findReply(db, ctx, conv.id, userRow.id);
-    if (!reply) throw new DomainError("conflict", "That message is still being worked on. Give it a moment, then reload the chat.");
+    if (!reply) {
+      if (Date.now() - userRow.createdAt.getTime() < TURN_ABANDONED_MS) throw new DomainError("conflict", "That message is still being worked on. Give it a moment, then reload the chat.");
+      // The server stopped mid-turn. Never re-run it (a step may already have happened): say so and unblock the chat.
+      const lost = await addAssistantMessage(db, ctx, conv.id, {
+        text: "This message was interrupted before I could finish, and I cannot tell how far it got. Please check the screen it was about, then send it again if it is still needed.",
+        status: "failed",
+        result: {},
+        replyTo: userRow.id,
+      });
+      return { conversationId: conv.id, messages: [toView(userRow), toView(lost)] };
+    }
     return { conversationId: conv.id, messages: [toView(userRow), toView(reply)] };
   }
 

@@ -10,7 +10,7 @@
  * - off by default, per store; rate limited by the caller; capped per store per day and per organization per month.
  */
 import { and, eq } from "drizzle-orm";
-import { assertImageBudget, countFeatureUses, recordImageUsage } from "@/server/ai/image-usage";
+import { recordImageUsage, reserveImageUse } from "@/server/ai/image-usage";
 import { resolveTenantAiProvider } from "@/server/ai/tenant-provider";
 import type { Db } from "@/server/db/factory";
 import { mediaAssets, productMedia, products, storeAiFeatures, type Store } from "@/server/db/schema";
@@ -19,7 +19,7 @@ import { imageProviderFor } from "@/server/studio/http";
 import { StudioProviderError, type StudioDirection } from "@/server/studio/types";
 import { authorize, can, type TenantContext } from "@/server/tenancy/permissions";
 import { recordAudit } from "./audit";
-import { DomainError } from "./errors";
+import { DomainError, isDomainError } from "./errors";
 import { ADDON_STATE_LABEL, TRY_ON_KEY, addOnState, getAiAddOn, otherIndustryAddOns, resolveIndustryAi, type AiAddOnDef, type AiAddOnState } from "./industry-ai";
 import { readAssetBytes } from "./media";
 import { getStore } from "./stores";
@@ -153,12 +153,6 @@ export async function runTryOn(db: Db, store: PublicStoreRef, input: { productSl
   const [feature] = await db.select().from(storeAiFeatures).where(and(eq(storeAiFeatures.tenantId, store.tenantId), eq(storeAiFeatures.storeId, store.id), eq(storeAiFeatures.featureKey, TRY_ON_KEY))).limit(1);
   const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const busy = new DomainError("limit_reached", "Try-on has reached its limit for today. Please try again tomorrow.");
-  if ((await countFeatureUses(db, store.tenantId, store.id, TRY_ON_FEATURE_KEY, dayStart)) >= (feature?.dailyCap ?? DEFAULT_DAILY_CAP)) throw busy;
-  try {
-    await assertImageBudget(db, store.tenantId, now);
-  } catch {
-    throw busy; // shoppers never see the merchant's account limits
-  }
   const res = await resolveTenantAiProvider(db, store, "image");
   if (!res.configured) throw unavailable;
   const provider = imageProviderFor(res);
@@ -169,6 +163,12 @@ export async function runTryOn(db: Db, store: PublicStoreRef, input: { productSl
 
   const requestId = `tryon:${crypto.randomUUID()}`;
   const usage = { tenantId: store.tenantId, storeId: store.id, userId: null, requestId, featureKey: TRY_ON_FEATURE_KEY, provider: provider.id };
+  try {
+    await reserveImageUse(db, usage, { now, daily: { since: dayStart, cap: feature?.dailyCap ?? DEFAULT_DAILY_CAP } });
+  } catch (e) {
+    if (isDomainError(e) && e.code === "limit_reached") throw busy; // shoppers never see the merchant's account limits
+    throw e;
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 90_000);
   try {

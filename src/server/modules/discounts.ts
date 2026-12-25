@@ -244,8 +244,15 @@ export function couponProblemMessage(problem: CouponProblem, d: Pick<Discount, "
   }
 }
 
+/** +91 98765 43210, 09876543210 and 9876543210 are one person: numbers match on their last 10 digits. */
+const samePhone = (phone: string) => {
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length < 10) return eq(discountRedemptions.contactPhone, phone);
+  return sql`right(regexp_replace(${discountRedemptions.contactPhone}, '[^0-9]', '', 'g'), 10) = ${digits.slice(-10)}`;
+};
+
 const contactCond = (c: { email?: string | null; phone?: string | null }) => {
-  const conds = [c.email ? eq(discountRedemptions.contactEmail, c.email) : undefined, c.phone ? eq(discountRedemptions.contactPhone, c.phone) : undefined].filter(Boolean);
+  const conds = [c.email ? eq(discountRedemptions.contactEmail, c.email) : undefined, c.phone ? samePhone(c.phone) : undefined].filter(Boolean);
   return conds.length ? or(...conds) : null;
 };
 
