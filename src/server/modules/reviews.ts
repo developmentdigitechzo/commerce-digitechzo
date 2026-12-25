@@ -72,7 +72,7 @@ export async function getMyReviewState(db: Db, ctx: BuyerContext, productSlug: s
   return { eligible: Boolean(await verifyingOrderId(db, ctx, product.id)), review: mine ?? null };
 }
 
-/** Creates or replaces the buyer's review of a product. Always ends up "pending" until the store approves it. */
+/** Creates or replaces the buyer's review of a product. It is "pending" until the store approves it; one the store HID stays hidden. */
 export async function submitReview(db: Db, ctx: BuyerContext, productSlug: string, input: unknown, now = new Date()): Promise<{ status: ReviewStatus }> {
   const parsed = reviewInput.safeParse(input);
   if (!parsed.success) throw new DomainError("validation", "Please correct the highlighted fields.", zodFieldErrors(parsed.error));
@@ -85,7 +85,7 @@ export async function submitReview(db: Db, ctx: BuyerContext, productSlug: strin
     .values({ tenantId: ctx.tenantId, storeId: ctx.storeId, productId: product.id, accountId: ctx.accountId, orderId, rating: parsed.data.rating, body: parsed.data.body, displayName: reviewDisplayName(ctx.name) })
     .onConflictDoUpdate({
       target: [productReviews.accountId, productReviews.productId],
-      set: { rating: parsed.data.rating, body: parsed.data.body, displayName: reviewDisplayName(ctx.name), orderId, status: "pending", moderatedAt: null, moderatedByUserId: null, updatedAt: now },
+      set: { rating: parsed.data.rating, body: parsed.data.body, displayName: reviewDisplayName(ctx.name), orderId, status: sql`case when ${productReviews.status} = 'hidden' then 'hidden' else 'pending' end`, moderatedAt: sql`case when ${productReviews.status} = 'hidden' then ${productReviews.moderatedAt} else null end`, moderatedByUserId: sql`case when ${productReviews.status} = 'hidden' then ${productReviews.moderatedByUserId} else null end`, updatedAt: now },
     });
   return { status: "pending" };
 }

@@ -46,7 +46,30 @@ export async function openConversation(db: Db, ctx: TenantContext, id: string | 
   const latest = await latestConversation(db, ctx);
   if (latest) return latest;
   const [row] = await db.insert(assistantConversations).values({ tenantId: ctx.tenantId, userId: ctx.userId, storeId }).returning();
+  // Two first messages sent at once both insert. Keep the OLDEST conversation of this user and drop ours, so a double
+  // submit lands in one conversation (and the message id de-duplication then works).
+  const [oldest] = await db
+    .select()
+    .from(assistantConversations)
+    .where(owner(ctx))
+    .orderBy(assistantConversations.createdAt, assistantConversations.id)
+    .limit(1);
+  if (oldest && oldest.id !== row!.id) {
+    await db.delete(assistantConversations).where(and(owner(ctx), eq(assistantConversations.id, row!.id)));
+    return oldest;
+  }
   return row!;
+}
+
+/** True when the assistant's most recent message was a confirmation request (so a bare "yes" refers to it). */
+export async function lastAssistantAskedToConfirm(db: Db, ctx: TenantContext, conversationId: string): Promise<boolean> {
+  const [last] = await db
+    .select({ status: assistantMessages.status })
+    .from(assistantMessages)
+    .where(and(eq(assistantMessages.tenantId, ctx.tenantId), eq(assistantMessages.conversationId, conversationId), eq(assistantMessages.role, "assistant")))
+    .orderBy(desc(assistantMessages.createdAt), desc(assistantMessages.id))
+    .limit(1);
+  return last?.status === "needs_confirmation";
 }
 
 export async function saveConversationState(db: Db, ctx: TenantContext, id: string, state: Record<string, unknown>, storeId?: string | null): Promise<void> {
@@ -170,6 +193,11 @@ export async function cancelPending(db: Db, ctx: TenantContext, id: string, conv
 
 export async function finishPending(db: Db, ctx: TenantContext, id: string, status: "executed" | "failed"): Promise<void> {
   await db.update(assistantPendingActions).set({ status }).where(and(mine(ctx, id), eq(assistantPendingActions.status, "executing")));
+}
+
+/** Puts a claimed confirmation back to "pending" (the person was refused for lack of permission; someone allowed may still confirm). */
+export async function reopenPending(db: Db, ctx: TenantContext, id: string): Promise<void> {
+  await db.update(assistantPendingActions).set({ status: "pending" }).where(and(mine(ctx, id), eq(assistantPendingActions.status, "executing")));
 }
 
 /** Why a confirmation cannot be used (for an honest message). Null = it does not exist for this user. */

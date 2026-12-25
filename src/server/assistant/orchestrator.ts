@@ -34,6 +34,8 @@ import {
   findReply,
   finishPending,
   getConversation,
+  lastAssistantAskedToConfirm,
+  reopenPending,
   livePending,
   loadHistory,
   openConversation,
@@ -181,7 +183,7 @@ export async function runTurn(db: Db, ctx: TenantContext, env: TurnEnv, input: T
 
   // A typed "yes" / "no" answers the one open confirmation. Handled here, never by a model.
   if (YES.test(text) || NO.test(text)) {
-    const open = await livePending(db, ctx, conv.id, now);
+    const open = (await lastAssistantAskedToConfirm(db, ctx, conv.id)) ? await livePending(db, ctx, conv.id, now) : [];
     if (open.length === 1) {
       const res = await resolveConfirmation(db, ctx, env, registry, conv.id, open[0]!.id, YES.test(text) ? "confirm" : "cancel", now, userRow.id);
       return { conversationId: conv.id, messages: [toView(userRow), ...res.messages] };
@@ -410,7 +412,8 @@ async function resolveConfirmation(
     }
   }
   try {
-    await finishPending(db, ctx, pending.id, outcome.status === "done" ? "executed" : "failed");
+    if (outcome.status === "not_permitted") await reopenPending(db, ctx, pending.id);
+    else await finishPending(db, ctx, pending.id, outcome.status === "done" ? "executed" : "failed");
     await saveConversationState(db, ctx, conversationId, { memory: null });
   } catch {
     // Closing bookkeeping failed; the outcome above is still the truth and is what the merchant must see.

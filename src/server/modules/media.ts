@@ -486,6 +486,8 @@ export async function changeProductImage(db: Db, ctx: TenantContext, storeId: st
   const s = { tenantId: ctx.tenantId, storeId: store.id };
   await loadProductId(db, s, productId);
   const scope = and(eq(productMedia.tenantId, s.tenantId), eq(productMedia.storeId, s.storeId), eq(productMedia.productId, productId));
+  // The change type comes from the browser: an unknown operation must never fall through to "remove".
+  if (!["alt", "variant", "primary", "move", "remove"].includes((change as { op?: string }).op ?? "")) throw new DomainError("validation", "That change is not supported.");
   if (change.op === "alt") {
     const row = await loadProductImage(db, s, productId, imageId);
     await db.update(productMedia).set({ altText: parseAlt(change.altText) }).where(and(scope, eq(productMedia.id, row.id)));

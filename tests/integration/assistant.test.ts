@@ -851,3 +851,27 @@ describe("assistant: homepage design engine and WooCommerce", () => {
     expect(native.m.text).toMatch(/connected store/);
   });
 });
+
+describe("assistant: bug-hunt regressions", () => {
+  it("two first messages sent at once land in ONE conversation and create ONE product", async () => {
+    const w = await workspace("dup");
+    const text = "Add a product called Twice Item at 150";
+    const [a, b] = await Promise.all([say(w, text, {}, { clientMessageId: "dup-first-1" }), say(w, text, {}, { clientMessageId: "dup-first-1" })].map((p) => p.catch(() => null)));
+    const convs = await db.query.assistantConversations.findMany({ where: (t, { eq: e }) => e(t.userId, w.ctx.userId) });
+    expect(convs.length).toBe(1);
+    expect((await productNames(w)).filter((x) => x === "Twice Item").length).toBe(1);
+    void a;
+    void b;
+  });
+
+  it("a bare 'ok' does not confirm a request from two turns ago", async () => {
+    const w = await workspace("stale");
+    await say(w, "Add a product called Blue Kurta at 499");
+    const del = await say(w, "delete Blue Kurta");
+    expect(del.m.status).toBe("needs_confirmation");
+    await say(w, "how many orders today?");
+    const ok = await runTurn(db, w.ctx, w.env, { conversationId: del.conversationId, text: "ok" });
+    expect(ok.messages.at(-1)!.text).not.toMatch(/archived/i);
+    expect(await productNames(w)).toContain("Blue Kurta");
+  });
+});

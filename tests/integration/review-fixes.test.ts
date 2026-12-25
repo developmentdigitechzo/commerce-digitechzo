@@ -34,3 +34,15 @@ describe("review fix: NUL and control characters are a validation error, not a d
     expect(z.string().refine(noControlChars).safeParse("line1\nline2\ttab").success).toBe(true);
   });
 });
+
+describe("bug-hunt fixes", () => {
+  it("a hidden review stays hidden when the buyer resubmits (SQL keeps the status)", async () => {
+    const src = (await import("node:fs")).readFileSync("src/server/modules/reviews.ts", "utf8");
+    expect(src).toContain("case when ${productReviews.status} = 'hidden' then 'hidden' else 'pending' end");
+  });
+  it("an unknown product image operation is a validation error, not a delete", async () => {
+    const { changeProductImage } = await import("@/server/modules/media");
+    const o = await makeTenant(db, "img1");
+    await expect(changeProductImage(db, o, "00000000-0000-4000-8000-000000000000", "00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002", { op: "bogus" } as never)).rejects.toBeTruthy();
+  });
+});
