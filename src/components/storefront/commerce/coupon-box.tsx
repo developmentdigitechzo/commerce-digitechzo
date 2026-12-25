@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { setCouponCode } from "@/lib/cart-storage";
 import type { Quote } from "@/server/modules/order-quote";
+import { Icon } from "@/components/icons";
 import { sfInput } from "./fields";
 
 /**
@@ -28,9 +29,10 @@ export function CouponBox({ slug, quote, code, busy }: { slug: string; quote: Qu
 
   if (quote.coupon) {
     return (
-      <div className="flex items-center justify-between gap-3 rounded-sf border border-sf-border bg-sf-bg px-3 py-2 text-sm text-sf-text" data-testid="coupon-applied">
-        <span>
-          Code <strong>{quote.coupon.code}</strong> applied
+      <div className="flex animate-pop items-center justify-between gap-3 rounded-sf border-2 border-dashed border-sf-primary bg-sf-bg px-3 py-1.5 text-sm text-sf-text" data-testid="coupon-applied">
+        <span className="flex items-center gap-2">
+          <span aria-hidden="true" className="inline-flex size-7 items-center justify-center rounded-full bg-sf-accent text-sf-text"><Icon name="check" size="sm" /></span>
+          <span>Code <strong>{quote.coupon.code}</strong> applied</span>
         </span>
         <button type="button" onClick={() => setCouponCode(slug, null)} className="inline-flex min-h-11 items-center underline" data-testid="coupon-remove">
           Remove
@@ -58,7 +60,7 @@ export function CouponBox({ slug, quote, code, busy }: { slug: string; quote: Qu
           aria-describedby={error ? "coupon-error" : undefined}
           className={sfInput}
         />
-        <button type="button" onClick={apply} disabled={busy || draft.trim() === ""} className="inline-flex min-h-11 shrink-0 items-center rounded-sf border border-sf-border px-4 text-sm font-medium text-sf-text hover:bg-sf-bg disabled:opacity-40" data-testid="coupon-apply">
+        <button type="button" onClick={apply} disabled={busy || draft.trim() === ""} className="inline-flex min-h-12 shrink-0 items-center rounded-[min(var(--sf-radius),1rem)] border-2 border-sf-primary px-4 text-sm font-semibold text-sf-primary transition-transform duration-200 ease-spring hover:bg-sf-bg active:scale-90 disabled:opacity-40" data-testid="coupon-apply">
           Apply
         </button>
       </div>

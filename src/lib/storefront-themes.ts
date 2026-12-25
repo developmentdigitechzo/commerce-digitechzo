@@ -3,7 +3,7 @@
  * Inspired by the look-and-feel notes in docs/REFERENCE_ANALYSIS.md; colours are tokens, not copied assets.
  * Text/background pairs below were chosen for WCAG AA contrast (>= 4.5:1) for body text and buttons.
  */
-export const THEME_PRESET_KEYS = ["classic", "plum-boutique", "heritage-rani"] as const;
+export const THEME_PRESET_KEYS = ["classic", "plum-boutique", "heritage-rani", "fresh-basket", "terracotta-pop", "sea-breeze"] as const;
 export type ThemePresetKey = (typeof THEME_PRESET_KEYS)[number];
 
 export interface ThemeTokens {
@@ -39,7 +39,7 @@ export const THEME_PRESETS: Record<ThemePresetKey, ThemePreset> = {
   classic: {
     key: "classic",
     label: "Classic",
-    blurb: "Clean and neutral. Works for any kind of store.",
+    blurb: "Ink on white with a warm amber spark. Works for any kind of store.",
     tokens: {
       bg: "#ffffff",
       surface: "#f5f5f2",
@@ -47,14 +47,14 @@ export const THEME_PRESETS: Record<ThemePresetKey, ThemePreset> = {
       muted: "#5a5a55",
       primary: "#1d2733",
       onPrimary: "#ffffff",
-      accent: "#c9c9c0",
+      accent: "#f6b352",
       accentText: "#0f6b62",
       border: "#e3e3dc",
       announcementBg: "#1d2733",
       announcementText: "#ffffff",
       displayFont: SANS,
       bodyFont: SANS,
-      radius: "6px",
+      radius: "16px",
     },
   },
   "plum-boutique": {
@@ -75,7 +75,7 @@ export const THEME_PRESETS: Record<ThemePresetKey, ThemePreset> = {
       announcementText: "#fbeef4",
       displayFont: SERIF,
       bodyFont: SANS,
-      radius: "2px",
+      radius: "20px",
     },
   },
   "heritage-rani": {
@@ -97,6 +97,69 @@ export const THEME_PRESETS: Record<ThemePresetKey, ThemePreset> = {
       displayFont: SERIF,
       bodyFont: SANS,
       radius: "2px",
+    },
+  },
+  "fresh-basket": {
+    key: "fresh-basket",
+    label: "Fresh basket",
+    blurb: "Leaf green and peach, round and friendly. Good for food, plants and daily needs.",
+    tokens: {
+      bg: "#fcfdf9",
+      surface: "#edf5e6",
+      text: "#14261a",
+      muted: "#47594c",
+      primary: "#1b5e3a",
+      onPrimary: "#ffffff",
+      accent: "#ff9d6c",
+      accentText: "#1f6a42",
+      border: "#d8e5cd",
+      announcementBg: "#1b5e3a",
+      announcementText: "#ffffff",
+      displayFont: SANS,
+      bodyFont: SANS,
+      radius: "20px",
+    },
+  },
+  "terracotta-pop": {
+    key: "terracotta-pop",
+    label: "Terracotta pop",
+    blurb: "Baked clay with a splash of teal. Warm, bold and playful.",
+    tokens: {
+      bg: "#fffbf8",
+      surface: "#fdeee6",
+      text: "#2c1610",
+      muted: "#6a4a40",
+      primary: "#9c3a1d",
+      onPrimary: "#ffffff",
+      accent: "#3fb8a8",
+      accentText: "#8f3519",
+      border: "#f1d9cd",
+      announcementBg: "#2c1610",
+      announcementText: "#fdeee6",
+      displayFont: SANS,
+      bodyFont: SANS,
+      radius: "24px",
+    },
+  },
+  "sea-breeze": {
+    key: "sea-breeze",
+    label: "Sea breeze",
+    blurb: "Deep sea blue with shell pink. Calm and airy.",
+    tokens: {
+      bg: "#fafdff",
+      surface: "#e8f3f8",
+      text: "#0e2430",
+      muted: "#43596a",
+      primary: "#0c5673",
+      onPrimary: "#ffffff",
+      accent: "#ff9fa0",
+      accentText: "#0c5673",
+      border: "#d0e3ec",
+      announcementBg: "#0e2430",
+      announcementText: "#e8f3f8",
+      displayFont: SERIF,
+      bodyFont: SANS,
+      radius: "14px",
     },
   },
 };

@@ -1,10 +1,8 @@
-import Link from "next/link";
-import { formatMinor } from "@/lib/money";
 import { SF_COPY } from "@/lib/design/copy";
 import type { PublicProductCard } from "@/server/modules/storefront";
 import type { CardExtras } from "@/server/modules/home-data";
-import { Price, StockNote } from "../parts";
-import { cx, LetterPanel, Label, type R } from "./common";
+import { CardFrame } from "../parts";
+import { cx, Label, type R } from "./common";
 
 const NO_EXTRAS: CardExtras = { colours: [], sizes: [], isNew: false };
 
@@ -12,46 +10,35 @@ const NO_EXTRAS: CardExtras = { colours: [], sizes: [], isNew: false };
  * Pack-driven product card. `portrait_detail` (Apparel): 4:5 tile, "New" tag inside the window, colour count and
  * sizes taken from the real variants. `plain`: compact square tile. Ratings are never shown (no reviews exist).
  */
-export function DesignCard({ product, r, className, priority }: { product: PublicProductCard; r: R; className?: string; priority?: boolean }) {
+export function DesignCard({ product, r, className }: { product: PublicProductCard; r: R; className?: string }) {
   const { pack, ctx, data } = r;
   const e = data.extras[product.slug] ?? NO_EXTRAS;
   const soldOut = product.availability === "sold_out";
   const detail = pack.productCard.style === "portrait_detail";
-  void priority;
   const meta: string[] = [];
   if (pack.productCard.showColourCount && e.colours.length > 0) meta.push(SF_COPY.colours(e.colours.length));
   const sizes = pack.productCard.showSizes && e.sizes.length > 0 ? e.sizes.slice(0, 6).join(" · ") : "";
   return (
-    <li className={cx("group min-w-0", className)} data-testid="product-card">
-      <Link
-        href={ctx.href(`/products/${product.slug}`)}
-        className="block rounded-sf"
-        aria-label={`${product.name}, ${formatMinor(product.priceMinor, product.currency)}, ${product.stockLabel}`}
-      >
-        <div className={cx("relative transition-opacity duration-200 motion-reduce:transition-none", soldOut && "opacity-60")}>
-          <LetterPanel name={product.name} aspect={pack.productCard.aspect} />
-          {detail && e.isNew && !soldOut && (
-            <span className="absolute left-2 top-2 bg-sf-bg px-2 py-1 text-xs font-medium text-sf-text" style={{ letterSpacing: "var(--sf-track-label)" }}>
-              {SF_COPY.newTag}
-            </span>
-          )}
-        </div>
-        <div className="mt-3 flex flex-col gap-0.5">
-          <span className="break-words text-sm font-medium leading-snug text-sf-text group-hover:underline sm:text-base">{product.name}</span>
-          <span className="text-sm text-sf-text">
-            <Price minor={product.priceMinor} currency={product.currency} from={product.hasPriceRange} />
+    <CardFrame
+      product={product}
+      ctx={ctx}
+      aspect={pack.productCard.aspect}
+      className={className}
+      badge={
+        detail && e.isNew && !soldOut ? (
+          <span className="inline-block -rotate-3 animate-pop rounded-[calc(var(--sf-radius)*.5)] bg-sf-bg px-2.5 py-1 text-xs font-bold text-sf-text shadow-e1" style={{ letterSpacing: "var(--sf-track-label)" }}>{SF_COPY.newTag}</span>
+        ) : undefined
+      }
+      meta={
+        detail && (meta.length > 0 || sizes) ? (
+          <span className="text-xs text-sf-muted">
+            {meta.join(" · ")}
+            {meta.length > 0 && sizes ? " · " : ""}
+            {sizes && SF_COPY.sizes(sizes)}
           </span>
-          {detail && (meta.length > 0 || sizes) && (
-            <span className="text-xs text-sf-muted">
-              {meta.join(" · ")}
-              {meta.length > 0 && sizes ? " · " : ""}
-              {sizes && SF_COPY.sizes(sizes)}
-            </span>
-          )}
-          {product.availability !== "in_stock" && <StockNote availability={product.availability} label={product.stockLabel} />}
-        </div>
-      </Link>
-    </li>
+        ) : undefined
+      }
+    />
   );
 }
 
@@ -72,10 +59,10 @@ export function CardGrid({ items, r, cols = 4, staggered = false }: { items: Pub
 /** One sideways-scrolling row. A real scroll region: focusable, labelled, snap points, next card peeks in. */
 export function CardRail({ items, r, label }: { items: PublicProductCard[]; r: R; label: string }) {
   return (
-    <div role="region" aria-label={SF_COPY.scrollRegion(label)} tabIndex={0} className="-mx-4 overflow-x-auto px-4 pb-3 sm:-mx-6 sm:px-6 [scrollbar-width:thin]" data-testid="card-rail">
-      <ul className="flex snap-x snap-mandatory gap-3 sm:gap-5">
+    <div role="region" aria-label={SF_COPY.scrollRegion(label)} tabIndex={0} className="-mx-4 overflow-x-auto px-4 pb-5 sm:-mx-6 sm:px-6 [scrollbar-width:thin]" data-testid="card-rail">
+      <ul className="stagger flex snap-x gap-3 sm:gap-5">
         {items.map((p) => (
-          <DesignCard key={p.slug} product={p} r={r} className="w-[44%] shrink-0 snap-start sm:w-[30%] md:w-[23%]" />
+          <DesignCard key={p.slug} product={p} r={r} className="w-[42%] shrink-0 scroll-ml-4 snap-start sm:w-[30%] md:w-[23%]" />
         ))}
       </ul>
     </div>

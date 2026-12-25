@@ -12,7 +12,7 @@ import { RecentlyViewed } from "./recently-viewed";
 function Stars({ rating }: { rating: number }) {
   const full = Math.round(rating);
   return (
-    <span className="text-sf-text" role="img" aria-label={`${rating} out of 5 stars`}>
+    <span className="text-sf-primary" role="img" aria-label={`${rating} out of 5 stars`}>
       <span aria-hidden="true">{"★".repeat(full)}<span className="text-sf-border">{"★".repeat(5 - full)}</span></span>
     </span>
   );
@@ -29,7 +29,7 @@ export async function ProductExtras({ ctx, store, productSlug, timezone }: { ctx
   const loginHref = ctx.href(`/account/login?next=${encodeURIComponent(`/products/${productSlug}`)}`);
   return (
     <>
-      <section id="reviews" className="mt-12 border-t border-sf-border pt-8" aria-labelledby="reviews-title" data-testid="reviews">
+      <section id="reviews" className="mt-12 rounded-[calc(var(--sf-radius)*1.4)] bg-sf-surface px-5 py-7 sm:px-10 sm:py-10" aria-labelledby="reviews-title" data-testid="reviews">
         <h2 id="reviews-title" className="font-sf-display text-2xl text-sf-text">Customer reviews</h2>
         {reviews.average !== null ? (
           <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-sf-text" data-testid="review-average">
@@ -67,7 +67,7 @@ export async function ProductExtras({ ctx, store, productSlug, timezone }: { ctx
             <p className="text-sm text-sf-muted" data-testid="review-not-eligible">You can review this product after an order of it has been delivered to you.</p>
           )}
           {buyer && mine && (mine.eligible || mine.review) && (
-            <div className="rounded-sf border border-sf-border bg-sf-surface p-5">
+            <div className="rounded-sf bg-sf-bg p-5">
               <h3 className="font-sf-display text-lg text-sf-text">{mine.review ? "Your review" : "Write a review"}</h3>
               {mine.review && (
                 <p className="mt-1 text-sm text-sf-muted" data-testid="my-review-status">

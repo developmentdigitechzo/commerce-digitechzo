@@ -10,6 +10,8 @@ import { getPublicPost, hasPublicPosts, listPublicPosts, previewGetPost, preview
 import { getPreviewHome, getPublishedHome } from "@/server/modules/home-design";
 import { TRY_ON_RESULT_LABEL, isTryOnLive } from "@/server/modules/ai-features";
 import { loadHomeData, type HomeData } from "@/server/modules/home-data";
+import { loadQuickBuy } from "./quick";
+import type { QuickBuy } from "./parts";
 import type { DesignPack, HomeConfig } from "@/lib/design/types";
 import { isLookupSlug } from "@/lib/storefront-routing";
 import { firstParagraph } from "@/lib/page-body";
@@ -78,6 +80,16 @@ export interface Loaded {
   hasBlog: boolean;
   view: ViewData;
   design: DesignInEffect | null;
+  /** Options for the "Add" buttons of the listed products; only while the store takes orders. */
+  quick?: Record<string, QuickBuy>;
+}
+
+/** "Add" on cards is offered only on the live store and only when a payment method is on. */
+export async function loadCardQuick(store: Store, slugs: string[]): Promise<Record<string, QuickBuy> | undefined> {
+  if (slugs.length === 0) return undefined;
+  const db = await getDb();
+  const [methods, quick] = await Promise.all([getPublicPaymentMethods(db, store), loadQuickBuy(db, store, slugs)]);
+  return methods.cod || methods.online ? quick : undefined;
 }
 
 /** Returns null for an unknown route (caller responds 404). Reads are bounded and tenant+store scoped. */
@@ -105,7 +117,10 @@ export async function loadStorefrontView(store: Store, segments: string[], sp: S
       getPublicPage(db, store, "about"),
     ]);
     if (design) design.data = await loadHomeData(db, store, design.pack, design.config);
-    return { theme, pages, hasBlog, design, view: { kind: "home", categories, latest: latest.items, aboutTeaser: about ? firstParagraph(about.body) : "" } };
+    const d = design?.data;
+    const cards = d ? [...d.latest, ...d.newArrivals, ...d.bestSellers, ...Object.values(d.chosen), ...Object.values(d.byCategory).flat()] : latest.items;
+    const quick = opts.preview ? undefined : await loadCardQuick(store, cards.map((c) => c.slug));
+    return { theme, pages, hasBlog, design, quick, view: { kind: "home", categories, latest: latest.items, aboutTeaser: about ? firstParagraph(about.body) : "" } };
   }
   if (first === "cart") return { theme, pages, hasBlog, design, view: { kind: "cart" } };
   if (first === "checkout") return { theme, pages, hasBlog, design, view: { kind: "checkout" } };
@@ -132,7 +147,8 @@ export async function loadStorefrontView(store: Store, segments: string[], sp: S
       listPublicProducts(db, store, { q, category, sort, minPriceMinor: lo.minor, maxPriceMinor: hi.minor, page: Number.parseInt(one(sp.page), 10) || 1, pageSize: 24 }),
       listPublicCategories(db, store),
     ]);
-    return { theme, pages, hasBlog, design, view: { kind: "shop", result, categories, q, category, sort, minPrice: lo.text, maxPrice: hi.text } };
+    const quick = opts.preview ? undefined : await loadCardQuick(store, result.items.map((c) => c.slug));
+    return { theme, pages, hasBlog, design, quick, view: { kind: "shop", result, categories, q, category, sort, minPrice: lo.text, maxPrice: hi.text } };
   }
   if (first === "products") {
     const product = await getPublicProduct(db, store, decodeSeg(second!));

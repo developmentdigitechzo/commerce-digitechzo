@@ -5,7 +5,11 @@ import { formatDateTime } from "@/lib/format";
 import { formatMinor } from "@/lib/money";
 import { useHydrated } from "@/lib/cart-storage";
 import { lookupOrderAction, lookupOrderByTokenAction, simulateTestPaymentAction, type BuyerOrderDto } from "@/server/actions/checkout";
-import { SfButtonLink, makeHref, type SfClientContext } from "../parts";
+import { Icon } from "@/components/icons";
+import { PageTitle, SfButtonLink, makeHref, sfOutline, sfPrimary, type SfClientContext } from "../parts";
+import { ProductArt } from "../product-art";
+import { EmptyScene, PlacedMark } from "../scenes";
+import { OrderJourney } from "./journey";
 import { SfField, SfInput } from "./fields";
 import { BuyerReturns } from "./order-returns";
 
@@ -78,12 +82,13 @@ export function OrderView({ ctx: base, orderNumber, token, signedIn = false }: {
   const view: View = loaded ?? (token || !hydrated ? { kind: "loading" } : { kind: "ask" });
 
   if (view.kind === "loading") {
-    return <div className="h-40 animate-pulse rounded-sf bg-sf-surface motion-reduce:animate-none" role="status" aria-label="Loading your order" data-testid="order-loading" />;
+    return <div className="mx-auto h-72 max-w-3xl animate-pulse rounded-[calc(var(--sf-radius)*1.5)] bg-sf-surface motion-reduce:animate-none" role="status" aria-label="Loading your order" data-testid="order-loading" />;
   }
   if (view.kind === "ask") {
     return (
       <section className="mx-auto max-w-md" aria-labelledby="order-lookup-title" data-testid="order-lookup">
-        <h1 id="order-lookup-title" className="font-sf-display text-3xl text-sf-text">Find your order</h1>
+        <EmptyScene kind="orders" className="mx-auto mb-4 h-36 w-52" />
+        <PageTitle id="order-lookup-title">Find your order</PageTitle>
         <p className="mt-2 text-sm text-sf-muted">
           Your private order link is the best way back to your order. If you lost it, enter your order number and the email or phone number you used at checkout. This shows the status only, not your address.
         </p>
@@ -95,7 +100,7 @@ export function OrderView({ ctx: base, orderNumber, token, signedIn = false }: {
           <SfField label="Email or phone used at checkout" name="proof">
             <SfInput name="proof" maxLength={254} required autoComplete="email" />
           </SfField>
-          <button type="submit" disabled={busy} className="on-primary inline-flex min-h-11 items-center justify-center rounded-sf bg-sf-primary px-6 text-sm font-medium text-sf-on-primary hover:opacity-90 disabled:opacity-50">
+          <button type="submit" disabled={busy} className={`${sfPrimary} disabled:opacity-50`}>
             {busy ? "Looking…" : "Find order"}
           </button>
         </form>
@@ -106,13 +111,21 @@ export function OrderView({ ctx: base, orderNumber, token, signedIn = false }: {
   const o = view.order;
   const headline = headlineFor(o);
   const a = o.shippingAddress;
+  // Party only for an order that stands: never for one that is cancelled, failed or still waiting for its payment.
+  const happy = o.status !== "cancelled" && o.paymentStatus !== "awaiting_payment" && o.paymentStatus !== "failed";
   return (
     <section aria-labelledby="order-title" className="mx-auto max-w-3xl" data-testid="order-page">
-      <p className="text-sm text-sf-muted">Order</p>
-      <h1 id="order-title" className="font-sf-display text-3xl text-sf-text sm:text-4xl" data-testid="order-number">#{o.orderNumber}</h1>
-      <div className="mt-5 rounded-sf border border-sf-border bg-sf-surface p-5" role="status" data-testid="order-headline">
-        <p className="text-lg font-medium text-sf-text" data-testid="order-headline-title">{headline.title}</p>
-        <p className="mt-1 text-sm text-sf-text">{headline.body}</p>
+      <div className="relative overflow-hidden rounded-[calc(var(--sf-radius)*1.5)] bg-[linear-gradient(160deg,var(--sf-surface),color-mix(in_oklab,var(--sf-accent)_26%,var(--sf-bg)))] p-5 sm:p-8">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-sm font-semibold text-sf-accent-text">Order</p>
+            <h1 id="order-title" className="font-sf-display text-4xl leading-none text-sf-text sm:text-5xl" data-testid="order-number">#{o.orderNumber}</h1>
+          </div>
+          {happy ? <PlacedMark className="-mr-1 -mt-2 h-24 w-28 shrink-0" /> : <EmptyScene kind="orders" className="-mr-2 -mt-1 h-20 w-28 shrink-0" />}
+        </div>
+        <div className="mt-4" role="status" data-testid="order-headline">
+        <p className="font-sf-display text-2xl leading-tight text-sf-text" data-testid="order-headline-title">{headline.title}</p>
+        <p className="mt-1.5 max-w-prose text-sm text-sf-text sm:text-base">{headline.body}</p>
         {o.testPaymentAvailable && token && (
           <div className="mt-4 border-t border-sf-border pt-4">
             <p className="text-sm text-sf-muted">Development only: this store uses a test payment provider. No real money moves.</p>
@@ -127,32 +140,35 @@ export function OrderView({ ctx: base, orderNumber, token, signedIn = false }: {
                 else setLoaded({ kind: "ask", message: res.message });
                 setBusy(false);
               }}
-              className="mt-2 inline-flex min-h-11 items-center rounded-sf border border-sf-primary px-4 text-sm font-medium text-sf-primary hover:bg-sf-bg disabled:opacity-50"
+              className={`${sfOutline} mt-2 disabled:opacity-50`}
             >
               Simulate test payment
             </button>
           </div>
         )}
-        <button type="button" onClick={() => void (token ? readToken() : fallback ? readFallback(fallback.orderNumber, fallback.proof) : Promise.resolve())} className="mt-3 inline-flex min-h-11 items-center text-sm underline text-sf-text">
-          Refresh status
+        <button type="button" onClick={() => void (token ? readToken() : fallback ? readFallback(fallback.orderNumber, fallback.proof) : Promise.resolve())} className="group mt-3 inline-flex min-h-11 items-center gap-2 rounded-full bg-sf-bg px-4 text-sm font-semibold text-sf-text transition-transform duration-200 ease-spring active:scale-95">
+          <Icon name="retry" size="sm" className="transition-transform duration-500 ease-standard group-hover:rotate-180" /> Refresh status
         </button>
+        </div>
+        {o.status !== "cancelled" && <div className="mt-6 rounded-sf bg-sf-bg px-1 pb-4 pt-3 sm:px-4"><OrderJourney status={o.status} testId="order-journey" /></div>}
       </div>
 
-      <dl className="mt-6 grid gap-4 text-sm sm:grid-cols-3">
+      <dl className="stagger mt-5 grid gap-2 text-sm sm:grid-cols-3 sm:gap-3">
         <Meta label="Order status" value={STATUS_TEXT[o.status] ?? o.status} testId="order-status" />
         <Meta label="Payment" value={`${o.paymentMethod === "cod" ? "Cash on delivery" : "Online"}: ${PAYMENT_TEXT[o.paymentStatus] ?? o.paymentStatus}`} testId="order-payment" />
         <Meta label="Placed" value={formatDateTime(o.placedAt)} />
       </dl>
 
       <h2 className="mt-8 font-sf-display text-xl text-sf-text">Items</h2>
-      <ul className="mt-3 divide-y divide-sf-border border-y border-sf-border" data-testid="order-items">
+      <ul className="mt-3 flex flex-col gap-3" data-testid="order-items">
         {o.items.map((i, idx) => (
-          <li key={idx} className="flex justify-between gap-4 py-3 text-sm text-sf-text">
-            <span className="min-w-0 break-words">
+          <li key={idx} className="flex items-center justify-between gap-3 text-sm text-sf-text sm:text-base">
+            <span className="size-12 shrink-0 overflow-hidden rounded-[38%]" aria-hidden="true"><ProductArt name={i.productName} /></span>
+            <span className="min-w-0 flex-1 break-words">
               {i.productName}
               {i.variantTitle && i.variantTitle.toLowerCase() !== "default" ? ` (${i.variantTitle})` : ""} × {i.quantity}
             </span>
-            <span className="shrink-0 tabular-nums">{formatMinor(i.lineTotalMinor, o.currency)}</span>
+            <span className="shrink-0 font-semibold tabular-nums">{formatMinor(i.lineTotalMinor, o.currency)}</span>
           </li>
         ))}
       </ul>
@@ -173,7 +189,7 @@ export function OrderView({ ctx: base, orderNumber, token, signedIn = false }: {
             testId="order-tax"
           />
         ))}
-        <div className="flex justify-between border-t border-sf-border pt-2 text-base font-semibold text-sf-text">
+        <div className="flex justify-between border-t-2 border-dashed border-sf-border pt-3 text-lg font-bold text-sf-text">
           <dt>Total</dt>
           <dd className="tabular-nums" data-testid="order-total">{formatMinor(o.totalMinor, o.currency)}</dd>
         </div>
@@ -208,7 +224,7 @@ export function OrderView({ ctx: base, orderNumber, token, signedIn = false }: {
         <p className="mt-2 text-sm text-sf-muted">Estimate given by the store: {o.shippingMethod.etaText}</p>
       )}
       {o.tracking && (
-        <div className="mt-3 rounded-sf border border-sf-border bg-sf-surface px-4 py-3 text-sm text-sf-text" data-testid="order-tracking">
+        <div className="mt-3 rounded-sf bg-sf-surface px-5 py-4 text-sm text-sf-text" data-testid="order-tracking">
           <p className="font-medium">Tracking</p>
           <p>
             {[o.tracking.carrier, o.tracking.number].filter(Boolean).join(" · ") || "The store added a tracking link."}
@@ -231,10 +247,11 @@ export function OrderView({ ctx: base, orderNumber, token, signedIn = false }: {
       {o.timeline.length > 0 && (
         <>
           <h2 className="mt-8 font-sf-display text-xl text-sf-text">History</h2>
-          <ol className="mt-3 flex flex-col gap-1 text-sm text-sf-text" data-testid="order-timeline">
+          <ol className="ml-1.5 mt-4 flex flex-col gap-4 border-l-2 border-dashed border-sf-border text-sm text-sf-text" data-testid="order-timeline">
             {o.timeline.map((t, i) => (
-              <li key={i}>
-                <span className="tabular-nums text-sf-muted">{formatDateTime(t.at)}</span>{" "}
+              <li key={i} className="relative pl-5">
+                <span aria-hidden="true" className={`absolute -left-[7px] top-1 size-3 rounded-full ring-4 ring-sf-bg ${i === o.timeline.length - 1 ? "bg-sf-primary" : "bg-sf-accent"}`} />
+                <span className="block text-xs tabular-nums text-sf-muted">{formatDateTime(t.at)}</span>{" "}
                 {t.status ? STATUS_TEXT[t.status] ?? t.status : t.paymentStatus ? PAYMENT_TEXT[t.paymentStatus] ?? t.paymentStatus : "Order placed"}
               </li>
             ))}
@@ -295,9 +312,9 @@ export function headlineFor(o: Pick<BuyerOrderDto, "status" | "paymentMethod" | 
 
 function Meta({ label, value, testId }: { label: string; value: string; testId?: string }) {
   return (
-    <div>
-      <dt className="text-sf-muted">{label}</dt>
-      <dd className="font-medium text-sf-text" data-testid={testId}>{value}</dd>
+    <div className="rounded-sf bg-sf-surface px-4 py-3">
+      <dt className="text-xs text-sf-muted">{label}</dt>
+      <dd className="font-semibold text-sf-text" data-testid={testId}>{value}</dd>
     </div>
   );
 }

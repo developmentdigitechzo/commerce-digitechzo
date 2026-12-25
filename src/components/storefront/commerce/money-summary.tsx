@@ -30,9 +30,9 @@ export function QuoteTotals({ quote, className }: { quote: Quote; className?: st
         />
       ))}
       {quote.taxEstimated && quote.taxLines.length > 0 && <p className="text-xs text-sf-muted">Tax can change once your delivery address is known.</p>}
-      <div className="mt-1 flex items-baseline justify-between gap-4 border-t border-sf-border pt-3 text-base font-semibold text-sf-text">
+      <div className="mt-1 flex items-baseline justify-between gap-4 border-t-2 border-dashed border-sf-border pt-3 text-lg font-bold text-sf-text">
         <dt>{ship.status === "ok" ? "Total" : "Total before delivery"}</dt>
-        <dd className="tabular-nums" data-testid="quote-total">{formatMinor(quote.totalMinor, c)}</dd>
+        <dd className="tabular-nums" data-testid="quote-total"><span key={quote.totalMinor} className="inline-block animate-pop">{formatMinor(quote.totalMinor, c)}</span></dd>
       </div>
     </dl>
   );

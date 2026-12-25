@@ -23,7 +23,7 @@ export function StoreBottomBar({ slug, basePath }: { slug: string; basePath: str
     { key: "account", label: "Account", icon: "account", path: "/account", active: rel.startsWith("/account") && !rel.startsWith("/account/wishlist") },
   ];
   return (
-    <nav aria-label="Quick navigation" data-testid="bottom-bar" className="fixed inset-x-0 bottom-0 z-40 border-t border-sf-border bg-sf-bg pb-[env(safe-area-inset-bottom)] md:hidden">
+    <nav aria-label="Quick navigation" data-testid="bottom-bar" className="fixed inset-x-0 bottom-0 z-40 rounded-t-[1.5rem] border-t border-sf-border bg-sf-bg pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_-12px_rgb(0_0_0/.18)] md:hidden">
       <ul className="mx-auto grid max-w-lg grid-cols-5">
         {items.map((i) => (
           <li key={i.key}>
@@ -32,13 +32,13 @@ export function StoreBottomBar({ slug, basePath }: { slug: string; basePath: str
               aria-current={i.active ? "page" : undefined}
               aria-label={i.key === "cart" && count > 0 ? `Cart, ${count} ${count === 1 ? "item" : "items"}` : undefined}
               data-testid={`bottom-${i.key}`}
-              className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] leading-none ${i.active ? "font-semibold text-sf-text" : "text-sf-muted"}`}
+              {...(i.key === "cart" ? { "data-cart-target": true } : {})}
+              className={`group relative flex min-h-16 flex-col items-center justify-center gap-0.5 text-[11px] leading-none ${i.active ? "font-bold text-sf-primary" : "text-sf-muted"}`}
             >
-              {i.active && <span className="absolute inset-x-5 top-0 h-0.5 bg-sf-accent" aria-hidden="true" />}
-              <span className="relative">
-                <Icon name={i.icon} size="lg" />
+              <span className={`relative inline-flex h-8 w-14 items-center justify-center rounded-full transition-[background-color,transform] duration-200 ease-spring group-active:scale-90 motion-reduce:transform-none ${i.active ? "animate-pop bg-[color-mix(in_oklab,var(--sf-accent)_38%,var(--sf-bg))]" : ""}`}>
+                <Icon name={i.icon} size="md" />
                 {i.key === "cart" && count > 0 && (
-                  <span className="on-primary absolute -right-2.5 -top-1.5 inline-flex min-w-4 items-center justify-center rounded-full bg-sf-primary px-1 text-[10px] font-medium tabular-nums text-sf-on-primary" aria-hidden="true">
+                  <span key={count} className="on-primary absolute right-1.5 top-0 inline-flex min-w-4 animate-pop items-center justify-center rounded-full bg-sf-primary px-1 text-[10px] font-bold leading-4 tabular-nums text-sf-on-primary" aria-hidden="true">
                     {count}
                   </span>
                 )}

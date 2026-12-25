@@ -89,8 +89,8 @@ export function WishlistToggle({ slug, productSlug, productName, loginHref, vari
   if (variant === "page") {
     return (
       <div className="flex flex-col gap-1">
-        <button type="button" onClick={toggle} disabled={busy} aria-pressed={on} data-testid="wishlist-toggle" className="inline-flex min-h-12 items-center justify-center gap-2 self-start rounded-sf border border-sf-border px-5 text-base font-medium text-sf-text hover:bg-sf-surface disabled:opacity-60">
-          <Icon name="wishlist" size="md" className={on ? "fill-current" : ""} />
+        <button type="button" onClick={toggle} disabled={busy} aria-pressed={on} data-testid="wishlist-toggle" className="inline-flex min-h-12 items-center justify-center gap-2 self-start rounded-full bg-sf-surface px-5 text-base font-semibold text-sf-text transition-transform duration-200 ease-spring active:scale-90 disabled:opacity-60 motion-reduce:transform-none">
+          <Icon key={String(on)} name="wishlist" size="md" className={on ? "animate-pop fill-current text-sf-primary" : ""} />
           {on ? "Saved to wishlist" : "Save to wishlist"}
         </button>
         <span aria-live="polite" className="text-sm text-sf-text">{error}</span>
@@ -106,9 +106,9 @@ export function WishlistToggle({ slug, productSlug, productName, loginHref, vari
       aria-label={label}
       title={error ?? label}
       data-testid="wishlist-heart"
-      className="absolute right-2 top-2 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full border border-sf-border bg-sf-bg/90 text-sf-text hover:bg-sf-surface disabled:opacity-60"
+      className="absolute right-2 top-2 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--sf-bg)_86%,transparent)] text-sf-primary transition-transform duration-200 ease-spring hover:scale-110 active:scale-75 disabled:opacity-60 motion-reduce:transform-none"
     >
-      <Icon name="wishlist" size="md" className={on ? "fill-current" : ""} />
+      <Icon key={String(on)} name="wishlist" size="md" className={on ? "animate-pop fill-current text-sf-primary" : ""} />
     </button>
   );
 }

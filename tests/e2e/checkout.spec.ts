@@ -314,4 +314,21 @@ test.describe.serial("checkout: publish an active store, buy with cash on delive
     await page.getByTestId("remove-line").click();
     await expect(page.getByTestId("cart-empty")).toBeVisible();
   });
+
+  test("quick add: the card button adds without leaving the listing, becomes a stepper and feeds the cart bar", async () => {
+    await page.goto(`/s/${slug}/shop`);
+    const card = page.getByTestId("product-card").filter({ hasText: "Cotton Kurta" });
+    await card.getByTestId("quick-add").click();
+    await expect(page).toHaveURL(new RegExp(`/s/${slug}/shop$`));
+    const stepper = card.getByTestId("quick-stepper");
+    await expect(stepper).toContainText("1");
+    await expect(page.getByTestId("cart-bar")).toContainText("₹2,499.00");
+    await stepper.getByRole("button", { name: "One more Cotton Kurta" }).click();
+    await expect(page.getByTestId("cart-bar")).toHaveAccessibleName("View cart, 2 items");
+    await expect(page.getByTestId("cart-bar")).toContainText("₹4,998.00"); // the server's subtotal, not browser arithmetic
+    await stepper.getByRole("button", { name: "One less Cotton Kurta" }).click();
+    await stepper.getByRole("button", { name: "Remove Cotton Kurta" }).click();
+    await expect(card.getByTestId("quick-add")).toBeVisible();
+    await expect(page.getByTestId("cart-bar")).toHaveCount(0);
+  });
 });

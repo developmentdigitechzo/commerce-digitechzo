@@ -162,10 +162,11 @@ export async function StorefrontRoute({ target, segments, sp }: { target: Storef
     }
     notFound();
   }
-  const ctx = sfContext(target);
+  const ctx: SfContext = { ...sfContext(target), quick: loaded.quick };
   const { view, theme, pages, design, hasBlog } = loaded;
-  const { href: _href, ...clientCtx } = ctx;
+  const { href: _href, quick: _quick, ...clientCtx } = ctx;
   void _href;
+  void _quick;
   const banner = target.preview ? (
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 bg-amber-100 px-4 py-2 text-xs text-amber-950" data-testid="preview-banner">
       <span>
@@ -223,7 +224,10 @@ export async function StorefrontRoute({ target, segments, sp }: { target: Storef
       design={design ? { pack: design.pack, config: design.config } : undefined}
       banner={banner}
       headerActions={chrome?.headerActions}
-      bottomBar={chrome?.bottomBar}
+      // Checkout is one task: no tabs, the "Place order" bar takes the bottom of the screen.
+      bottomBar={view.kind === "checkout" ? undefined : chrome?.bottomBar}
+      cartBar={view.kind === "home" || view.kind === "shop" || view.kind === "blog" || view.kind === "post" ? chrome?.cartBar : undefined}
+      calm={view.kind === "shop" || view.kind === "product" || view.kind === "cart" || view.kind === "checkout" || view.kind === "order"}
     >
       {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(jsonLd) }} />}
       {view.kind === "home" && (design?.data ? <DesignedHome ctx={ctx} pack={design.pack} config={design.config} data={design.data} storeName={target.store.name} /> : <HomeView ctx={ctx} theme={theme} view={view} />)}
