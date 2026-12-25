@@ -63,7 +63,7 @@ export function CartView({ ctx: base }: { ctx: SfClientContext }) {
           )}
         </div>
       )}
-      {!quote ? (
+      {!quote ? state.status !== "error" && (
         <div className="mt-6 flex flex-col gap-3" role="status" aria-label="Checking your cart">
           {lines.map((l) => (
             <div key={l.variantId} className="h-24 animate-pulse rounded-sf bg-sf-surface motion-reduce:animate-none" />

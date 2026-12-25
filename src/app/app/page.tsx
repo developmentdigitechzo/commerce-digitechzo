@@ -13,19 +13,19 @@ import { OverviewScoreboard, OverviewStreet } from "@/components/dashboard/overv
 import { BlockTitle, Shortcuts, TodoTickets, type Shortcut, type TodoItem } from "@/components/living/pieces";
 import { Helper } from "@/components/living/helper";
 import { Scene } from "@/components/art";
-import { parseRange, type RangeDays } from "@/lib/dashboard-range";
+import { parseRange } from "@/lib/dashboard-range";
 
 export const metadata = { title: "Overview" };
 
 export const dynamic = "force-dynamic";
 
 /** Real jobs only: saved order states, stock and payments of the shop in focus, plus stores that are not live yet. */
-function todos(stores: Store[], d: StoreDashboard | null, range: RangeDays): TodoItem[] {
+function todos(stores: Store[], d: StoreDashboard | null): TodoItem[] {
   const list: TodoItem[] = [];
   if (d) {
     const base = `/app/stores/${d.store.id}`;
-    const n = (s: string) => d.statusCounts.find((x) => x.status === s)?.count ?? 0;
-    const placed = `Orders from the last ${range} days`;
+    const n = (s: "placed" | "confirmed" | "packed") => d.openOrders?.[s] ?? 0;
+    const placed = "All open orders, whatever the date";
     if (n("placed") > 0) list.push({ key: "confirm", hue: "coral", icon: "orders", count: n("placed"), title: n("placed") === 1 ? "new order to confirm" : "new orders to confirm", hint: placed, href: `${base}/orders?status=placed`, cta: "Confirm now" });
     if (n("confirmed") > 0) list.push({ key: "pack", hue: "marigold", icon: "products", count: n("confirmed"), title: "ready to pack", hint: placed, href: `${base}/orders?status=confirmed`, cta: "Start packing" });
     if (n("packed") > 0) list.push({ key: "ship", hue: "sky", icon: "shipping", count: n("packed"), title: "packed, waiting to ship", hint: placed, href: `${base}/orders?status=packed`, cta: "Send them out" });
@@ -35,6 +35,8 @@ function todos(stores: Store[], d: StoreDashboard | null, range: RangeDays): Tod
     if (low > 0) list.push({ key: "low", hue: "marigold", icon: "inventory", count: low, title: "running low", hint: "Refill before they sell out", href: `${base}/dashboard#stock`, cta: "See which" });
     const cod = d.openPayments?.payOnDelivery ?? 0;
     if (cod > 0) list.push({ key: "collect", hue: "green", icon: "billing", count: cod, title: cod === 1 ? "payment to collect" : "payments to collect", hint: "Pay on delivery, not collected yet", href: `${base}/dashboard#payments`, cta: "Open payments" });
+    const unpaid = d.openPayments?.awaitingPayment ?? 0;
+    if (unpaid > 0) list.push({ key: "unpaid", hue: "coral", icon: "billing", count: unpaid, title: unpaid === 1 ? "order not paid yet" : "orders not paid yet", hint: "Waiting for the customer's online payment", href: `${base}/dashboard#payments`, cta: "Open payments" });
   }
   for (const s of stores) {
     if (s.status === "draft") list.push({ key: s.id, hue: "violet", icon: "stores", title: s.name, hint: "Finish setup to publish", href: `/app/stores/${s.id}`, cta: "Continue setup" });
@@ -69,7 +71,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
   const native = stores.filter((s) => s.mode === "native");
   const focus = native.find((s) => s.id === session.activeStoreId) ?? native.find((s) => s.status === "active") ?? native[0] ?? null;
   const [overview, dash] = await Promise.all([getTenantOverview(db, ctx, { range }), focus ? getStoreDashboard(db, ctx, focus.id, { range }) : null]);
-  const jobs = todos(stores, dash, range);
+  const jobs = todos(stores, dash);
   const tiles = focus ? shortcuts(ctx, focus) : [];
   const firstName = session.user.name.trim().split(/\s+/)[0];
 
@@ -100,7 +102,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
             <Scene name="shop" className="w-28 shrink-0" />
             <div>
               <p className="font-bold text-navy-900">All clear</p>
-              <p className="text-sm text-graphite-700">{focus ? "No open orders in this range, no low stock and nothing left to collect." : "Every store is live or connected."}</p>
+              <p className="text-sm text-graphite-700">{focus ? "No open orders, no low stock and nothing left to collect." : "Every store is live or connected."}</p>
             </div>
           </div>
         )}

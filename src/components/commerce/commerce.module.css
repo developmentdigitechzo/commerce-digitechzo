@@ -120,7 +120,7 @@
     transform: translateY(-20px) rotate(0);
   }
   15% {
-    opacity: 1;
+    opacity: 0.45;
   }
   100% {
     opacity: 0;

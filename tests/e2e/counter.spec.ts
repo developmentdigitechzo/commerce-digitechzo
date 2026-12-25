@@ -101,6 +101,45 @@ test.describe.serial("counter billing, stock audit, day close", () => {
     await expect(page.getByTestId("recent-bills")).toContainText("Cash");
   });
 
+  test("back-to-back scans are all added, an unknown code is reported, and a lost connection keeps the bill", async () => {
+    await page.goto(`${storeUrl}/counter`);
+    const box = page.getByTestId("counter-search");
+    await box.focus();
+    // A scanner types and presses Enter without waiting for the screen. Part names force a lookup for each scan.
+    for (const scan of ["Linen", "NOPE-9", "Canvas"]) {
+      await page.keyboard.type(scan);
+      await page.keyboard.press("Enter");
+    }
+    await expect(page.getByTestId("bill-line")).toHaveCount(2);
+    await expect(page.getByTestId("scan-missed")).toContainText("NOPE-9");
+    await expect(page.getByTestId("counter-total")).toContainText("1,250.00");
+    await page.getByTestId("scan-missed").getByRole("button", { name: "OK" }).click();
+    await expect(page.getByTestId("scan-missed")).toHaveCount(0);
+
+    await context.setOffline(true);
+    await page.getByRole("button", { name: /More Canvas Bag/ }).click();
+    await expect(page.getByTestId("counter-total")).toContainText("No connection");
+    await expect(page.getByTestId("bill-line")).toHaveCount(2);
+    await context.setOffline(false);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByTestId("counter-total")).toContainText("1,500.00");
+  });
+
+  test("a full bill on a short computer screen keeps the total and the button in sight", async ({}, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "the pinned total is a desktop layout");
+    const before = page.viewportSize()!;
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto(`${storeUrl}/counter`);
+    await page.getByTestId("counter-result-LS-1").click();
+    await page.getByTestId("counter-result-CB-1").click();
+    await expect(page.getByTestId("counter-total")).toContainText("1,250.00");
+    await expect(page.getByTestId("counter-total")).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId("tender-cash")).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId("complete-bill")).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId("bill-line").last()).toBeInViewport({ ratio: 0.5 });
+    await page.setViewportSize(before);
+  });
+
   test("stock audit: count, review the variance, apply once", async ({}, testInfo) => {
     await page.goto(`${storeUrl}/stock-audit`);
     await page.getByLabel("Name (optional)").fill("Shelf count");
@@ -108,8 +147,16 @@ test.describe.serial("counter billing, stock audit, day close", () => {
     await expect(page).toHaveURL(/\/stock-audit\/[0-9a-f-]{36}$/);
     await page.getByRole("button", { name: "Start counting" }).click();
     await expect(page.getByTestId("count-LS-1")).toBeVisible();
-    await page.getByTestId("count-LS-1").fill("7");
+    // A box that is not a whole number is named, marked and focused; nothing is saved.
+    await page.getByTestId("count-LS-1").fill("7x");
     await page.getByTestId("count-CB-1").fill("4");
+    await page.getByRole("button", { name: "Save counts" }).click();
+    await expect(page.getByTestId("count-problem")).toContainText("1 box needs");
+    await expect(page.getByTestId("count-LS-1")).toBeFocused();
+    await expect(page.getByTestId("count-LS-1")).toHaveValue("7x");
+    await expect(page.getByTestId("count-CB-1")).toHaveValue("4");
+    await page.getByTestId("count-LS-1").fill("7");
+    await expect(page.getByTestId("count-problem")).toHaveCount(0);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/audit-count-${testInfo.project.name}.png`, fullPage: true });
     await page.getByRole("button", { name: "Save counts" }).click();
     await expect(page.getByText("Saved 2 counts.")).toBeVisible();

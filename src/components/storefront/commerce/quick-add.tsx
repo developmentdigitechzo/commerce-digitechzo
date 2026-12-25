@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type MouseEvent } from "react";
 import { Icon } from "@/components/icons";
 import { MAX_CART_QUANTITY, addToCart, removeFromCart, setCartQuantity, useCart } from "@/lib/cart-storage";
 import { formatMinor } from "@/lib/money";
@@ -11,7 +11,7 @@ import { flyToCart } from "./fly";
 type Option = QuickBuy["options"][number];
 const cap = (o: Option) => Math.max(1, Math.min(o.left ?? MAX_CART_QUANTITY, MAX_CART_QUANTITY));
 
-const pill = "inline-flex h-11 items-center justify-center rounded-full border-2 border-sf-primary shadow-e2 transition-transform duration-200 ease-spring active:scale-90 motion-reduce:transition-none";
+const pill = "inline-flex h-12 items-center justify-center rounded-full border-2 border-sf-primary shadow-e2 transition-transform duration-200 ease-spring active:scale-90 motion-reduce:transition-none";
 
 /**
  * "Add" on a product card. One sellable option: it goes straight into the cart and the button becomes a stepper.
@@ -102,17 +102,25 @@ function Stepper({ slug, option, name, onNote }: { slug: string; option: Option;
   const qty = lines.find((l) => l.variantId === option.id)?.quantity ?? 0;
   const max = cap(option);
   const group = useRef<HTMLSpanElement>(null);
+  // "Add" and the stepper trade places under the finger: the second tap of a double tap must do nothing.
+  const swappedAt = useRef(-1000);
+  const tooSoon = (e: { timeStamp: number }) => e.timeStamp - swappedAt.current < 400;
 
-  const add = (el: Element) => {
+  const add = (e: MouseEvent<HTMLButtonElement>) => {
+    if (tooSoon(e)) return;
+    if (qty === 0) swappedAt.current = e.timeStamp;
+    const el = e.currentTarget;
     const r = addToCart(slug, option.id, 1);
     onNote(r.ok ? null : r.message);
     if (r.ok) flyToCart(el);
     // The button that was tapped is replaced by the stepper: keep keyboard users in the same place.
     if (r.ok && qty === 0) requestAnimationFrame(() => group.current?.querySelector<HTMLButtonElement>("[data-plus]")?.focus({ preventScroll: true }));
   };
-  const minus = () => {
+  const minus = (e: MouseEvent<HTMLButtonElement>) => {
+    if (tooSoon(e)) return;
     onNote(null);
     if (qty > 1) return setCartQuantity(slug, option.id, qty - 1);
+    swappedAt.current = e.timeStamp;
     removeFromCart(slug, option.id);
     requestAnimationFrame(() => group.current?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true }));
   };
@@ -120,19 +128,19 @@ function Stepper({ slug, option, name, onNote }: { slug: string; option: Option;
   return (
     <span ref={group} className="inline-flex shrink-0">
       {qty === 0 ? (
-        <button type="button" onClick={(e) => add(e.currentTarget)} data-testid="quick-add" aria-label={`Add ${name} to the cart`} className={`${pill} gap-1 bg-sf-bg pl-3 pr-4 text-sm font-bold text-sf-primary hover:bg-sf-primary hover:text-sf-on-primary`}>
+        <button type="button" onClick={add} data-testid="quick-add" aria-label={`Add ${name} to the cart`} className={`${pill} gap-1 bg-sf-bg pl-3 pr-4 text-sm font-bold text-sf-primary hover:bg-sf-primary hover:text-sf-on-primary`}>
           <Icon name="add" size="sm" /> Add
         </button>
       ) : (
-        <span role="group" aria-label={`${name}: quantity in cart`} data-testid="quick-stepper" className={`${pill} on-primary animate-pop overflow-hidden bg-sf-primary text-sf-on-primary active:scale-100`}>
-          <button type="button" onClick={minus} aria-label={qty > 1 ? `One less ${name}` : `Remove ${name}`} className="inline-flex h-full w-11 items-center justify-center text-xl leading-none transition-transform active:scale-75">−</button>
+        <span role="group" aria-label={`${name}: quantity in cart`} data-testid="quick-stepper" className={`${pill} on-primary animate-pop bg-sf-primary text-sf-on-primary active:scale-100`}>
+          <button type="button" onClick={minus} aria-label={qty > 1 ? `One less ${name}` : `Remove ${name}`} className="inline-flex h-full w-11 rounded-full items-center justify-center text-xl leading-none transition-transform focus-visible:[outline-offset:-4px] active:scale-75">−</button>
           <span key={qty} aria-live="polite" className="min-w-5 animate-pop text-center text-sm font-bold tabular-nums">{qty}</span>
           <button
             type="button"
             data-plus
-            onClick={(e) => (qty >= max ? onNote(option.left ? `That is all the store has: ${option.left}.` : `The most you can buy is ${max}.`) : add(e.currentTarget))}
+            onClick={(e) => (qty >= max ? onNote(option.left ? `That is all the store has: ${option.left}.` : `The most you can buy is ${max}.`) : add(e))}
             aria-label={`One more ${name}`}
-            className="inline-flex h-full w-11 items-center justify-center text-xl leading-none transition-transform active:scale-75"
+            className="inline-flex h-full w-11 rounded-full items-center justify-center text-xl leading-none transition-transform focus-visible:[outline-offset:-4px] active:scale-75"
           >
             +
           </button>

@@ -16,6 +16,7 @@ import { SfField, SfInput, sfInput } from "./fields";
 import { QuoteTotals } from "./money-summary";
 import { ProductArt } from "../product-art";
 import { useQuote } from "./use-quote";
+import { focusFirstError } from "@/components/focus-first-error";
 
 type Fields = Record<string, string>;
 
@@ -63,6 +64,15 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
   const [notice, setNotice] = useState<string | null>(null);
   const [errors, setErrors] = useState<Fields>({});
   const submitting = useRef(false);
+  const pageRef = useRef<HTMLElement>(null);
+  const noticeRef = useRef<HTMLDivElement>(null);
+  // The button is always in reach on a phone, so the reason it refused must come into view too.
+  useEffect(() => {
+    if (Object.keys(errors).length > 0) focusFirstError(pageRef.current);
+  }, [errors]);
+  useEffect(() => {
+    if (notice) noticeRef.current?.scrollIntoView({ block: "center" });
+  }, [notice]);
   /** Which steps look complete, only to tick their number. The server alone decides whether an order is valid. */
   const [filled, setFilled] = useState({ details: false, address: false });
   const trackFilled = useCallback((form: HTMLFormElement | null) => {
@@ -96,7 +106,10 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
   const quote = state.status === "ready" || state.status === "loading" || state.status === "error" ? state.quote : null;
   if (!quote) {
     return state.status === "error" ? (
-      <p role="alert" className="text-sf-text" data-testid="checkout-error">{state.message}</p>
+      <div role="alert" className="rounded-sf border border-sf-border bg-sf-surface px-4 py-3 text-sf-text" data-testid="checkout-error">
+        <p>{state.message}</p>
+        {state.code !== "unavailable" && <button type="button" onClick={refresh} className="mt-2 inline-flex min-h-11 items-center font-medium underline">Try again</button>}
+      </div>
     ) : (
       <div className="h-40 animate-pulse rounded-sf bg-sf-surface motion-reduce:animate-none" role="status" aria-label="Checking your cart" />
     );
@@ -169,12 +182,12 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
 
   const e = (k: string) => errors[k];
   return (
-    <section aria-labelledby="checkout-title" data-testid="checkout-page">
+    <section ref={pageRef} aria-labelledby="checkout-title" data-testid="checkout-page">
       <PageTitle id="checkout-title">Checkout</PageTitle>
-      <div className="mt-5 grid gap-6 lg:grid-cols-[1fr_22rem] lg:items-start">
+      <div className="mt-5 grid gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
         <form ref={trackFilled} onSubmit={onSubmit} onInput={(ev) => trackFilled(ev.currentTarget)} onChange={(ev) => trackFilled(ev.currentTarget)} noValidate className="flex min-w-0 flex-col gap-4 sm:gap-5" aria-describedby={message ? "checkout-message" : undefined}>
           {notice && (
-            <div role="alert" className="rounded-sf border border-sf-border bg-sf-surface px-4 py-3 text-sm text-sf-text" data-testid="checkout-notice">
+            <div ref={noticeRef} role="alert" className="rounded-sf border border-sf-border bg-sf-surface px-4 py-3 text-sm text-sf-text" data-testid="checkout-notice">
               {notice}{" "}
               <Link href={ctx.href("/cart")} className="font-medium underline">Review cart</Link>
             </div>
@@ -338,12 +351,12 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
             {e("paymentMethod") && <p role="alert" className="text-xs font-medium text-sf-text">! {e("paymentMethod")}</p>}
           </fieldset>
 
-          {message && (
-            <p id="checkout-message" role="alert" className="rounded-sf border border-sf-border bg-sf-surface px-4 py-3 text-sm text-sf-text" data-testid="checkout-message">
-              {message}
-            </p>
-          )}
           <div className="z-20 max-lg:sticky max-lg:bottom-0 max-lg:-mx-4 max-lg:rounded-t-[1.5rem] max-lg:bg-sf-bg max-lg:px-4 max-lg:pb-[calc(.75rem+env(safe-area-inset-bottom))] max-lg:pt-3 max-lg:shadow-[0_-14px_28px_-18px_rgb(0_0_0/.35)]">
+            {message && (
+              <p id="checkout-message" role="alert" className="mb-3 animate-rise-in rounded-sf border border-sf-border bg-sf-surface px-4 py-3 text-sm font-medium text-sf-text" data-testid="checkout-message">
+                {message}
+              </p>
+            )}
             <button
               type="submit"
               // Not disabled while the total refreshes (a click in that half second would do nothing): the
@@ -360,7 +373,7 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
           </div>
         </form>
 
-        <aside className="rounded-[calc(var(--sf-radius)*1.2)] bg-sf-surface p-5 lg:sticky lg:top-24" aria-labelledby="co-summary">
+        <aside className="min-w-0 rounded-[calc(var(--sf-radius)*1.2)] bg-sf-surface p-5 lg:sticky lg:top-24" aria-labelledby="co-summary">
           <h2 id="co-summary" className="font-sf-display text-xl text-sf-text">Order summary</h2>
           <ul className="mt-4 flex flex-col gap-3 text-sm" data-testid="checkout-lines">
             {quote.lines.map((l) => (

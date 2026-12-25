@@ -30,8 +30,8 @@ export default async function CounterPage({ params }: { params: Promise<{ storeI
       <PageHeader
         breadcrumb={crumbs}
         title="Counter billing"
-        description="Bill a customer at the shop counter. It uses the same prices, tax, discount codes and stock as your online store."
-        actions={
+        // Beside the title, not under it: on a laptop every row up here is taken from the bill below.
+        meta={
           <>
             {can(ctx.role, "stock.audit") && <ButtonLink href={`/app/stores/${store.id}/stock-audit`} variant="secondary">Stock count</ButtonLink>}
             <ButtonLink href={`/app/stores/${store.id}/day-close`} variant="secondary">Day close</ButtonLink>

@@ -170,6 +170,8 @@ export interface StoreDashboard {
   orderBuckets: OrderBuckets | null;
   statusCounts: { status: OrderStatus; count: number }[];
   openPayments: OpenPayments | null;
+  /** Orders still to be worked on, whatever their date (the range only shapes the charts). */
+  openOrders: { placed: number; confirmed: number; packed: number } | null;
   stock: { out: number; low: number; items: StockItem[] } | null;
   topProducts: TopProduct[] | null;
   recentOrders: RecentOrder[];
@@ -198,7 +200,7 @@ export async function getStoreDashboard(
   const financial = can(ctx.role, "analytics.read");
   const base: StoreDashboard = {
     store, now, range, financial, ordersAvailable: store.mode === "native", hasAnyOrders: false, orderBuckets: null,
-    statusCounts: [], openPayments: null, stock: null, topProducts: null, recentOrders: [], eventHealth: null, checklist: null,
+    statusCounts: [], openPayments: null, openOrders: null, stock: null, topProducts: null, recentOrders: [], eventHealth: null, checklist: null,
   };
   if (store.mode === "native") return { ...base, ...(await nativeParts(db, ctx, store, range, now, financial)) };
   return { ...base, ...(await connectedParts(db, ctx, store, range, now)) };
@@ -216,8 +218,9 @@ async function nativeParts(db: Db, ctx: TenantContext, store: Store, range: Rang
   const rangeStart = dayWindow(now, store.timezone, range).startUtc;
   const inRange = and(scope, gte(orders.placedAt, rangeStart), lt(orders.placedAt, w.endUtc));
 
-  const [statusRows, openRows, stockRows, stockCounts, topRows, recentRows] = await Promise.all([
+  const [statusRows, workRows, openRows, stockRows, stockCounts, topRows, recentRows] = await Promise.all([
     db.select({ status: orders.status, n: count() }).from(orders).where(inRange).groupBy(orders.status),
+    db.select({ status: orders.status, n: count() }).from(orders).where(and(scope, inArray(orders.status, ["placed", "confirmed", "packed"]))).groupBy(orders.status),
     db
       .select({ pay: orders.paymentStatus, currency: orders.currency, n: count(), sum: sql<string>`coalesce(sum(${orders.totalMinor}), 0)` })
       .from(orders)
@@ -270,12 +273,14 @@ async function nativeParts(db: Db, ctx: TenantContext, store: Store, range: Rang
     awaitingPayment: openRows.filter((r) => r.pay === "awaiting_payment").reduce((s, r) => s + Number(r.n), 0),
     outstandingByCurrency: financial ? sumByCurrency(openRows.map((r) => ({ currency: r.currency, minor: Number(r.sum) }))) : null,
   };
+  const waiting = (s: OrderStatus) => Number(workRows.find((r) => r.status === s)?.n ?? 0);
   return {
     ordersAvailable: true,
     hasAnyOrders: anyOrder.length > 0,
     orderBuckets,
     statusCounts: statusRows.map((r) => ({ status: r.status, count: Number(r.n) })),
     openPayments,
+    openOrders: { placed: waiting("placed"), confirmed: waiting("confirmed"), packed: waiting("packed") },
     stock: { out: Number(stockCounts[0]?.out ?? 0), low: Number(stockCounts[0]?.low ?? 0), items },
     topProducts: topRows ? topRows.map((r) => ({ productId: r.productId, name: r.name ?? "Product", units: Number(r.units) })) : null,
     recentOrders: recentRows.map((r) => ({ ...r, totalMinor: financial ? r.totalMinor : null })),

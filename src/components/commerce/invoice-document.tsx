@@ -94,7 +94,7 @@ export function InvoiceDocument({ invoice: v, backHref }: { invoice: InvoiceView
           </thead>
           <tbody>
             {v.items.map((i, n) => (
-              <tr key={n} className="border-b border-neutral-300 align-top">
+              <tr key={n} className="break-inside-avoid border-b border-neutral-300 align-top">
                 <td className="py-2 pr-2">
                   {i.productName}
                   {i.variantTitle && i.variantTitle.toLowerCase() !== "default" ? ` (${i.variantTitle})` : ""}
@@ -114,6 +114,7 @@ export function InvoiceDocument({ invoice: v, backHref }: { invoice: InvoiceView
         </table>
       </div>
 
+      <div className="break-inside-avoid">
       <dl className="ml-auto mt-4 flex max-w-xs flex-col gap-1" data-testid="invoice-totals">
         <Row label="Subtotal" value={formatMinor(v.subtotalMinor, c)} />
         {v.discountMinor > 0 && <Row label={v.discountCode ? `Discount (${v.discountCode})` : "Discount"} value={`− ${formatMinor(v.discountMinor, c)}`} testId="invoice-discount" />}
@@ -137,6 +138,7 @@ export function InvoiceDocument({ invoice: v, backHref }: { invoice: InvoiceView
         </p>
       )}
       <p className="mt-2 text-xs text-neutral-600">Tax rates and seller details are set by the seller, who is responsible for them.</p>
+      </div>
       </div>
       </div>
     </div>

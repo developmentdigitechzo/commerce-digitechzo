@@ -331,4 +331,33 @@ test.describe.serial("checkout: publish an active store, buy with cash on delive
     await expect(card.getByTestId("quick-add")).toBeVisible();
     await expect(page.getByTestId("cart-bar")).toHaveCount(0);
   });
+
+  test("a double tap on Add leaves one item in the cart", async () => {
+    await page.goto(`/s/${slug}/shop`);
+    const card = page.getByTestId("product-card").filter({ hasText: "Cotton Kurta" });
+    await card.getByTestId("quick-add").dblclick();
+    await expect(card.getByTestId("quick-stepper")).toContainText("1");
+    await expect(page.getByTestId("cart-bar")).toHaveAccessibleName("View cart, 1 item");
+  });
+
+  test("a refused or unsent order says so where the shopper is looking, and keeps what was typed", async ({}, testInfo) => {
+    await page.goto(`/s/${slug}/checkout`);
+    await page.getByLabel("Email").fill("asha@example.test");
+    await page.getByLabel("State").selectOption("TN");
+    await page.getByLabel("Postal code").fill("625001");
+    await expect(page.getByTestId("place-order")).toBeEnabled();
+    await page.getByTestId("place-order").click();
+    // The first wrong field is focused and in view with its own error; on a phone the button bar repeats it.
+    if (testInfo.project.name === "mobile") await expect(page.getByTestId("checkout-message")).toBeInViewport({ ratio: 1 });
+    await expect(page.locator("#name-error")).toBeInViewport({ ratio: 1 });
+    await expect(page.getByLabel("Full name")).toBeFocused();
+    await expect(page.getByLabel("Full name")).toBeInViewport({ ratio: 1 });
+
+    await context.setOffline(true);
+    await page.getByTestId("place-order").click();
+    await expect(page.getByTestId("checkout-message")).toContainText("could not reach the store");
+    await expect(page.getByTestId("checkout-message")).toBeInViewport({ ratio: 1 });
+    await context.setOffline(false);
+    await expect(page.getByLabel("Email")).toHaveValue("asha@example.test");
+  });
 });

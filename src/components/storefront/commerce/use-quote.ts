@@ -39,6 +39,8 @@ export function useQuote(slug: string, lines: CartLine[], options: QuoteRequestO
       if (cancelled) return; // a newer request superseded this one
       setAnswer({ key: current, res });
       if (res.ok) setLastQuote(res.data);
+    }).catch(() => {
+      if (!cancelled) setAnswer({ key: current, res: { ok: false, code: "network", message: "We could not reach the store to check your cart. Your items are safe. Check your connection and try again." } });
     });
     return () => {
       cancelled = true;

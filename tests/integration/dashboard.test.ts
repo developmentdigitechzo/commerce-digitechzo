@@ -89,6 +89,8 @@ describe("store dashboard: aggregates match seeded orders exactly", () => {
     expect(d.hasAnyOrders).toBe(true);
     // Open payments: 3 COD still to collect in the store (placed, not cancelled, not paid): early, yesterday, 10d, 40d = 4
     expect(d.openPayments!.payOnDelivery).toBe(4);
+    // Work still open counts whatever its date: the 40-day-old order is outside the range but not finished.
+    expect(d.openOrders).toEqual({ placed: 4, confirmed: 0, packed: 0 });
     expect(d.openPayments!.outstandingByCurrency).toHaveLength(1);
   });
 
