@@ -3,13 +3,14 @@
 import { useActionState } from "react";
 import { createCategoryAction } from "@/server/actions/catalogue";
 import { Alert, Input } from "@/components/ui";
+import { Fold } from "@/components/commerce/pieces";
 import { SubmitButton } from "@/components/submit-button";
 
 export function CategoryForm({ storeId }: { storeId: string }) {
   const [state, action] = useActionState(createCategoryAction, { ok: false });
   const fe = state.fieldErrors ?? {};
   return (
-    <form key={`${state.ok}|${state.message ?? ""}`} action={action} className="mt-4 flex flex-col gap-2 border-t border-graphite-200 pt-4 sm:max-w-md" noValidate>
+    <form key={`${state.ok}|${state.message ?? ""}`} action={action} className="mt-4 flex flex-col gap-2 sm:max-w-lg" noValidate>
       <input type="hidden" name="storeId" value={storeId} />
       <label htmlFor="category-name" className="text-sm font-medium text-graphite-900">New category</label>
       <div className="flex gap-2">
@@ -18,9 +19,8 @@ export function CategoryForm({ storeId }: { storeId: string }) {
         </div>
         <SubmitButton variant="secondary" pendingLabel="Adding…">Add</SubmitButton>
       </div>
-      <details className="text-sm">
-        <summary className="inline-flex min-h-11 cursor-pointer items-center text-graphite-700 md:min-h-8">Tax details for this category (optional)</summary>
-        <div className="mt-1 grid gap-2 sm:grid-cols-2">
+      <Fold summary="Tax details for this category (optional)" icon="billing" className="text-sm">
+        <div className="grid gap-2 sm:grid-cols-2">
           <div>
             <label htmlFor="category-hsn" className="text-sm font-medium text-graphite-900">HSN code</label>
             <Input name="hsnCode" id="category-hsn" inputMode="numeric" maxLength={8} defaultValue={state.ok ? "" : state.values?.hsnCode} invalid={!!fe.hsnCode} />
@@ -33,7 +33,7 @@ export function CategoryForm({ storeId }: { storeId: string }) {
           </div>
         </div>
         <p className="mt-1 text-xs text-graphite-500">Used for products in this category that have no rate of their own.</p>
-      </details>
+      </Fold>
       {(fe.name || fe.slug) && <p className="text-xs font-medium text-danger-700" role="alert">{fe.name ?? fe.slug}</p>}
       {state.message && (!state.ok ? <Alert>{state.message}</Alert> : <Alert tone="success">{state.message}</Alert>)}
     </form>

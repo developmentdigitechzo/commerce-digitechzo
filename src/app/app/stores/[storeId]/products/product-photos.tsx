@@ -7,6 +7,8 @@ import { Alert, Button, Select, cx, inputClass } from "@/components/ui";
 import { attachProductImageAction, changeProductImageAction, saveSizeGuideAction } from "@/server/actions/studio";
 import type { ProductImageChange, ProductImageView } from "@/server/modules/media";
 import { MEDIA_KIND_LABEL } from "@/lib/media-labels";
+import { Icon } from "@/components/icons";
+import { Fold } from "@/components/commerce/pieces";
 
 interface PhotosProps {
   storeId: string;
@@ -58,24 +60,25 @@ export function ProductPhotos({ storeId, productId, images, variants, canEdit, m
       {images.length === 0 ? (
         <p className="text-sm text-graphite-700" data-testid="no-photos">No photos yet. Shoppers see a plain name tile until you add one.</p>
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="stagger grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
           {images.map((img, i) => (
-            <li key={img.id} className="flex flex-col gap-2 rounded-md border border-graphite-200 p-3" data-testid="product-photo">
+            <li key={img.id} className={cx("flex min-w-0 flex-col gap-2", img.isPrimary && "col-span-2 xl:col-span-1")} data-testid="product-photo">
               <div className="relative">
-                <img src={img.media.previewUrl} alt={img.altText || "Product photo without a description"} width={img.media.width} height={img.media.height} loading="lazy" className="aspect-square w-full rounded bg-graphite-100 object-contain" />
-                <span className="absolute left-2 top-2 rounded bg-white/90 px-1.5 py-0.5 text-xs font-medium text-graphite-900">{MEDIA_KIND_LABEL[img.media.kind]}</span>
-                {img.isPrimary && <span className="absolute right-2 top-2 rounded bg-navy-900 px-1.5 py-0.5 text-xs font-medium text-white" data-testid="main-photo">Main photo</span>}
+                <img src={img.media.previewUrl} alt={img.altText || "Product photo without a description"} width={img.media.width} height={img.media.height} loading="lazy" className={cx("w-full rounded-[1.25rem] bg-graphite-100 object-contain", img.isPrimary ? "aspect-[4/3] xl:aspect-square" : "aspect-square")} />
+                <span className="absolute left-2 top-2 rounded-full bg-white/95 px-2.5 py-0.5 text-xs font-medium text-graphite-900">{MEDIA_KIND_LABEL[img.media.kind]}</span>
+                {img.isPrimary && <span className="absolute right-2 top-2 inline-flex animate-pop items-center gap-1 rounded-full bg-navy-900 px-2.5 py-0.5 text-xs font-semibold text-white" data-testid="main-photo"><Icon name="star" size="sm" /> Main photo</span>}
               </div>
               {canEdit ? (
-                <>
+                <Fold summary={`Edit photo ${i + 1}`} icon="settings">
+                  <div className="flex flex-col gap-2">
                   <form
-                    className="flex gap-2"
+                    className="flex flex-wrap gap-2"
                     onSubmit={(e) => {
                       e.preventDefault();
                       change(img.id, { op: "alt", altText: String(new FormData(e.currentTarget).get("alt") ?? "") });
                     }}
                   >
-                    <input name="alt" defaultValue={img.altText} maxLength={160} aria-label={`Description of photo ${i + 1}`} placeholder="Describe the photo" className={cx(inputClass(), "min-w-0 flex-1")} />
+                    <input name="alt" defaultValue={img.altText} maxLength={160} aria-label={`Description of photo ${i + 1}`} placeholder="Describe the photo" className={cx(inputClass(), "min-w-24 flex-1")} />
                     <Button type="submit" variant="secondary" size="sm" disabled={disabled}>Save</Button>
                   </form>
                   {variants.length > 0 && (
@@ -90,7 +93,8 @@ export function ProductPhotos({ storeId, productId, images, variants, canEdit, m
                     <Button variant="ghost" size="sm" disabled={disabled || i === images.length - 1} onClick={() => change(img.id, { op: "move", direction: "down" })} aria-label={`Move photo ${i + 1} later`}>Later</Button>
                     <Button variant="ghost" size="sm" disabled={disabled} onClick={() => window.confirm("Remove this photo from the product?") && change(img.id, { op: "remove" })} aria-label={`Remove photo ${i + 1}`}>Remove</Button>
                   </div>
-                </>
+                  </div>
+                </Fold>
               ) : (
                 <p className="text-xs text-graphite-700">{img.altText || "No description"}</p>
               )}
@@ -104,15 +108,24 @@ export function ProductPhotos({ storeId, productId, images, variants, canEdit, m
         </p>
       )}
       {canEdit && images.length < maxImages && (
-        <div className="flex flex-wrap gap-3">
-          <label className={cx("relative inline-flex min-h-11 cursor-pointer items-center rounded-md bg-navy-900 px-4 text-sm font-medium text-white focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-600", disabled && "pointer-events-none opacity-60")}>
-            {busy ? "Uploading…" : "Take a photo"}
-            <input type="file" accept="image/*" capture="environment" className="absolute inset-0 cursor-pointer opacity-0" disabled={disabled} onChange={(e) => void onFile(e.target.files?.[0])} />
-          </label>
-          <label className={cx("relative inline-flex min-h-11 cursor-pointer items-center rounded-md border border-graphite-300 bg-white px-4 text-sm font-medium text-graphite-900 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-600", disabled && "pointer-events-none opacity-60")}>
-            Choose a photo
-            <input type="file" accept="image/jpeg,image/png,image/webp" className="absolute inset-0 cursor-pointer opacity-0" disabled={disabled} onChange={(e) => void onFile(e.target.files?.[0])} data-testid="product-photo-input" />
-          </label>
+        <div className="grid grid-cols-2 gap-3">
+          {[
+            { label: busy ? "Uploading…" : "Take a photo", icon: "add" as const, camera: true },
+            { label: "Choose a photo", icon: "preview" as const, camera: false },
+          ].map((o) => (
+            <label
+              key={o.label}
+              className={cx(
+                "relative flex min-h-24 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[1.25rem] border-2 border-dashed px-3 text-center text-sm font-semibold transition-transform duration-200 ease-spring focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-600 hover:-translate-y-0.5 active:scale-[0.97]",
+                o.camera ? "border-transparent bg-navy-900 text-white" : "border-hue bg-hue-soft text-hue-ink",
+                disabled && "pointer-events-none opacity-60",
+              )}
+            >
+              <Icon name={o.icon} size="lg" className={busy && o.camera ? "animate-spin" : undefined} />
+              {o.label}
+              <input type="file" accept={o.camera ? "image/*" : "image/jpeg,image/png,image/webp"} capture={o.camera ? "environment" : undefined} className="absolute inset-0 cursor-pointer opacity-0" disabled={disabled} onChange={(e) => void onFile(e.target.files?.[0])} data-testid={o.camera ? undefined : "product-photo-input"} />
+            </label>
+          ))}
         </div>
       )}
     </div>

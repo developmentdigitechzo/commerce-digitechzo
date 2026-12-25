@@ -5,7 +5,7 @@ import { can } from "@/server/tenancy/permissions";
 import { getStore } from "@/server/modules/stores";
 import { listCategories } from "@/server/modules/catalogue";
 import { isDomainError } from "@/server/modules/errors";
-import { Card, PageHeader, Breadcrumb } from "@/components/ui";
+import { ButtonLink, PageHeader } from "@/components/ui";
 import { ProductForm } from "../product-form";
 
 export const metadata = { title: "New product" };
@@ -22,16 +22,21 @@ export default async function NewProductPage({ params }: { params: Promise<{ sto
   const categories = await listCategories(db, ctx, store.id);
   return (
     <>
-      <Breadcrumb items={[{ label: "Stores", href: "/app/stores" }, { label: store.name, href: `/app/stores/${store.id}` }, { label: "Products", href: `/app/stores/${store.id}/products` }, { label: "New" }]} />
-      <PageHeader title="New product" description="Create the product first, then add variants and opening stock." />
-      <Card className="max-w-2xl p-5">
+      <PageHeader
+        breadcrumb={[{ label: "Stores", href: "/app/stores" }, { label: store.name, href: `/app/stores/${store.id}` }, { label: "Products", href: `/app/stores/${store.id}/products` }, { label: "New" }]}
+        title="New product"
+        description="Create the product first, then add variants and opening stock."
+        actions={can(ctx.role, "media.manage") && can(ctx.role, "creative.use") ? <ButtonLink href={`/app/stores/${store.id}/products/studio`} variant="secondary">Start with a photo instead</ButtonLink> : undefined}
+      />
+      <div className="hue-marigold rounded-[var(--radius-card)] border border-graphite-200 bg-white p-4 shadow-e1 sm:p-6">
         <ProductForm
           storeId={store.id}
           currency={store.currency ?? ""}
           categories={categories.map((c) => ({ id: c.id, name: c.name }))}
+          preview
           defaults={{ name: "", slug: "", description: "", status: "draft", price: "", categoryId: "" }}
         />
-      </Card>
+      </div>
     </>
   );
 }
