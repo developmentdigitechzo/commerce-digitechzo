@@ -106,7 +106,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ st
             <StatusBadge meta={paymentStatusMeta[order.paymentStatus]} />
           </span>
         }
-        description={`Placed ${formatDateTime(order.placedAt, store.timezone)} · ${paymentMethodLabel[order.paymentMethod]}${order.source === "manual" ? " · Entered by your team" : ""}`}
+        description={`Placed ${formatDateTime(order.placedAt, store.timezone)} · ${paymentMethodLabel[order.paymentMethod]}${order.source === "manual" ? " · Entered by your team" : order.source === "counter" ? " · Counter sale" : ""}`}
         actions={
           <ButtonLink href={`/app/stores/${store.id}/orders/${order.id}/invoice`} variant="secondary">
             <span data-testid="merchant-invoice-link">{order.invoiceNumber ? `Invoice #${order.invoiceNumber}` : "Order summary"}</span>

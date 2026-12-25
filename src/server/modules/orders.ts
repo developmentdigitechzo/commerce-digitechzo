@@ -245,7 +245,7 @@ async function findByIdempotencyKey(db: Db, storeId: string, key: string, reques
   return loadPlaced(db, existing, true, "");
 }
 
-async function upsertCustomer(
+export async function upsertCustomer(
   t: Db,
   scope: { tenantId: string; storeId: string },
   c: { name: string; email?: string; phone?: string; marketingConsent: boolean },
@@ -752,7 +752,7 @@ export type TrackingInput = z.input<typeof trackingInput>;
  * change, so concurrent shipments get different numbers and a failed shipment leaves no gap. The seller
  * details are copied onto the order at that moment, so later edits never rewrite an issued invoice.
  */
-async function issueInvoiceInTx(t: Db, scope: { tenantId: string; storeId: string }, now: Date): Promise<{ invoiceNumber: number; invoicedAt: Date; invoiceSeller: InvoiceSeller }> {
+export async function issueInvoiceInTx(t: Db, scope: { tenantId: string; storeId: string }, now: Date): Promise<{ invoiceNumber: number; invoicedAt: Date; invoiceSeller: InvoiceSeller }> {
   await ensureCommerceSettings(t, scope.tenantId, scope.storeId);
   const [s] = await t
     .update(storeCommerceSettings)

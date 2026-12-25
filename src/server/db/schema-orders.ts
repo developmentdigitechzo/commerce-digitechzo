@@ -40,7 +40,7 @@ export const paymentStatusEnum = pgEnum("payment_status", [
   "cancelled",
   "refunded",
 ]);
-export const paymentMethodEnum = pgEnum("payment_method", ["cod", "online"]);
+export const paymentMethodEnum = pgEnum("payment_method", ["cod", "online", "counter"]);
 
 const storeFk = (t: { tenantId: AnyPgColumn; storeId: AnyPgColumn }, name: string) =>
   foreignKey({ name, columns: [t.tenantId, t.storeId], foreignColumns: [stores.tenantId, stores.id] }).onDelete("cascade");
@@ -198,7 +198,7 @@ export const orders = pgTable(
     trackingNumber: text("tracking_number"),
     /** https only (validated on write). */
     trackingUrl: text("tracking_url"),
-    /** storefront | manual (entered by staff for a phone / WhatsApp order). */
+    /** storefront | manual (entered by staff for a phone / WhatsApp order) | counter (billed at the shop counter). */
     source: text("source").notNull().default("storefront"),
     createdByUserId: text("created_by_user_id"),
     tags: jsonb("tags").$type<string[]>().notNull().default([]),
@@ -238,7 +238,7 @@ export const orders = pgTable(
       "orders_extra_amounts",
       sql`${t.discountMinor} between 0 and ${t.subtotalMinor} and ${t.codFeeMinor} between 0 and ${t.shippingMinor} and ${t.refundedMinor} between 0 and ${t.totalMinor}`,
     ),
-    check("orders_source", sql`${t.source} in ('storefront', 'manual')`),
+    check("orders_source", sql`${t.source} in ('storefront', 'manual', 'counter')`),
     uniqueIndex("orders_store_invoice_key").on(t.storeId, t.invoiceNumber).where(sql`${t.invoiceNumber} is not null`),
     check("orders_contact", sql`${t.contactEmail} is not null or ${t.contactPhone} is not null`),
     index("orders_store_placed_idx").on(t.tenantId, t.storeId, t.placedAt),

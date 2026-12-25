@@ -181,6 +181,8 @@ export async function cancelOrderInTx(
   actor: Actor,
   reason: string | null,
   now: Date,
+  /** A counter sale is handed over at once (status "delivered"); only its void passes includeDelivered. */
+  opts: { includeDelivered?: boolean } = {},
 ): Promise<Order | null> {
   const [row] = await tx
     .update(orders)
@@ -198,7 +200,7 @@ export async function cancelOrderInTx(
         eq(orders.tenantId, scope.tenantId),
         eq(orders.storeId, scope.storeId),
         eq(orders.id, scope.orderId),
-        inArray(orders.status, [...CANCELLABLE]),
+        inArray(orders.status, opts.includeDelivered ? [...CANCELLABLE, "delivered" as const] : [...CANCELLABLE]),
       ),
     )
     .returning();

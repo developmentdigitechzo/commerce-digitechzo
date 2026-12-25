@@ -60,6 +60,7 @@ export default async function StorePage({ params }: { params: Promise<{ storeId:
           store={store}
           canPublish={can(ctx.role, "store.publish")}
           canCustomers={can(ctx.role, "customers.read")}
+          canCounter={can(ctx.role, "counter.bill")}
           canReviews={can(ctx.role, "reviews.moderate")}
           readiness={await loadPublishReadiness(await getDb(), ctx.tenantId, store.id)}
         />
@@ -246,12 +247,14 @@ function NativeStoreView({
   canPublish,
   canCustomers,
   canReviews,
+  canCounter,
   readiness,
 }: {
   store: Store;
   canPublish: boolean;
   canCustomers: boolean;
   canReviews: boolean;
+  canCounter: boolean;
   readiness: PublishReadiness;
 }) {
   const checklist = nativeStoreChecklist(store, readiness.catalogReady, readiness);
@@ -332,6 +335,21 @@ function NativeStoreView({
             <Link href={`/app/stores/${store.id}/orders`} data-testid="orders-link" className={railLink}>
               <Icon name="orders" size="sm" /> Orders
             </Link>
+            {store.mode === "native" && canCounter && (
+              <Link href={`/app/stores/${store.id}/counter`} data-testid="counter-link" className={railLink}>
+                <Icon name="billing" size="sm" /> Counter billing
+              </Link>
+            )}
+            {store.mode === "native" && canCounter && (
+              <Link href={`/app/stores/${store.id}/stock-audit`} data-testid="stock-audit-link" className={railLink}>
+                <Icon name="orders" size="sm" /> Stock count
+              </Link>
+            )}
+            {store.mode === "native" && (
+              <Link href={`/app/stores/${store.id}/day-close`} data-testid="day-close-link" className={railLink}>
+                <Icon name="orders" size="sm" /> Day close
+              </Link>
+            )}
             {canCustomers && (
               <Link href={`/app/stores/${store.id}/customers`} data-testid="customers-link" className={railLink}>
                 <Icon name="account" size="sm" /> Customers

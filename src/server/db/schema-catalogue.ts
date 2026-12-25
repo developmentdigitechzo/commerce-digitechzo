@@ -38,6 +38,7 @@ export const stockReasonEnum = pgEnum("stock_reason", [
   "returned",
   "sold",
   "other",
+  "stock_audit",
 ]);
 
 const storeFk = (t: { tenantId: AnyPgColumn; storeId: AnyPgColumn }, name: string) =>

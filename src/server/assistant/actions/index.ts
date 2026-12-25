@@ -16,6 +16,7 @@ import { catalogueActions } from "./catalogue";
 import { designActions } from "./design";
 import { domainActions } from "./domains";
 import { navigationActions } from "./navigation";
+import { opsActions } from "./ops";
 import { ordersActions } from "./orders";
 import { seoActions } from "./seo";
 import { settingsActions } from "./settings";
@@ -23,7 +24,7 @@ import { storefrontActions } from "./storefront";
 import { storeActions } from "./stores";
 import { wooActions } from "./woocommerce";
 
-const MODULES: ActionModule[] = [ordersActions, catalogueActions, brandActions, storefrontActions, seoActions, settingsActions, storeActions, domainActions, designActions, wooActions, blogActions];
+const MODULES: ActionModule[] = [ordersActions, catalogueActions, brandActions, storefrontActions, seoActions, settingsActions, storeActions, domainActions, designActions, wooActions, blogActions, opsActions];
 
 export class ActionRegistry {
   private readonly byName = new Map<string, AnyAction>();

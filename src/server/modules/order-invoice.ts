@@ -9,7 +9,7 @@
  */
 import { and, asc, eq } from "drizzle-orm";
 import type { Db } from "@/server/db/factory";
-import { orderItems, orderTaxLines, storeCommerceSettings, type InvoiceSeller, type Order, type ShippingAddress } from "@/server/db/schema";
+import { counterSales, orderItems, orderTaxLines, storeCommerceSettings, type InvoiceSeller, type Order, type ShippingAddress } from "@/server/db/schema";
 import { authorize, type TenantContext } from "@/server/tenancy/permissions";
 import { DomainError } from "./errors";
 import { findOrderByAccessToken, nativeStoreRow } from "./order-access";
@@ -62,10 +62,15 @@ export interface InvoiceView {
   refundedMinor: number;
   paymentMethod: Order["paymentMethod"];
   paymentStatus: Order["paymentStatus"];
+  /** "counter" = billed at the shop counter: shown as a receipt without a delivery address. */
+  source: Order["source"];
+  /** How staff recorded the money for a counter bill. */
+  counterTender: "cash" | "card" | "upi" | null;
 }
 
 async function build(db: Db, o: Order, store: { name: string; timezone: string | null }): Promise<InvoiceView> {
   const where = { tenantId: o.tenantId, storeId: o.storeId };
+  const [counterRow] = o.source === "counter" ? await db.select({ tender: counterSales.tender }).from(counterSales).where(and(eq(counterSales.tenantId, o.tenantId), eq(counterSales.storeId, o.storeId), eq(counterSales.orderId, o.id))).limit(1) : [];
   const [items, taxLines, settings] = await Promise.all([
     db.select().from(orderItems).where(and(eq(orderItems.tenantId, where.tenantId), eq(orderItems.storeId, where.storeId), eq(orderItems.orderId, o.id))).orderBy(asc(orderItems.createdAt), asc(orderItems.id)),
     db.select().from(orderTaxLines).where(and(eq(orderTaxLines.tenantId, where.tenantId), eq(orderTaxLines.storeId, where.storeId), eq(orderTaxLines.orderId, o.id))).limit(200),
@@ -110,6 +115,8 @@ async function build(db: Db, o: Order, store: { name: string; timezone: string |
     refundedMinor: o.refundedMinor,
     paymentMethod: o.paymentMethod,
     paymentStatus: o.paymentStatus,
+    source: o.source,
+    counterTender: (counterRow?.tender as "cash" | "card" | "upi" | undefined) ?? null,
   };
 }
 

@@ -77,3 +77,13 @@ Source: [specs/Unified_Billing_Inventory_Audit_Mobile_Operations_Specification.m
 | D-14 | Invoice format and tax layout for the launch market (India GST invoice fields, HSN, place of supply) must be reviewed by a tax professional before we call any document an invoice | Ship "receipt/bill" wording first; add statutory fields after review |
 | D-15 | Is Tamil + English enough for the first release interface? | Yes, build a string layer so others can follow |
 | D-16 | POS first release without offline mode, and without hardware (printer/scanner)? | Yes |
+
+## Status 2026-12-25: first vertical slice built (native stores)
+| Item | State | Notes |
+|---|---|---|
+| Counter billing `/app/stores/[id]/counter` | implemented | Order `source=counter`, `payment_method=counter`; priced by `priceCart` with the pickup method (same totals as online); stock via `applyStockDelta`; invoice number issued at sale; bill key idempotency; void = shared cancel path + recorded refund (orders.refund roles). Payments are staff-RECORDED (cash/card/UPI at counter), no provider. Typed SKU/name search only (no camera) |
+| Stock audit `/stock-audit` | implemented | draft, counting, reviewed, applied/cancelled; max 2000 lines; tracked variants only; apply needs catalogue.write; reason `stock_audit` |
+| Day close `/day-close` | implemented | One per store/date (store time zone); immutable; no bill/void on a closed day; owner-only reopen, audited; revision counter |
+| Assistant | implemented | counter.today, stock.audit_status, day.summary (reads); day.close (confirmed) |
+| Permissions | added | counter.bill, stock.audit (admin, manager, staff); day.close (admin, manager); owner has all |
+| Not done | | Partial returns UI at counter (use order Returns), credit notes, split tender, camera scan, locations, reservations |

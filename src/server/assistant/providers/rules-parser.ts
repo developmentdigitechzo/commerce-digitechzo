@@ -566,6 +566,16 @@ function fresh(m: Masked): ModelTurn {
   }
   if (has(L.domain)) return call("domains.list");
 
+  /* Counter billing, stock count and day close (unified operations). */
+  if (/\b(close|closing)\b.{0,12}\bday\b|\bday\s*close\b|\bend of (the )?day\b/.test(t)) {
+    const counted = priceIn(t) ?? numbers(t)[0]?.text;
+    if (counted !== undefined && /\b(close|closing)\b/.test(t)) return call("day.close", { cashCounted: counted });
+    return call("day.summary");
+  }
+  if (/\bday\s*(summary|total|totals|report)\b|\bsummary (of|for) (the )?day\b/.test(t)) return call("day.summary");
+  if (/\b(stock|inventory)\s*(count|audit|take)\b|\bstock audit\b/.test(t)) return call("stock.audit_status");
+  if (/\bcounter\b|\bpos\b|\bshop bills?\b/.test(t) && /\b(sales?|bills?|today|billing)\b/.test(t)) return call("counter.today");
+
   /* Orders. */
   if (has(L.order) || has(L.sales)) {
     const found = /(?:order|ஆர்டர்)\s*(?:number|no\.?|num|#|id)?\s*#?\s*(\d{1,9})(?!\s*(?:days|day))/iu.exec(t);
