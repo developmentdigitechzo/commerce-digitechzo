@@ -3,7 +3,7 @@ import { requirePlatformAdmin } from "@/server/auth/platform-session";
 import { getDb } from "@/server/db/client";
 import { isDomainError } from "@/server/modules/errors";
 import { getPlatformTenantDetail } from "@/server/modules/platform-admin";
-import { Card, EmptyState, KeyValue, PageHeader, SectionTitle } from "@/components/ui";
+import { ButtonLink, Card, EmptyState, KeyValue, PageHeader, SectionTitle } from "@/components/ui";
 import { StatusBadge } from "@/components/status-badge";
 import { storeStatusMeta } from "@/lib/status";
 import { formatMicros, tenantStatusMeta } from "@/lib/platform-format";
@@ -32,7 +32,14 @@ export default async function TenantDetailPage({ params }: { params: Promise<{ t
       <PageHeader
         breadcrumb={[{ label: "Organizations", href: "/platform/tenants" }, { label: d.tenant.name }]}
         title={d.tenant.name}
-        actions={<StatusBadge meta={(tenantStatusMeta[d.tenant.status as keyof typeof tenantStatusMeta] ?? { label: d.tenant.status, tone: "neutral" })} />}
+        actions={
+          <>
+            <ButtonLink href={`/platform/tenants/${d.tenant.id}/limits`} variant="secondary">
+              Usage limits
+            </ButtonLink>
+            <StatusBadge meta={(tenantStatusMeta[d.tenant.status as keyof typeof tenantStatusMeta] ?? { label: d.tenant.status, tone: "neutral" })} />
+          </>
+        }
       />
 
       <Card className="mb-5">

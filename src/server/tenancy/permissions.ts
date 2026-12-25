@@ -52,6 +52,7 @@ export const actions = [
   "ai.settings.manage",
   "customers.read",
   "reviews.moderate",
+  "reports.read",
 ] as const;
 export type Action = (typeof actions)[number];
 
@@ -153,6 +154,9 @@ for (const r of ["admin", "manager", "staff"] as const) {
   (matrix[r] as Set<Action>).add("orders.create");
   (matrix[r] as Set<Action>).add("returns.manage");
 }
+
+/* Store reports and CSV exports show money and per-product sales: same audience as the full dashboard numbers. */
+for (const r of ["admin", "manager", "analyst"] as const) (matrix[r] as Set<Action>).add("reports.read");
 
 export interface TenantContext {
   userId: string;

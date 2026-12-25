@@ -82,8 +82,15 @@ const DEFS: { key: TenantLimitKey | "storage"; label: string; unit: string; sour
 
 export async function getTenantUsage(db: Db, ctx: TenantContext, opts: { now?: Date } = {}): Promise<TenantUsage> {
   authorize(ctx, "usage.read");
-  const now = opts.now ?? new Date();
-  const t = ctx.tenantId;
+  return computeTenantUsage(db, ctx.tenantId, opts.now ?? new Date());
+}
+
+/**
+ * The same read model without a merchant context. ONLY for callers that have already authorized by another route
+ * (the platform staff entitlements page, `platform-limits.ts`). Never call it from merchant-facing code.
+ */
+export async function computeTenantUsage(db: Db, tenantId: string, now: Date = new Date()): Promise<TenantUsage> {
+  const t = tenantId;
   const period = monthWindow(now);
   const monthKey = now.toISOString().slice(0, 7);
   const monthFrom = `${monthKey}-01`;

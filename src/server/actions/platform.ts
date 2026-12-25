@@ -1,9 +1,11 @@
 "use server";
 
 import { headers } from "next/headers";
+import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { isPlatformEnabled } from "@/lib/platform-flag";
 import {
+  requirePlatformAdmin,
   clearPlatformPendingCookie,
   clearPlatformSessionCookie,
   readPlatformPendingToken,
@@ -12,6 +14,7 @@ import {
   setPlatformSessionCookie,
 } from "@/server/auth/platform-session";
 import { getDb } from "@/server/db/client";
+import { setTenantLimit } from "@/server/modules/platform-limits";
 import { platformSignIn, platformSignOut } from "@/server/modules/platform-auth";
 import { confirmPlatformEnrolment, finishPlatformEnrolment, verifyPlatformSecondStep } from "@/server/modules/platform-2fa";
 import { clientIp } from "@/server/security/rate-limit";
@@ -98,4 +101,30 @@ export async function platformSignOutAction(): Promise<void> {
   if (token) await platformSignOut(await getDb(), token);
   await clearPlatformSessionCookie();
   redirect("/platform/login");
+}
+
+/** Platform staff only: edit one organization limit. Identity comes from the staff session, never from the form. */
+export async function platformSetLimitAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  const admin = await requirePlatformAdmin();
+  const values = formValues(fd, ["tenantId", "limitKey", "mode", "value", "warnPct", "reason"]);
+  try {
+    const toInt = (v: string | undefined) => (v && v.trim() !== "" ? Number(v) : undefined);
+    const value = toInt(values.value);
+    const warn = toInt(values.warnPct);
+    if ((value !== undefined && !Number.isInteger(value)) || (warn !== undefined && !Number.isInteger(warn))) {
+      return { ok: false, message: "Use whole numbers only.", fieldErrors: { value: "Use a whole number." }, values };
+    }
+    await setTenantLimit(await getDb(), admin, {
+      tenantId: values.tenantId!,
+      limitKey: values.limitKey!,
+      mode: values.mode === "remove" ? "remove" : "set",
+      value,
+      warnPct: warn ?? null,
+      reason: values.reason!,
+    });
+    revalidatePath(`/platform/tenants/${values.tenantId}/limits`);
+    return { ok: true, message: values.mode === "remove" ? "Limit removed. This organization is now unlimited for that item." : "Limit saved." };
+  } catch (e) {
+    return toFormState(e, { ...values, reason: values.reason ?? "" });
+  }
 }

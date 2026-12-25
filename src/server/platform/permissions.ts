@@ -8,12 +8,12 @@ import { DomainError } from "@/server/modules/errors";
 export const platformRoles = ["platform_owner", "platform_support_readonly"] as const;
 export type PlatformRole = (typeof platformRoles)[number];
 
-export const platformActions = ["platform.overview.read", "platform.tenants.list", "platform.tenant.read", "platform.audit.read"] as const;
+export const platformActions = ["platform.overview.read", "platform.tenants.list", "platform.tenant.read", "platform.audit.read", "platform.limits.read", "platform.limits.manage"] as const;
 export type PlatformAction = (typeof platformActions)[number];
 
 const matrix: Record<PlatformRole, ReadonlySet<PlatformAction>> = {
   platform_owner: new Set(platformActions),
-  platform_support_readonly: new Set<PlatformAction>(["platform.overview.read", "platform.tenants.list", "platform.tenant.read"]),
+  platform_support_readonly: new Set<PlatformAction>(["platform.overview.read", "platform.tenants.list", "platform.tenant.read", "platform.limits.read"]),
 };
 
 export interface PlatformContext {
