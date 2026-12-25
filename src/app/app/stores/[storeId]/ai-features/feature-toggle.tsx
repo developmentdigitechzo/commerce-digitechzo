@@ -30,15 +30,16 @@ export function FeatureToggle({ storeId, featureKey, enabled, dailyCap, live, us
     });
 
   return (
-    <div className="mt-auto flex flex-col gap-2 border-t border-graphite-200 pt-3" data-testid="feature-toggle">
-      <p className="text-sm text-graphite-900" data-testid="feature-live-state">
+    <div className="mt-auto flex flex-col gap-2 rounded-2xl bg-hue-soft p-3.5" data-testid="feature-toggle">
+      <p className="flex items-center gap-2 text-sm font-semibold text-navy-900" data-testid="feature-live-state">
+        <span aria-hidden="true" className={cx("h-2.5 w-2.5 shrink-0 rounded-full", live ? "animate-pop bg-success-700" : "border-2 border-graphite-500")} />
         {live ? "On: shoppers can use it." : enabled ? "Switched on, but not running: it needs an AI key." : "Off: shoppers do not see it."}
       </p>
       {error && <Alert tone="danger">{error}</Alert>}
       {!canManage ? (
-        <p className="text-xs text-graphite-500">Only an owner or admin can switch this on or off.</p>
+        <p className="text-xs text-graphite-700">Only an owner or admin can switch this on or off.</p>
       ) : !usable && !enabled ? (
-        <p className="text-xs text-graphite-500">It can be switched on after an AI key that supports images is added.</p>
+        <p className="text-xs text-graphite-700">It can be switched on after an AI key that supports images is added.</p>
       ) : (
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1 text-xs font-medium text-graphite-700">

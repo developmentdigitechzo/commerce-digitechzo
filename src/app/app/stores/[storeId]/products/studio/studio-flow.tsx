@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Field, Input, Select, cx, inputClass } from "@/components/ui";
 import { StatusBadge } from "@/components/status-badge";
-import { StatusGlyph } from "@/components/icons";
+import { Icon, StatusGlyph, type IconName } from "@/components/icons";
+import { commerceCss as css } from "@/components/commerce/pieces";
 import { studioJobStatusMeta } from "@/lib/studio-status";
 import {
   completeStudioDraftAction,
@@ -23,6 +24,8 @@ import type { StudioDraftData } from "@/server/modules/product-studio";
 import type { StudioJobView, StudioOptions } from "@/server/modules/studio";
 
 const STEPS = ["Photo", "Pick images", "Details", "Price and stock", "Review"] as const;
+const STEP_ICONS: IconName[] = ["preview", "layers", "page", "discounts", "check"];
+const PANEL = "flex flex-col gap-4 rounded-[var(--radius-card)] border border-graphite-200 bg-white p-4 shadow-e1 sm:p-6";
 const MAX_SIDE = 2400;
 const UPLOAD_LIMIT = 8 * 1024 * 1024;
 
@@ -235,17 +238,32 @@ export function StudioFlow(p: Props) {
   const nextHint = step === 1 ? "Add a photo to continue." : step === 2 ? "Choose at least one image to continue." : step === 3 ? "Enter a product name to continue." : step === 4 ? "Enter a price to continue." : "";
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5" data-testid="studio-flow">
-      <ol className="flex items-center gap-1 text-xs" aria-label="Steps">
+    <div className="hue-teal mx-auto flex w-full max-w-4xl flex-col gap-5" data-testid="studio-flow">
+      <ol className="relative flex" aria-label="Steps">
+        <li aria-hidden="true" className="absolute left-[10%] right-[10%] top-5 h-1.5 overflow-hidden rounded-full bg-graphite-200">
+          <span className="block h-full rounded-full bg-hue transition-[width] duration-500 ease-spring" style={{ width: `${((step - 1) / 4) * 100}%` }} />
+        </li>
         {STEPS.map((label, i) => {
           const n = i + 1;
           const state = n === step ? "current" : n < step ? "done" : "todo";
           return (
-            <li key={label} className="flex min-w-0 flex-1 flex-col gap-1" aria-current={state === "current" ? "step" : undefined}>
-              <span className={cx("h-1 rounded-full", state === "todo" ? "bg-graphite-200" : "bg-accent-600")} aria-hidden="true" />
-              <span className={cx("truncate", state === "current" ? "font-semibold text-navy-900" : "text-graphite-500")}>
+            <li key={label} className="relative flex min-w-0 flex-1 flex-col items-center gap-1.5 text-center text-xs" aria-current={state === "current" ? "step" : undefined}>
+              <span className="flex h-11 items-center">
+                <span
+                  key={state}
+                  className={cx(
+                    "flex items-center justify-center rounded-full",
+                    state === "current" && "h-11 w-11 animate-pop bg-navy-900 text-white shadow-e2",
+                    state === "done" && "h-8 w-8 animate-pop bg-hue text-navy-900",
+                    state === "todo" && "h-8 w-8 border-2 border-dashed border-graphite-300 bg-white text-graphite-500",
+                  )}
+                >
+                  <Icon name={state === "done" ? "check" : STEP_ICONS[i]!} size={state === "current" ? "md" : "sm"} />
+                </span>
+              </span>
+              <span className={cx("leading-4", state === "current" ? "font-bold text-navy-900" : "text-graphite-600 max-sm:sr-only")}>
                 <span className="sr-only">{state === "done" ? "Done: " : state === "current" ? "Current: " : ""}</span>
-                {n}. <span className={cx(state !== "current" && "hidden sm:inline")}>{label}</span>
+                {label}
               </span>
             </li>
           );
@@ -253,10 +271,10 @@ export function StudioFlow(p: Props) {
       </ol>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold text-navy-900 outline-none" data-testid="studio-step-title">
+        <h2 ref={heading} tabIndex={-1} className="text-title-lg font-bold text-navy-900 outline-none" data-testid="studio-step-title">
           {STEPS[step - 1]}
         </h2>
-        <span className="text-xs text-graphite-500" role="status" data-testid="studio-save-state">
+        <span className={cx("inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium", saveState === "error" ? "bg-danger-50 text-danger-700" : "bg-hue-soft text-hue-ink")} role="status" data-testid="studio-save-state">
           {saveState === "saving" ? "Saving draft…" : saveState === "error" ? "Draft not saved. Check your connection." : "Draft saved"}
         </span>
       </div>
@@ -264,33 +282,52 @@ export function StudioFlow(p: Props) {
       {error && <Alert tone="danger">{error}</Alert>}
 
       {step === 1 && (
-        <section className="flex flex-col gap-4 rounded-[var(--radius-card)] border border-graphite-200 bg-white p-5">
-          <p className="text-sm text-graphite-700">Take one clear photo of the product in good light, or choose one you already have. JPEG, PNG or WebP, up to 8 MB.</p>
-          {source && (
-            <div className="flex items-center gap-3 rounded-md border border-graphite-200 bg-graphite-50 p-3">
-              <img src={source.thumbUrl} alt="Your uploaded photo" width={64} height={64} className="h-16 w-16 rounded-md object-cover" />
-              <span className="text-sm text-graphite-700">Photo added. Choose another to replace it.</span>
-            </div>
-          )}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className={cx("relative flex min-h-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-md bg-navy-900 px-4 text-center text-base font-medium text-white focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-600 hover:bg-navy-800", uploading && "pointer-events-none opacity-60")}>
+        <section className="on-dark relative flex animate-rise-in flex-col items-center gap-5 overflow-hidden rounded-[var(--radius-panel)] bg-navy-900 px-4 pb-6 pt-6 text-white sm:px-8 sm:pb-8">
+          <span aria-hidden="true" className="absolute left-1/2 top-0 h-80 w-[34rem] -translate-x-1/2 bg-[radial-gradient(ellipse_at_top,rgb(20_184_166/0.45),transparent_68%)]" />
+          <div aria-hidden={!source} className="relative flex aspect-square w-full max-w-44 items-center justify-center sm:max-w-60">
+            {["left-0 top-0 rounded-tl-3xl border-l-4 border-t-4", "right-0 top-0 rounded-tr-3xl border-r-4 border-t-4", "bottom-0 left-0 rounded-bl-3xl border-b-4 border-l-4", "bottom-0 right-0 rounded-br-3xl border-b-4 border-r-4"].map((c) => (
+              <span key={c} aria-hidden="true" className={cx("absolute h-12 w-12 border-hue", c)} />
+            ))}
+            {source ? (
+              <img src={source.previewUrl} alt="Your uploaded photo" width={source.width} height={source.height} className="h-[84%] w-[84%] animate-pop rounded-3xl object-cover" />
+            ) : (
+              <>
+                <span className={cx(css.scan, "absolute left-[8%] right-[8%] h-0.5 rounded-full bg-hue opacity-80 shadow-[0_0_18px_4px_rgb(20_184_166/0.6)]")} />
+                <svg viewBox="0 0 120 120" className="art h-3/5 w-3/5">
+                  <g className="animate-bob">
+                    <path d="M38 34 22 46l8 16 10-5v35a6 6 0 0 0 6 6h28a6 6 0 0 0 6-6V57l10 5 8-16-16-12-10-6a12 12 0 0 1-24 0z" fill="#fff" />
+                    <circle cx="51" cy="66" r="3.4" fill="#0b1b33" className="animate-blink" />
+                    <circle cx="69" cy="66" r="3.4" fill="#0b1b33" className="animate-blink" />
+                    <path d="M54 76q6 5 12 0" fill="none" stroke="#0b1b33" strokeWidth="3" strokeLinecap="round" />
+                  </g>
+                  <path d="M98 18l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="#ffb52e" className="animate-twinkle" />
+                  <circle cx="18" cy="88" r="4" fill="#ff6a4d" className="animate-twinkle [animation-delay:800ms]" />
+                </svg>
+              </>
+            )}
+          </div>
+          <p className="relative max-w-md text-center text-[0.9375rem] text-white/85">
+            {source ? "Photo added. Choose another to replace it." : "Take one clear photo of the product in good light, or choose one you already have. JPEG, PNG or WebP, up to 8 MB."}
+          </p>
+          <div className="relative grid w-full max-w-lg gap-3 sm:grid-cols-2">
+            <label className={cx("relative flex min-h-20 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-3xl bg-hue px-4 text-center text-lg font-bold text-navy-950 transition-transform duration-200 ease-spring focus-within:outline focus-within:outline-2 focus-within:outline-offset-4 focus-within:outline-white hover:-translate-y-0.5 active:scale-[0.96]", uploading && "pointer-events-none opacity-60")}>
               Take a photo
-              <span className="text-xs font-normal text-white/80">Opens your camera on a phone</span>
+              <span className="text-xs font-medium">Opens your camera on a phone</span>
               <input type="file" accept="image/*" capture="environment" className="absolute inset-0 cursor-pointer opacity-0" disabled={uploading} onChange={(e) => void onFile(e.target.files?.[0])} data-testid="studio-camera-input" />
             </label>
-            <label className={cx("relative flex min-h-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-md border border-graphite-300 bg-white px-4 text-center text-base font-medium text-graphite-900 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-600 hover:bg-graphite-100", uploading && "pointer-events-none opacity-60")}>
+            <label className={cx("relative flex min-h-20 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-3xl border-2 border-white/35 px-4 text-center text-lg font-bold text-white transition-transform duration-200 ease-spring focus-within:outline focus-within:outline-2 focus-within:outline-offset-4 focus-within:outline-white hover:-translate-y-0.5 hover:bg-white/10 active:scale-[0.96]", uploading && "pointer-events-none opacity-60")}>
               Choose a photo
-              <span className="text-xs font-normal text-graphite-500">From your gallery or files</span>
+              <span className="text-xs font-medium text-white/80">From your gallery or files</span>
               <input type="file" accept="image/jpeg,image/png,image/webp" className="absolute inset-0 cursor-pointer opacity-0" disabled={uploading} onChange={(e) => void onFile(e.target.files?.[0])} data-testid="studio-file-input" />
             </label>
           </div>
           {uploading && (
-            <p className="flex items-center gap-2 text-sm text-graphite-700" role="status" data-testid="studio-uploading">
+            <p className="relative flex items-center gap-2 text-sm" role="status" data-testid="studio-uploading">
               <StatusGlyph icon="spinner" size="md" /> Uploading and checking your photo…
             </p>
           )}
-          <p className="text-sm text-graphite-700">
-            Prefer the plain form? <Link href={p.classicHref} className="font-medium text-accent-700 underline">Edit all fields</Link>
+          <p className="relative text-sm text-white/80">
+            Prefer the plain form? <Link href={p.classicHref} className="inline-flex min-h-11 items-center font-semibold text-white underline underline-offset-4 md:min-h-0">Edit all fields</Link>
           </p>
         </section>
       )}
@@ -311,7 +348,7 @@ export function StudioFlow(p: Props) {
               )}
             </div>
           )}
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3" data-testid="studio-candidates">
+          <ul className="stagger grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4" data-testid="studio-candidates">
             {candidates.map((c) => {
               const on = data.selected.includes(c.media.id);
               return (
@@ -322,31 +359,31 @@ export function StudioFlow(p: Props) {
                     onClick={() => toggle(c.media.id)}
                     data-testid="studio-candidate"
                     data-kind={c.media.kind}
-                    className={cx("group relative block w-full overflow-hidden rounded-md border-2 bg-white text-left", on ? "border-accent-600" : "border-graphite-200 hover:border-graphite-400")}
+                    className={cx("group relative block w-full overflow-hidden rounded-[1.25rem] bg-white text-left ring-inset transition-[transform,box-shadow] duration-300 ease-spring active:scale-95", on ? "-translate-y-1 shadow-e3 outline outline-[3px] outline-accent-600" : "shadow-e1 outline outline-1 outline-graphite-200 hover:-translate-y-0.5 hover:shadow-e2")}
                   >
                     <img src={c.media.previewUrl} alt={`${c.label}: ${c.caption}`} width={c.media.width} height={c.media.height} loading="lazy" className="aspect-square w-full bg-graphite-100 object-contain" />
-                    <span className="flex flex-col gap-0.5 px-2 py-2">
+                    <span className="flex flex-col gap-0.5 px-3 py-2.5">
                       <span className="text-xs font-semibold text-navy-900">{c.label}</span>
                       <span className="text-xs text-graphite-700">{c.caption}</span>
                     </span>
-                    <span className={cx("absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full border text-xs font-bold", on ? "border-accent-600 bg-accent-600 text-white" : "border-graphite-300 bg-white text-transparent")} aria-hidden="true">✓</span>
+                    <span key={String(on)} className={cx("absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full border-2", on ? "animate-pop border-accent-600 bg-accent-700 text-white" : "border-graphite-300 bg-white text-transparent")} aria-hidden="true"><Icon name="check" size="sm" /></span>
                   </button>
                 </li>
               );
             })}
             {job?.items.filter((i) => !i.result).map((i) => (
-              <li key={i.id} className="flex aspect-square flex-col items-center justify-center gap-2 rounded-md border border-dashed border-graphite-300 bg-white p-3 text-center text-xs text-graphite-700" data-testid="studio-pending">
+              <li key={i.id} className="flex aspect-square flex-col items-center justify-center gap-2 rounded-[1.25rem] border-2 border-dashed border-hue bg-hue-soft p-3 text-center text-xs font-medium text-hue-ink" data-testid="studio-pending">
                 {i.status === "failed" ? "Could not make this one" : <><StatusGlyph icon="spinner" size="md" /> Making: {i.label}</>}
               </li>
             ))}
           </ul>
-          <p className="text-sm text-graphite-700" data-testid="studio-selected-count">{data.selected.length} selected</p>
+          <p key={data.selected.length} className={cx(css.bump, "w-fit rounded-full bg-hue-soft px-3.5 py-1.5 text-sm font-bold text-hue-ink")} data-testid="studio-selected-count">{data.selected.length} selected</p>
 
-          <div className="rounded-[var(--radius-card)] border border-graphite-200 bg-white p-4" data-testid="studio-ai-panel">
-            <h3 className="text-sm font-semibold text-navy-900">AI scenes <span className="font-normal text-graphite-500">· {p.options.industryName}</span></h3>
-            <ul className="mt-2 flex flex-col gap-1 text-sm text-graphite-700">
+          <div className="hue-violet rounded-[var(--radius-card)] bg-hue-soft p-4 sm:p-5" data-testid="studio-ai-panel">
+            <h3 className="flex items-center gap-2 font-bold text-navy-900"><Icon name="ai" className="text-hue-ink" /> AI scenes <span className="font-normal text-graphite-700">· {p.options.industryName}</span></h3>
+            <ul className="mt-3 grid gap-2 text-sm text-graphite-700 sm:grid-cols-2">
               {p.options.ai.directions.map((d) => (
-                <li key={d.key}><span className="font-medium text-graphite-900">{d.label}.</span> {d.description}</li>
+                <li key={d.key} className="rounded-2xl bg-white px-3.5 py-2.5"><span className="font-medium text-graphite-900">{d.label}.</span> {d.description}</li>
               ))}
             </ul>
             {p.options.ai.configured ? (
@@ -370,7 +407,7 @@ export function StudioFlow(p: Props) {
       )}
 
       {step === 3 && (
-        <section className="flex flex-col gap-4 rounded-[var(--radius-card)] border border-graphite-200 bg-white p-5">
+        <section className={cx(PANEL, "animate-rise-in")}>
           <p className="text-sm text-graphite-700">Tell us the facts. The draft uses only what you type here; anything you leave out is asked, never guessed.</p>
           <Field label="Product name" name="name" error={fieldErrors.name}>
             <Input name="name" value={data.name} onChange={(e) => patch({ name: e.target.value })} maxLength={120} placeholder="e.g. Blue block-print kurta" invalid={!!fieldErrors.name} />
@@ -412,7 +449,7 @@ export function StudioFlow(p: Props) {
 
           {(data.copyLabel || draftInfo) && (
             <div className="flex flex-col gap-2" data-testid="studio-draft-info">
-              <span className="inline-flex w-fit rounded-md border border-graphite-200 bg-graphite-100 px-2 py-0.5 text-xs font-medium text-graphite-700" data-testid="studio-draft-label">{draftInfo?.label ?? data.copyLabel}</span>
+              <span className="inline-flex w-fit animate-pop rounded-full bg-hue-soft px-3 py-1 text-xs font-semibold text-hue-ink" data-testid="studio-draft-label">{draftInfo?.label ?? data.copyLabel}</span>
               {draftInfo?.note && <Alert tone="info">{draftInfo.note}</Alert>}
               {draftInfo && draftInfo.warnings.length > 0 && (
                 <Alert tone="warning" title="Check before saving">
@@ -455,9 +492,9 @@ export function StudioFlow(p: Props) {
       )}
 
       {step === 4 && (
-        <section className="flex flex-col gap-4 rounded-[var(--radius-card)] border border-graphite-200 bg-white p-5">
+        <section className={cx(PANEL, "animate-rise-in")}>
           <Field label={`Price (${p.currency})`} name="price" error={fieldErrors.price} hint="For example 499.00. No symbols.">
-            <Input name="price" inputMode="decimal" value={data.price} onChange={(e) => patch({ price: e.target.value })} placeholder="0.00" invalid={!!fieldErrors.price} />
+            <Input name="price" inputMode="decimal" value={data.price} onChange={(e) => patch({ price: e.target.value })} placeholder="0.00" invalid={!!fieldErrors.price} className={cx(inputClass(!!fieldErrors.price), "!min-h-16 !text-3xl font-extrabold tracking-tight tabular")} />
           </Field>
           {data.variants.length === 0 ? (
             <div className="grid gap-4 sm:grid-cols-2">
@@ -473,7 +510,7 @@ export function StudioFlow(p: Props) {
               {data.variants.map((v, i) => {
                 const set = (k: keyof typeof v, val: string) => patch({ variants: data.variants.map((x, j) => (j === i ? { ...x, [k]: val } : x)) });
                 return (
-                  <li key={i} className="grid gap-2 rounded-md border border-graphite-200 p-3 sm:grid-cols-2">
+                  <li key={i} className="grid animate-rise-in gap-2 rounded-[1.25rem] bg-hue-soft p-3 sm:grid-cols-2">
                     <input aria-label={`Option ${i + 1} name`} value={v.title} onChange={(e) => set("title", e.target.value)} placeholder="Name, e.g. M / Blue" className={inputClass()} />
                     <input aria-label={`Option ${i + 1} SKU`} value={v.sku} onChange={(e) => set("sku", e.target.value)} placeholder="SKU" className={`${inputClass()} font-mono`} />
                     <input aria-label={`Option ${i + 1} details`} value={v.options} onChange={(e) => set("options", e.target.value)} placeholder="Size: M, Colour: Blue" className={inputClass()} />
@@ -503,23 +540,27 @@ export function StudioFlow(p: Props) {
       )}
 
       {step === 5 && (
-        <section className="flex flex-col gap-4 rounded-[var(--radius-card)] border border-graphite-200 bg-white p-5" data-testid="studio-review">
+        <section className={cx(PANEL, "animate-rise-in")} data-testid="studio-review">
           <p className="text-sm text-graphite-700">Nothing is saved to your catalogue until you press Save product.</p>
-          <ul className="flex gap-2 overflow-x-auto">
-            {chosen.map((c) => (
-              <li key={c.media.id} className="shrink-0">
-                <img src={c.media.thumbUrl} alt={`${c.label}: ${c.caption}`} width={96} height={96} className="h-24 w-24 rounded-md border border-graphite-200 object-cover" />
-                <span className="mt-1 block text-center text-xs text-graphite-700">{c.label}</span>
-              </li>
-            ))}
-          </ul>
-          <dl className="grid gap-3 sm:grid-cols-2">
-            <div><dt className="text-xs font-medium text-graphite-500">Title</dt><dd className="break-words text-sm text-graphite-900">{data.title || data.name || "Not set"}</dd></div>
-            <div><dt className="text-xs font-medium text-graphite-500">Price</dt><dd className="text-sm text-graphite-900">{data.price ? `${data.price} ${p.currency}` : "Not set"}</dd></div>
-            <div><dt className="text-xs font-medium text-graphite-500">Stock</dt><dd className="text-sm text-graphite-900">{data.variants.length ? `${data.variants.length} option${data.variants.length === 1 ? "" : "s"}` : data.stock || "0"}</dd></div>
-            <div><dt className="text-xs font-medium text-graphite-500">After saving</dt><dd className="text-sm text-graphite-900">{data.status === "active" ? "Active" : "Draft"}</dd></div>
-            <div className="sm:col-span-2"><dt className="text-xs font-medium text-graphite-500">Description{data.copyLabel ? ` (${data.copyLabel}, edited by you)` : ""}</dt><dd className="whitespace-pre-line break-words text-sm text-graphite-900">{data.description || "None"}</dd></div>
-          </dl>
+          <div className="grid gap-5 sm:grid-cols-[16rem_1fr] sm:items-start">
+            <ul className="stagger grid grid-cols-3 gap-2">
+              {chosen.map((c, i) => (
+                <li key={c.media.id} className={cx("relative", i === 0 && "col-span-3")}>
+                  <img src={i === 0 ? c.media.previewUrl : c.media.thumbUrl} alt={`${c.label}: ${c.caption}`} width={c.media.width} height={c.media.height} className="aspect-square w-full rounded-[1.25rem] bg-graphite-100 object-cover" />
+                  <span className="absolute bottom-1.5 left-1.5 rounded-full bg-white/95 px-2 py-0.5 text-[0.6875rem] font-medium text-graphite-900">{c.label}</span>
+                </li>
+              ))}
+            </ul>
+            <dl className="flex min-w-0 flex-col gap-3">
+              <div><dt className="sr-only">Title</dt><dd className="break-words text-xl font-bold tracking-tight text-navy-900">{data.title || data.name || "Not set"}</dd></div>
+              <div><dt className="sr-only">Price</dt><dd className="text-3xl font-extrabold tracking-tight text-navy-900 tabular">{data.price ? `${data.price} ${p.currency}` : "Not set"}</dd></div>
+              <div className="flex flex-wrap gap-2">
+                <div className="rounded-2xl bg-hue-soft px-3.5 py-2"><dt className="text-xs font-medium text-hue-ink">Stock</dt><dd className="font-bold text-navy-900">{data.variants.length ? `${data.variants.length} option${data.variants.length === 1 ? "" : "s"}` : data.stock || "0"}</dd></div>
+                <div className="rounded-2xl bg-hue-soft px-3.5 py-2"><dt className="text-xs font-medium text-hue-ink">After saving</dt><dd className="font-bold text-navy-900">{data.status === "active" ? "Active" : "Draft"}</dd></div>
+              </div>
+              <div><dt className="text-xs font-medium text-graphite-600">Description{data.copyLabel ? ` (${data.copyLabel}, edited by you)` : ""}</dt><dd className="mt-0.5 whitespace-pre-line break-words text-sm text-graphite-900">{data.description || "None"}</dd></div>
+            </dl>
+          </div>
           {Object.keys(fieldErrors).length > 0 && (
             <Alert tone="danger" title="Fix these first">
               <ul className="list-disc pl-4">{Object.entries(fieldErrors).map(([k, v]) => <li key={k}>{v}</li>)}</ul>
@@ -529,10 +570,10 @@ export function StudioFlow(p: Props) {
         </section>
       )}
 
-      <div className="sticky bottom-0 z-20 -mx-4 border-t border-graphite-200 bg-white/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-md sm:border" data-testid="studio-actions">
-        <div className="mx-auto flex w-full max-w-3xl items-center gap-3">
+      <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 rounded-full border border-graphite-200 bg-white/95 p-2 shadow-e3 backdrop-blur-xl md:bottom-6 md:mr-40" data-testid="studio-actions">
+        <div className="flex w-full items-center gap-2 [&_button]:rounded-full">
           <Button variant="secondary" onClick={() => goTo(step - 1)} disabled={step === 1 || finishing}>Back</Button>
-          <span className="min-w-0 flex-1 truncate text-right text-xs text-graphite-500" aria-live="polite">{!canNext ? nextHint : ""}</span>
+          <span className="min-w-0 flex-1 px-1 text-center text-xs leading-4 text-graphite-700" aria-live="polite">{!canNext ? nextHint : ""}</span>
           {step < 5 ? (
             <Button onClick={() => goTo(step + 1)} disabled={!canNext || uploading} data-testid="studio-next" className="min-w-28">Continue</Button>
           ) : (

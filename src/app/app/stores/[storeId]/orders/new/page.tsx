@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { listSellableVariants } from "@/server/modules/orders";
-import { ButtonLink, Card, EmptyState, PageHeader } from "@/components/ui";
+import { ButtonLink, EmptyState, PageHeader } from "@/components/ui";
 import { loadCommercePage } from "../../commerce-shared";
 import { ManualOrderForm } from "./manual-order-form";
 
@@ -25,9 +25,9 @@ export default async function NewOrderPage({ params }: { params: Promise<{ store
       {items.length === 0 ? (
         <EmptyState title="No active products to sell" body="Add a product with at least one variant and set it to Active first." action={<ButtonLink href={`/app/stores/${store.id}/products`} variant="secondary">Go to products</ButtonLink>} />
       ) : (
-        <Card className="max-w-3xl p-5">
+        <div className="hue-coral">
           <ManualOrderForm storeId={store.id} currency={currency} defaultCountry={store.country ?? "IN"} items={items} idempotencyKey={`manual_${randomUUID()}`} />
-        </Card>
+        </div>
       )}
     </>
   );

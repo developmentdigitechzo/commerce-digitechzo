@@ -6,10 +6,12 @@ import { toggleDiscountAction } from "@/server/actions/commerce";
 import { can } from "@/server/tenancy/permissions";
 import { ActionForm } from "@/components/commerce/action-form";
 import { SubmitButton } from "@/components/submit-button";
-import { Card, EmptyState, PageHeader, SectionTitle } from "@/components/ui";
+import { EmptyState, PageHeader, cx } from "@/components/ui";
 import { formatDateTime } from "@/lib/format";
 import { formatMinor } from "@/lib/money";
-import { CommerceTabs, Pill, loadCommercePage } from "../commerce-shared";
+import { loadCommercePage } from "../commerce-shared";
+import { OnPill, Panel, SetupTabs } from "@/components/commerce/pieces";
+import { Ticket } from "@/components/commerce/ticket";
 import { DiscountForm } from "./discount-form";
 
 export const metadata = { title: "Discount codes" };
@@ -40,53 +42,59 @@ export default async function DiscountsPage({ params }: { params: Promise<{ stor
   return (
     <>
       <PageHeader breadcrumb={crumbs} title="Discount codes" description="Codes shoppers type in the cart or at checkout. One code per order. The discount is worked out by the server, never by the shopper's browser." />
-      <CommerceTabs storeId={store.id} current="discounts" />
-      <div className="grid gap-5 lg:grid-cols-[1fr_24rem] lg:items-start">
-        <div>
+      <div className="hue-pink">
+        <SetupTabs storeId={store.id} current="discounts" />
+        <div className="grid gap-6 xl:grid-cols-[1fr_26rem] xl:items-start">
           {rows.length === 0 ? (
             <EmptyState title="No discount codes yet" body="Nothing is discounted until you create a code and it is on." />
           ) : (
-            <Card>
-              <ul className="divide-y divide-graphite-200" data-testid="discount-list">
-                {rows.map((d) => {
-                  const state = states.get(d.id) ?? "Off";
-                  return (
-                    <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3" data-testid="discount-row">
-                      <div className="min-w-0">
-                        <Link href={`/app/stores/${store.id}/discounts/${d.id}`} className="font-mono text-sm font-semibold text-accent-700 hover:underline">
+            <ul className="stagger grid gap-4 md:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2" data-testid="discount-list">
+              {rows.map((d) => {
+                const state = states.get(d.id) ?? "Off";
+                const amount = d.type === "percentage" ? `${d.value / 100}%` : formatMinor(d.value, currency);
+                return (
+                  <li key={d.id} className="min-w-0" data-testid="discount-row">
+                    <Ticket
+                      off={state !== "On"}
+                      offer={
+                        <>
+                          <span className={cx("max-w-full break-words font-extrabold leading-none tracking-[-0.04em] tabular", amount.length > 8 ? "text-lg" : amount.length > 4 ? "text-2xl" : "text-[2.5rem]")}>{amount}</span>
+                          <span className="mt-1 text-sm font-bold">off</span>
+                        </>
+                      }
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                        <Link href={`/app/stores/${store.id}/discounts/${d.id}`} className="inline-flex min-h-11 min-w-0 items-center break-all rounded-lg border-2 border-dashed border-hue bg-hue-soft px-3 font-mono text-base font-bold text-hue-ink transition-transform duration-200 ease-spring hover:scale-[1.03] active:scale-95">
                           {d.code}
-                        </Link>{" "}
-                        <Pill tone={state === "On" ? "on" : "off"}>{state}</Pill>
-                        <p className="text-sm text-graphite-700">
-                          {d.type === "percentage" ? `${d.value / 100}% off` : `${formatMinor(d.value, currency)} off`}
-                          {d.minOrderMinor > 0 ? ` · minimum ${formatMinor(d.minOrderMinor, currency)}` : ""}
-                          {d.appliesTo !== "all" ? ` · selected ${d.appliesTo}` : ""}
-                        </p>
-                        <p className="text-xs text-graphite-500">
+                        </Link>
+                        <OnPill on={state === "On"}>{state}</OnPill>
+                      </div>
+                      <p className="mt-2 text-sm text-navy-900">
+                        {[d.minOrderMinor > 0 ? `Orders from ${formatMinor(d.minOrderMinor, currency)}` : "Any order", d.appliesTo !== "all" ? `selected ${d.appliesTo}` : null].filter(Boolean).join(" · ")}
+                      </p>
+                      <div className="mt-1 flex flex-wrap items-end justify-between gap-2">
+                        <p className="text-xs text-graphite-700">
                           Used {d.usedCount}
                           {d.usageLimit !== null ? ` of ${d.usageLimit}` : ""} time{d.usedCount === 1 && d.usageLimit === null ? "" : "s"}
-                          {d.endsAt ? ` · ends ${formatDateTime(d.endsAt, timezone)}` : ""}
+                          {d.endsAt ? <span className="block">Ends {formatDateTime(d.endsAt, timezone)}</span> : ""}
                         </p>
+                        {canManage && (
+                          <ActionForm action={toggleDiscountAction} className="flex flex-col items-end gap-1">
+                            <input type="hidden" name="storeId" value={store.id} />
+                            <input type="hidden" name="discountId" value={d.id} />
+                            <input type="hidden" name="enabled" value={d.enabled ? "false" : "true"} />
+                            <SubmitButton variant="secondary" size="sm" className="rounded-full" pendingLabel="Saving…">{d.enabled ? "Turn off" : "Turn on"}</SubmitButton>
+                          </ActionForm>
+                        )}
                       </div>
-                      {canManage && (
-                        <ActionForm action={toggleDiscountAction} className="flex flex-col items-end gap-1">
-                          <input type="hidden" name="storeId" value={store.id} />
-                          <input type="hidden" name="discountId" value={d.id} />
-                          <input type="hidden" name="enabled" value={d.enabled ? "false" : "true"} />
-                          <SubmitButton variant="secondary" size="sm" pendingLabel="Saving…">{d.enabled ? "Turn off" : "Turn on"}</SubmitButton>
-                        </ActionForm>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </Card>
+                    </Ticket>
+                  </li>
+                );
+              })}
+            </ul>
           )}
-        </div>
-        {canManage ? (
-          <Card>
-            <div className="border-b border-graphite-200 px-4 py-3"><SectionTitle icon="settings">New discount code</SectionTitle></div>
-            <div className="px-4 py-4">
+          {canManage ? (
+            <Panel title="New discount code" icon="discounts">
               <DiscountForm
                 storeId={store.id}
                 currency={currency}
@@ -95,11 +103,11 @@ export default async function DiscountsPage({ params }: { params: Promise<{ stor
                 categories={categories}
                 initial={{ code: "", type: "percentage", value: "", minOrder: "", startsAt: "", endsAt: "", usageLimit: "", perCustomerLimit: "", appliesTo: "all", productIds: [], categoryIds: [], enabled: true }}
               />
-            </div>
-          </Card>
-        ) : (
-          <p className="text-sm text-graphite-700">Your role can view discount codes but not change them.</p>
-        )}
+            </Panel>
+          ) : (
+            <p className="text-sm text-graphite-700">Your role can view discount codes but not change them.</p>
+          )}
+        </div>
       </div>
     </>
   );

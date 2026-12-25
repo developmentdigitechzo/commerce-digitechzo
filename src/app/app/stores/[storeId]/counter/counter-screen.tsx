@@ -3,7 +3,10 @@
 import { useActionState, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { completeBillAction, counterQuoteAction, counterSearchAction, type CounterQuoteView } from "@/server/actions/ops";
 import type { CounterItem } from "@/server/modules/counter";
-import { Alert, Field, Input, buttonClass, cx } from "@/components/ui";
+import { Alert, Field, Input, buttonClass, cx, inputClass } from "@/components/ui";
+import { Icon, type IconName } from "@/components/icons";
+import { hueFor } from "@/components/commerce/look";
+import { ProductPicture, commerceCss as css } from "@/components/commerce/pieces";
 import { SubmitButton } from "@/components/submit-button";
 import { formatMinor, parseMajorToMinor } from "@/lib/money";
 
@@ -16,20 +19,23 @@ interface BillLine {
   onHand: number | null;
 }
 const TENDERS = [
-  { id: "cash", label: "Cash" },
-  { id: "card", label: "Card at counter" },
-  { id: "upi", label: "UPI at counter" },
-] as const;
+  { id: "cash", label: "Cash", icon: "billing" },
+  { id: "card", label: "Card at counter", icon: "lock" },
+  { id: "upi", label: "UPI at counter", icon: "bolt" },
+] as const satisfies readonly { id: string; label: string; icon: IconName }[];
+
+const STEP = "flex h-11 w-11 items-center justify-center rounded-full bg-white text-xl font-bold text-hue-ink shadow-e1 transition-transform duration-200 ease-spring hover:scale-105 active:scale-90";
 
 /**
  * Counter billing screen. The browser only keeps item ids and quantities; every price, discount, tax and the
  * total shown here comes from the server (same pricing engine as the online store), and the bill is priced
  * again when it is completed. Payment is RECORDED as received by the person billing.
  */
-export function CounterScreen({ storeId, currency, billKey }: { storeId: string; currency: string; billKey: string }) {
+export function CounterScreen({ storeId, currency, billKey, quick }: { storeId: string; currency: string; billKey: string; /** First active items, ready to tap before anything is typed. */ quick: CounterItem[] }) {
   const [state, action] = useActionState(completeBillAction, { ok: false });
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<CounterItem[] | null>(null);
+  const [resultsFor, setResultsFor] = useState("");
   const [searchError, setSearchError] = useState<string | null>(null);
   const [lines, setLines] = useState<BillLine[]>([]);
   const [coupon, setCoupon] = useState("");
@@ -52,6 +58,7 @@ export function CounterScreen({ storeId, currency, billKey }: { storeId: string;
       const r = await counterSearchAction(storeId, term);
       if (seq !== searchSeq.current) return;
       setResults(r.items);
+      setResultsFor(term);
       setSearchError(r.error ?? null);
     }, 250);
     return () => clearTimeout(t);
@@ -77,7 +84,29 @@ export function CounterScreen({ storeId, currency, billKey }: { storeId: string;
     });
     setQuery("");
     setResults(null);
-    searchRef.current?.focus();
+    // Back to the scanner box on a counter computer; on a phone this would only open the keyboard.
+    if (window.matchMedia("(pointer: fine)").matches) searchRef.current?.focus();
+  };
+  // Enter can arrive before the search does (a barcode scanner types and presses Enter in one go), so an exact
+  // SKU is taken from what is already on screen, or looked up at once. Old results never decide what is added.
+  const addTyped = async () => {
+    const term = query.trim();
+    if (term === "") return;
+    const sameSku = (it: CounterItem) => it.sku.toLowerCase() === term.toLowerCase();
+    let items = resultsFor === term ? results : null;
+    const known = items?.find(sameSku) ?? quick.find(sameSku);
+    if (known) return add(known);
+    if (!items) {
+      const seq = ++searchSeq.current;
+      const r = await counterSearchAction(storeId, term);
+      if (seq !== searchSeq.current) return;
+      items = r.items;
+      setResults(r.items);
+      setResultsFor(term);
+      setSearchError(r.error ?? null);
+    }
+    const pick = items.find(sameSku) ?? (items.length === 1 ? items[0] : undefined);
+    if (pick) add(pick);
   };
   const setQty = (variantId: string, q: number) => setLines((cur) => (q < 1 ? cur.filter((l) => l.variantId !== variantId) : cur.map((l) => (l.variantId === variantId ? { ...l, quantity: Math.min(q, 999) } : l))));
 
@@ -90,183 +119,243 @@ export function CounterScreen({ storeId, currency, billKey }: { storeId: string;
   const quoteLine = (id: string) => quote?.lines?.find((l) => l.variantId === id);
   const blocked = lines.length === 0 || !quote?.ok || !quote.orderable || quoting || short;
 
+  const units = lines.reduce((n, l) => n + l.quantity, 0);
+  const inBill = (id: string) => lines.find((l) => l.variantId === id)?.quantity ?? 0;
+  const tiles = shownResults ?? quick;
+  const totalText = total !== undefined ? formatMinor(total, currency) : null;
+
   return (
-    <div className="grid gap-5 lg:grid-cols-[1fr_24rem] lg:items-start" data-testid="counter-screen">
-      <div className="flex flex-col gap-5">
-        <section className="rounded-xl border border-graphite-200 bg-white p-4" aria-labelledby="find-items">
-          <h2 id="find-items" className="mb-2 text-sm font-semibold text-navy-900">Find an item</h2>
+    <div className="hue-coral grid gap-5 lg:grid-cols-[1fr_24rem] lg:items-start" data-testid="counter-screen">
+      <div className="flex min-w-0 flex-col gap-4">
+        <section aria-labelledby="find-items">
+          <h2 id="find-items" className="sr-only">Find an item</h2>
           <Field label="SKU or product name" name="counter-search" hint="Type a SKU or part of a name. Press Enter to add an exact SKU.">
-            <Input
-              ref={searchRef}
-              name="counter-search"
-              id="counter-search"
-              data-testid="counter-search"
-              value={query}
-              autoComplete="off"
-              autoFocus
-              enterKeyHint="search"
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key !== "Enter") return;
-                e.preventDefault();
-                const exact = shownResults?.find((r) => r.sku.toLowerCase() === query.trim().toLowerCase());
-                if (exact) add(exact);
-                else if (shownResults && shownResults.length === 1) add(shownResults[0]!);
-              }}
-            />
+            <span className="relative block">
+              <Icon name="search" size="lg" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-hue-ink" />
+              <Input
+                ref={searchRef}
+                name="counter-search"
+                id="counter-search"
+                data-testid="counter-search"
+                value={query}
+                autoComplete="off"
+                autoFocus
+                enterKeyHint="search"
+                className={cx(inputClass(), "!min-h-14 !rounded-full !pl-13 !text-lg font-medium shadow-e1")}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter") return;
+                  e.preventDefault();
+                  void addTyped();
+                }}
+              />
+            </span>
           </Field>
           {query.trim() !== "" && searchError && <p className="mt-2 text-sm text-danger-700" role="alert">{searchError}</p>}
-          {shownResults && (
-            <ul className="mt-3 flex flex-col gap-2" data-testid="counter-results" aria-label="Matching items">
-              {shownResults.length === 0 && <li className="text-sm text-graphite-600">No active item matches. Check the SKU or add the product first.</li>}
-              {shownResults.map((it) => {
-                const out = it.trackStock && !it.allowNegative && (it.onHand ?? 0) <= 0;
-                return (
-                  <li key={it.variantId}>
-                    <button
-                      type="button"
-                      onClick={() => add(it)}
-                      disabled={out}
-                      data-testid={`counter-result-${it.sku}`}
-                      className="flex min-h-14 w-full items-center justify-between gap-3 rounded-lg border border-graphite-300 bg-white px-3 py-2 text-left hover:bg-graphite-50 disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium text-graphite-900">{it.label}</span>
-                        <span className="block text-xs text-graphite-600">
-                          {it.sku} · {it.onHand === null ? "stock not tracked" : out ? "sold out" : `${it.onHand} in stock`}
-                        </span>
-                      </span>
-                      <span className="shrink-0 text-sm font-semibold text-navy-900">{formatMinor(it.unitPriceMinor, currency)}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
         </section>
 
-        <section className="rounded-xl border border-graphite-200 bg-white p-4" aria-labelledby="bill-heading">
-          <h2 id="bill-heading" className="mb-2 text-sm font-semibold text-navy-900">Bill</h2>
-          {lines.length === 0 ? (
-            <p className="text-sm text-graphite-600" data-testid="bill-empty">No items yet. Search above and tap an item to add it.</p>
-          ) : (
-            <ul className="divide-y divide-graphite-200" data-testid="bill-lines">
-              {lines.map((l) => {
-                const ql = quoteLine(l.variantId);
-                return (
-                  <li key={l.variantId} className="flex flex-col gap-2 py-3" data-testid="bill-line">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-graphite-900">{l.label}</p>
-                        <p className="text-xs text-graphite-600">{l.sku} · {formatMinor(l.unitPriceMinor, currency)} each</p>
-                      </div>
-                      <p className="shrink-0 text-sm font-semibold text-navy-900">{ql?.lineTotalMinor != null ? formatMinor(ql.lineTotalMinor, currency) : formatMinor(l.unitPriceMinor * l.quantity, currency)}</p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <button type="button" aria-label={`Fewer ${l.label}`} onClick={() => setQty(l.variantId, l.quantity - 1)} className={cx(buttonClass("secondary", undefined, "md"), "w-11 px-0")}>−</button>
-                      <span className="min-w-8 text-center text-base font-semibold" data-testid="bill-qty" aria-live="polite">{l.quantity}</span>
-                      <button type="button" aria-label={`More ${l.label}`} onClick={() => setQty(l.variantId, l.quantity + 1)} className={cx(buttonClass("secondary", undefined, "md"), "w-11 px-0")}>+</button>
-                      <button type="button" onClick={() => setQty(l.variantId, 0)} className="ml-auto min-h-11 px-2 text-sm font-medium text-danger-700 underline">Remove</button>
-                    </div>
-                    {ql?.problem && <p className="text-sm font-medium text-danger-700" role="alert">{ql.problem}</p>}
-                  </li>
-                );
-              })}
-            </ul>
+        <ul
+          className="stagger grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3 lg:grid-cols-3 xl:grid-cols-4"
+          data-testid={shownResults ? "counter-results" : "counter-quick"}
+          aria-label={shownResults ? "Matching items" : "Tap to add"}
+        >
+          {tiles.length === 0 && (
+            <li className="col-span-full rounded-[var(--radius-card)] bg-hue-soft p-5 text-sm text-graphite-700">
+              {shownResults ? "No active item matches. Check the SKU or add the product first." : "No active items to sell yet. Add a product and set it to Active first."}
+            </li>
           )}
-        </section>
+          {tiles.map((it) => {
+            const out = it.trackStock && !it.allowNegative && (it.onHand ?? 0) <= 0;
+            const n = inBill(it.variantId);
+            return (
+              <li key={it.variantId} className={cx(hueFor(it.label), "min-w-0")}>
+                <button
+                  type="button"
+                  onClick={() => add(it)}
+                  disabled={out}
+                  data-testid={`counter-result-${it.sku}`}
+                  className={cx(
+                    "relative flex h-full w-full flex-col overflow-hidden rounded-[1.25rem] bg-white text-left shadow-e1 transition-[transform,box-shadow] duration-200 ease-spring hover:shadow-e2 active:scale-90 disabled:cursor-not-allowed",
+                    n > 0 && "outline outline-[3px] outline-navy-900",
+                  )}
+                >
+                  <ProductPicture name={it.label} className={cx("aspect-[4/3] w-full", out && "opacity-50 grayscale")} />
+                  {n > 0 ? (
+                    <span key={n} className={cx(css.bump, "absolute right-1.5 top-1.5 flex h-9 min-w-9 items-center justify-center rounded-full bg-navy-900 px-2 text-base font-extrabold text-white tabular")}>
+                      {n}
+                      <span className="sr-only"> in this bill. </span>
+                    </span>
+                  ) : (
+                    !out && <span aria-hidden="true" className="absolute right-1.5 top-1.5 flex h-9 w-9 items-center justify-center rounded-full bg-white text-hue-ink shadow-e1"><Icon name="add" /></span>
+                  )}
+                  <span className="flex min-w-0 flex-1 flex-col px-2.5 pb-2.5 pt-2">
+                    <span className="text-[0.9375rem] font-extrabold leading-5 tracking-tight text-navy-900 tabular">{formatMinor(it.unitPriceMinor, currency)}</span>
+                    <span className="line-clamp-2 break-words text-xs font-medium leading-4 text-graphite-900">{it.label}</span>
+                    <span className={cx("mt-auto break-words pt-1 text-[0.6875rem] leading-4", out ? "font-semibold text-danger-700" : "text-graphite-600")}>
+                      <span className="block truncate">{it.sku}</span> {it.onHand === null ? "stock not tracked" : out ? "sold out" : `${it.onHand} in stock`}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+
+        {lines.length > 0 && (
+          <a
+            href="#bill"
+            className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 flex min-h-16 animate-rise-in items-center gap-3 rounded-full bg-navy-900 py-2 pl-3 pr-5 text-white shadow-e4 transition-transform duration-200 ease-spring active:scale-[0.97] md:bottom-4 lg:hidden"
+          >
+            <span key={units} className={cx(css.bump, "flex h-11 min-w-11 items-center justify-center rounded-full bg-hue px-2 text-lg font-extrabold text-navy-950 tabular")}>{units}</span>
+            <span className="min-w-0 flex-1">
+              <span key={totalText ?? "wait"} className={cx(css.bump, "block text-xl font-extrabold leading-6 tracking-tight tabular")}>{totalText ?? (quote?.error ? "Check the bill" : "Pricing…")}</span>
+              <span className="block text-xs text-white/80">{units === 1 ? "1 item" : `${units} items`} so far</span>
+            </span>
+            <span className="inline-flex items-center gap-1 text-sm font-bold">See bill <Icon name="next" size="sm" /></span>
+          </a>
+        )}
       </div>
 
-      <form action={action} noValidate className="flex flex-col gap-4 rounded-xl border border-graphite-200 bg-white p-4 lg:sticky lg:top-4" data-testid="counter-form">
+      <form
+        id="bill"
+        action={action}
+        noValidate
+        className="flex min-w-0 scroll-mt-20 flex-col overflow-hidden rounded-[var(--radius-panel)] bg-white shadow-e2 lg:sticky lg:top-20 lg:max-h-[max(26rem,calc(100dvh-16rem))]"
+        data-testid="counter-form"
+      >
         <input type="hidden" name="storeId" value={storeId} />
         <input type="hidden" name="billKey" value={billKey} />
         <input type="hidden" name="lines" value={JSON.stringify(lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity })))} />
         <input type="hidden" name="couponCode" value={appliedCoupon} />
         <input type="hidden" name="tender" value={tender} />
         <input type="hidden" name="expectedTotal" value={total ?? ""} />
-        {state.message && <Alert tone="danger">{state.message}</Alert>}
 
-        <div className="flex items-end gap-2">
-          <div className="min-w-0 flex-1">
-            <Field label="Discount code (optional)" name="coupon-input" error={quote?.couponError ?? undefined}>
-              <Input name="coupon-input" id="coupon-input" value={coupon} onChange={(e) => setCoupon(e.target.value)} autoCapitalize="characters" maxLength={32} data-testid="coupon-input" invalid={!!quote?.couponError} />
-            </Field>
-          </div>
-          <button type="button" onClick={() => setAppliedCoupon(coupon.trim())} className={buttonClass("secondary", undefined, "md")} data-testid="coupon-apply">Apply</button>
+        <div className="flex items-center justify-between bg-hue-soft px-5 py-3.5">
+          <h2 id="bill-heading" className="text-lg font-bold text-navy-900">Bill</h2>
+          <span key={units} className={cx(css.bump, "rounded-full bg-white px-3 py-1 text-sm font-bold text-hue-ink tabular")}>{units === 1 ? "1 item" : `${units} items`}</span>
         </div>
 
-        <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-sm" data-testid="bill-totals" aria-busy={quoting}>
-          {quote?.ok ? (
-            <>
-              <dt className="text-graphite-600">Items</dt>
-              <dd className="text-right">{formatMinor(quote.subtotalMinor!, currency)}</dd>
-              {quote.discountMinor! > 0 && (
-                <>
-                  <dt className="text-graphite-600">Discount {quote.coupon ? `(${quote.coupon})` : ""}</dt>
-                  <dd className="text-right">−{formatMinor(quote.discountMinor!, currency)}</dd>
-                </>
-              )}
-              {quote.taxLines?.map((t) => (
-                <div key={t.label} className="contents">
-                  <dt className="text-graphite-600">{t.label}{quote.taxInclusive ? " (included)" : ""}</dt>
-                  <dd className="text-right">{formatMinor(t.amountMinor, currency)}</dd>
-                </div>
-              ))}
-              <dt className="border-t border-graphite-200 pt-2 text-base font-semibold text-navy-900">Total</dt>
-              <dd className="border-t border-graphite-200 pt-2 text-right text-base font-semibold text-navy-900" data-testid="counter-total">{formatMinor(quote.totalMinor!, currency)}</dd>
-            </>
+        <div className="flex min-h-0 flex-1 flex-col gap-4 p-4 sm:p-5 lg:overflow-y-auto">
+          {state.message && <Alert tone="danger">{state.message}</Alert>}
+          {lines.length === 0 ? (
+            <p className="rounded-2xl border-2 border-dashed border-graphite-300 px-4 py-6 text-center text-sm text-graphite-700" data-testid="bill-empty">No items yet. Tap a tile, or search, to add an item.</p>
           ) : (
-            <>
-              <dt className="text-graphite-600">Total</dt>
-              <dd className="text-right text-graphite-600" data-testid="counter-total">{quote?.error ?? (lines.length ? "Pricing…" : "—")}</dd>
-            </>
+            <ul className="flex flex-col gap-3" data-testid="bill-lines">
+              {lines.map((l) => {
+                const ql = quoteLine(l.variantId);
+                return (
+                  <li key={l.variantId} className="animate-rise-in" data-testid="bill-line">
+                    <div className="flex items-center gap-3">
+                      <ProductPicture name={l.label} className="h-12 w-12 shrink-0 rounded-2xl" />
+                      <div className="min-w-0 flex-1">
+                        <p className="line-clamp-2 break-words text-sm font-semibold leading-5 text-navy-900">{l.label}</p>
+                        <p className="break-words text-xs text-graphite-600">{l.sku} · {formatMinor(l.unitPriceMinor, currency)} each</p>
+                      </div>
+                      <p key={l.quantity} className={cx(css.bump, "shrink-0 font-bold text-navy-900 tabular")}>{ql?.lineTotalMinor != null ? formatMinor(ql.lineTotalMinor, currency) : formatMinor(l.unitPriceMinor * l.quantity, currency)}</p>
+                    </div>
+                    <div className="mt-1.5 flex items-center justify-between pl-[3.75rem]">
+                      <div className="flex items-center rounded-full bg-hue-soft p-0.5">
+                        <button type="button" aria-label={`Fewer ${l.label}`} onClick={() => setQty(l.variantId, l.quantity - 1)} className={STEP}><span aria-hidden="true">−</span></button>
+                        <span key={l.quantity} className={cx(css.bump, "min-w-9 text-center text-base font-extrabold text-navy-900 tabular")} data-testid="bill-qty" aria-live="polite">{l.quantity}</span>
+                        <button type="button" aria-label={`More ${l.label}`} onClick={() => setQty(l.variantId, l.quantity + 1)} className={STEP}><span aria-hidden="true">+</span></button>
+                      </div>
+                      <button type="button" onClick={() => setQty(l.variantId, 0)} className="min-h-11 rounded-full px-3 text-sm font-medium text-danger-700 underline underline-offset-4">Remove</button>
+                    </div>
+                    {ql?.problem && <p className="mt-1 text-sm font-medium text-danger-700" role="alert">{ql.problem}</p>}
+                  </li>
+                );
+              })}
+            </ul>
           )}
-        </dl>
-        <p className="-mt-2 text-xs text-graphite-500">Prices, discount and tax are worked out by the server with the same rules as your online store.</p>
 
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 text-sm font-semibold text-navy-900">Payment received</legend>
-          <div className="grid grid-cols-3 gap-2">
-            {TENDERS.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                aria-pressed={tender === t.id}
-                data-testid={`tender-${t.id}`}
-                onClick={() => setTender(t.id)}
-                className={cx("min-h-14 rounded-lg border px-2 text-sm font-medium", tender === t.id ? "border-navy-900 bg-navy-900 text-white" : "border-graphite-300 bg-white text-graphite-800 hover:bg-graphite-50")}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-          {tender === "cash" && (
-            <>
-              <Field label="Cash received (optional)" name="tendered" error={fe.tendered ?? fe.tenderedMinor} hint={total !== undefined ? `Leave empty if exact: ${formatMinor(total, currency)}.` : undefined}>
-                <Input name="tendered" id="tendered" inputMode="decimal" value={tendered} onChange={(e) => setTendered(e.target.value)} data-testid="cash-received" invalid={short || !!fe.tendered} />
+          <div className="flex items-end gap-2">
+            <div className="min-w-0 flex-1">
+              <Field label="Discount code (optional)" name="coupon-input" error={quote?.couponError ?? undefined}>
+                <Input name="coupon-input" id="coupon-input" value={coupon} onChange={(e) => setCoupon(e.target.value)} autoCapitalize="characters" maxLength={32} data-testid="coupon-input" invalid={!!quote?.couponError} />
               </Field>
-              {short && <p className="text-sm font-medium text-danger-700" role="alert">Less than the total.</p>}
-              {change !== null && change > 0 && (
-                <p className="rounded-lg bg-success-50 px-3 py-2 text-sm font-semibold text-success-700" data-testid="cash-change">Give back {formatMinor(change, currency)}</p>
-              )}
-            </>
-          )}
-          <p className="text-xs text-graphite-500">You record what you received. DigiTechzo does not process card or UPI payments: use your own card machine or UPI app, then record it here.</p>
-        </fieldset>
+            </div>
+            <button type="button" onClick={() => setAppliedCoupon(coupon.trim())} className={buttonClass("secondary", undefined, "md")} data-testid="coupon-apply">Apply</button>
+          </div>
 
-        <fieldset className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
-          <legend className="mb-1 text-sm font-semibold text-navy-900">Customer (optional)</legend>
-          <Field label="Name" name="customerName" error={fe["customerName"]}>
-            <Input name="customerName" id="customerName" maxLength={100} autoComplete="off" />
-          </Field>
-          <Field label="Phone" name="customerPhone" error={fe["customerPhone"]}>
-            <Input name="customerPhone" id="customerPhone" type="tel" inputMode="tel" maxLength={20} autoComplete="off" />
-          </Field>
-        </fieldset>
+          <dl className="grid grid-cols-[1fr_auto] items-baseline gap-x-3 gap-y-1.5 rounded-2xl bg-graphite-50 p-4 text-sm" data-testid="bill-totals" aria-busy={quoting}>
+            {quote?.ok ? (
+              <>
+                <dt className="text-graphite-700">Items</dt>
+                <dd className="text-right tabular">{formatMinor(quote.subtotalMinor!, currency)}</dd>
+                {quote.discountMinor! > 0 && (
+                  <>
+                    <dt className="font-medium text-success-700">Discount {quote.coupon ? `(${quote.coupon})` : ""}</dt>
+                    <dd className="text-right font-medium text-success-700 tabular">−{formatMinor(quote.discountMinor!, currency)}</dd>
+                  </>
+                )}
+                {quote.taxLines?.map((t) => (
+                  <div key={t.label} className="contents">
+                    <dt className="text-graphite-700">{t.label}{quote.taxInclusive ? " (included)" : ""}</dt>
+                    <dd className="text-right tabular">{formatMinor(t.amountMinor, currency)}</dd>
+                  </div>
+                ))}
+                <dt className="mt-1 flex items-end self-stretch border-t-2 border-dashed border-graphite-300 pb-0.5 pt-2 text-base font-bold text-navy-900">Total</dt>
+                <dd className="-ml-3 mt-1 border-t-2 border-dashed border-graphite-300 pl-3 pt-2 text-right text-3xl font-extrabold tracking-[-0.03em] text-navy-900 tabular" data-testid="counter-total"><span key={quote.totalMinor} className={cx(css.bump, "inline-block")}>{formatMinor(quote.totalMinor!, currency)}</span></dd>
+              </>
+            ) : (
+              <>
+                <dt className="text-graphite-700">Total</dt>
+                <dd className="text-right text-graphite-700" data-testid="counter-total">{quote?.error ?? (lines.length ? "Pricing…" : "—")}</dd>
+              </>
+            )}
+          </dl>
 
-        <SubmitButton pendingLabel="Saving bill…" disabled={blocked} className="min-h-14 text-base">
-          <span data-testid="complete-bill">Complete bill{total !== undefined ? ` · ${formatMinor(total, currency)}` : ""}</span>
-        </SubmitButton>
+          <fieldset className="flex min-w-0 flex-col gap-2.5">
+            <legend className="mb-2 text-sm font-bold text-navy-900">Payment received</legend>
+            <div className="grid grid-cols-3 gap-2">
+              {TENDERS.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  aria-pressed={tender === t.id}
+                  data-testid={`tender-${t.id}`}
+                  onClick={() => setTender(t.id)}
+                  className={cx(
+                    "flex min-h-[4.5rem] flex-col items-center justify-center gap-1 rounded-2xl px-1.5 text-xs font-semibold leading-4 transition-[transform,background-color] duration-200 ease-spring active:scale-90",
+                    tender === t.id ? "bg-navy-900 text-white shadow-e2" : "bg-hue-soft text-hue-ink hover:-translate-y-0.5",
+                  )}
+                >
+                  <Icon name={t.icon} className={tender === t.id ? "animate-pop" : undefined} />
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            {tender === "cash" && (
+              <>
+                <Field label="Cash received (optional)" name="tendered" error={fe.tendered ?? fe.tenderedMinor} hint={total !== undefined ? `Leave empty if exact: ${formatMinor(total, currency)}.` : undefined}>
+                  <Input name="tendered" id="tendered" inputMode="decimal" value={tendered} onChange={(e) => setTendered(e.target.value)} data-testid="cash-received" invalid={short || !!fe.tendered} />
+                </Field>
+                {short && <p className="text-sm font-medium text-danger-700" role="alert">Less than the total.</p>}
+                {change !== null && change > 0 && (
+                  <p key={change} className="animate-pop rounded-2xl bg-success-50 px-4 py-3 text-lg font-extrabold text-success-700" data-testid="cash-change">Give back {formatMinor(change, currency)}</p>
+                )}
+              </>
+            )}
+            <p className="text-xs text-graphite-600">You record what you received. DigiTechzo does not process card or UPI payments: use your own card machine or UPI app, then record it here.</p>
+          </fieldset>
+
+          <fieldset className="grid min-w-0 grid-cols-2 gap-3">
+            <legend className="mb-2 text-sm font-bold text-navy-900">Customer (optional)</legend>
+            <Field label="Name" name="customerName" error={fe["customerName"]}>
+              <Input name="customerName" id="customerName" maxLength={100} autoComplete="off" />
+            </Field>
+            <Field label="Phone" name="customerPhone" error={fe["customerPhone"]}>
+              <Input name="customerPhone" id="customerPhone" type="tel" inputMode="tel" maxLength={20} autoComplete="off" />
+            </Field>
+          </fieldset>
+          <p className="text-xs text-graphite-600">Prices, discount and tax are worked out by the server with the same rules as your online store.</p>
+        </div>
+
+        <div className="border-t border-graphite-200 p-3 sm:p-4">
+          <SubmitButton pendingLabel="Saving bill…" disabled={blocked} className="min-h-16 w-full rounded-2xl !text-lg !font-bold">
+            <span data-testid="complete-bill">Complete bill{totalText ? ` · ${totalText}` : ""}</span>
+          </SubmitButton>
+        </div>
       </form>
     </div>
   );

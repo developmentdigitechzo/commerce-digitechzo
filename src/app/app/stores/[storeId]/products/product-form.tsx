@@ -2,7 +2,9 @@
 
 import { useActionState } from "react";
 import { saveProductAction } from "@/server/actions/catalogue";
-import { Alert, Field, Input, Select, inputClass, StickyActions } from "@/components/ui";
+import { Alert, Field, Input, Select, cx, inputClass, StickyActions } from "@/components/ui";
+import { Fold, ProductPicture } from "@/components/commerce/pieces";
+import { ShelfPreview } from "@/components/commerce/ticket";
 import { SubmitButton } from "@/components/submit-button";
 
 export interface ProductFormDefaults {
@@ -23,19 +25,28 @@ export function ProductForm({
   categories,
   defaults,
   readOnly = false,
+  preview = false,
 }: {
   storeId: string;
   currency: string;
   categories: { id: string; name: string }[];
   defaults: ProductFormDefaults;
   readOnly?: boolean;
+  /** New products: a card that shows the product as it is typed. */
+  preview?: boolean;
 }) {
   const [state, action] = useActionState(saveProductAction, { ok: false });
   const v = { ...defaults, ...(state.values ?? {}) } as ProductFormDefaults;
   const fe = state.fieldErrors ?? {};
   const editing = Boolean(defaults.productId);
   return (
-    <form key={`${state.ok}|${state.message ?? ""}`} action={action} className="flex flex-col gap-4" noValidate>
+    <form key={`${state.ok}|${state.message ?? ""}`} action={action} className={cx("gap-6", preview ? "grid md:grid-cols-[14rem_1fr] md:items-start" : "flex flex-col")} noValidate>
+      {preview && (
+        <div className="max-md:mx-auto max-md:w-44 md:sticky md:top-24">
+          <ShelfPreview currency={currency} picture={(name) => <ProductPicture name={name} className="aspect-square w-full" />} />
+        </div>
+      )}
+      <div className="flex min-w-0 flex-col gap-4">
       <input type="hidden" name="storeId" value={storeId} />
       {defaults.productId && <input type="hidden" name="productId" value={defaults.productId} />}
       {state.message && <Alert tone={state.ok ? "success" : "danger"}>{state.message}</Alert>}
@@ -68,14 +79,6 @@ export function ProductForm({
             </Select>
           </Field>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="HSN code (optional)" name="hsnCode" error={fe.hsnCode} hint="2 to 8 digits. Printed on invoices.">
-            <Input name="hsnCode" inputMode="numeric" defaultValue={v.hsnCode ?? ""} invalid={!!fe.hsnCode} maxLength={8} />
-          </Field>
-          <Field label="Tax rate for this product (%, optional)" name="taxPercent" error={fe.taxPercent ?? fe.taxRateBp} hint="Empty = use the category's rate, then the store's default. You are responsible for the rate.">
-            <Input name="taxPercent" inputMode="decimal" defaultValue={v.taxPercent ?? ""} invalid={!!(fe.taxPercent ?? fe.taxRateBp)} />
-          </Field>
-        </div>
         <Field label="Description" name="description" error={fe.description}>
           <textarea
             id="description"
@@ -86,12 +89,23 @@ export function ProductForm({
             className={`${inputClass(!!fe.description)} py-2`}
           />
         </Field>
+        <Fold summary="Tax details for invoices (optional)" icon="billing" open={!!(v.hsnCode || v.taxPercent || fe.hsnCode || fe.taxPercent || fe.taxRateBp)}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="HSN code (optional)" name="hsnCode" error={fe.hsnCode} hint="2 to 8 digits. Printed on invoices.">
+            <Input name="hsnCode" inputMode="numeric" defaultValue={v.hsnCode ?? ""} invalid={!!fe.hsnCode} maxLength={8} />
+          </Field>
+          <Field label="Tax rate for this product (%, optional)" name="taxPercent" error={fe.taxPercent ?? fe.taxRateBp} hint="Empty = use the category's rate, then the store's default. You are responsible for the rate.">
+            <Input name="taxPercent" inputMode="decimal" defaultValue={v.taxPercent ?? ""} invalid={!!(fe.taxPercent ?? fe.taxRateBp)} />
+          </Field>
+        </div>
+        </Fold>
       </fieldset>
       {!readOnly && (
         <StickyActions>
           <SubmitButton pendingLabel="Saving…">{editing ? "Save changes" : "Create product"}</SubmitButton>
         </StickyActions>
       )}
+      </div>
     </form>
   );
 }

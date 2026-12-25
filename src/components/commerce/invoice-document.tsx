@@ -2,6 +2,8 @@ import { formatDateTime } from "@/lib/format";
 import { indiaStateName } from "@/lib/india-states";
 import { formatMinor } from "@/lib/money";
 import type { InvoiceView } from "@/server/modules/order-invoice";
+import { cx } from "@/components/ui";
+import css from "./commerce.module.css";
 import { PrintButton } from "./print-button";
 
 const pct = (ppm: number) => `${Number((ppm / 10_000).toFixed(3))}%`;
@@ -25,12 +27,17 @@ export function InvoiceDocument({ invoice: v, backHref }: { invoice: InvoiceView
   const a = v.buyer.address;
   const counter = v.source === "counter";
   const state = a.country === "IN" ? (indiaStateName(a.stateCode) ?? a.state) : a.state;
+  // An empty column is dropped on narrow phones only, so the amount stays in view. Paper is wide enough for all.
+  const hsnCls = v.items.some((i) => i.hsnCode) ? "" : "max-sm:hidden";
+  const discCls = v.items.some((i) => i.discountMinor > 0) ? "" : "max-sm:hidden";
   return (
-    <div className="mx-auto max-w-3xl bg-white p-4 text-sm text-black sm:p-8 print:p-0" data-testid="invoice-page">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
-        {backHref ? <a href={backHref} className="inline-flex min-h-11 items-center underline">Back to the order</a> : <span />}
+    <div className={cx(css.paper, "mx-auto max-w-3xl text-sm text-black")} data-testid="invoice-page">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
+        {backHref ? <a href={backHref} className="inline-flex min-h-11 items-center gap-1.5 font-semibold underline underline-offset-4">Back to the order</a> : <span />}
         <PrintButton />
       </div>
+      <div className="animate-rise-in drop-shadow-[0_10px_24px_rgb(11_27_51/0.16)] print:animate-none print:drop-shadow-none">
+      <div className={cx(css.receipt, "bg-white p-4 pb-10 sm:p-10 sm:pb-14 print:p-0")}>
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-black pb-4">
         <div>
           <h1 className="text-2xl font-semibold" data-testid="invoice-title">{counter && v.kind !== "tax_invoice" ? "Bill / receipt" : TITLE[v.kind]}</h1>
@@ -73,14 +80,14 @@ export function InvoiceDocument({ invoice: v, backHref }: { invoice: InvoiceView
       </section>
 
       <div className="mt-6 overflow-x-auto">
-        <table className="w-full border-collapse text-left">
+        <table className="w-full border-collapse text-left max-sm:text-[0.6875rem] max-sm:leading-4">
           <thead>
             <tr className="border-b border-black">
               <th scope="col" className="py-2 pr-2">Item</th>
-              <th scope="col" className="py-2 pr-2">HSN</th>
+              <th scope="col" className={cx("py-2 pr-2", hsnCls)}>HSN</th>
               <th scope="col" className="py-2 pr-2 text-right">Qty</th>
               <th scope="col" className="py-2 pr-2 text-right">Price</th>
-              <th scope="col" className="py-2 pr-2 text-right">Discount</th>
+              <th scope="col" className={cx("py-2 pr-2 text-right", discCls)}>Discount</th>
               <th scope="col" className="py-2 pr-2 text-right">Tax</th>
               <th scope="col" className="py-2 text-right">Amount</th>
             </tr>
@@ -93,10 +100,10 @@ export function InvoiceDocument({ invoice: v, backHref }: { invoice: InvoiceView
                   {i.variantTitle && i.variantTitle.toLowerCase() !== "default" ? ` (${i.variantTitle})` : ""}
                   <span className="block text-xs text-neutral-600">{i.sku}</span>
                 </td>
-                <td className="py-2 pr-2">{i.hsnCode ?? "—"}</td>
+                <td className={cx("py-2 pr-2", hsnCls)}>{i.hsnCode ?? "—"}</td>
                 <td className="py-2 pr-2 text-right tabular-nums">{i.quantity}</td>
                 <td className="py-2 pr-2 text-right tabular-nums">{formatMinor(i.unitPriceMinor, c)}</td>
-                <td className="py-2 pr-2 text-right tabular-nums">{i.discountMinor > 0 ? formatMinor(i.discountMinor, c) : "—"}</td>
+                <td className={cx("py-2 pr-2 text-right tabular-nums", discCls)}>{i.discountMinor > 0 ? formatMinor(i.discountMinor, c) : "—"}</td>
                 <td className="py-2 pr-2 text-right tabular-nums">
                   {i.taxMinor > 0 ? `${formatMinor(i.taxMinor, c)} (${i.taxRateBp / 100}%)` : "—"}
                 </td>
@@ -130,6 +137,8 @@ export function InvoiceDocument({ invoice: v, backHref }: { invoice: InvoiceView
         </p>
       )}
       <p className="mt-2 text-xs text-neutral-600">Tax rates and seller details are set by the seller, who is responsible for them.</p>
+      </div>
+      </div>
     </div>
   );
 }

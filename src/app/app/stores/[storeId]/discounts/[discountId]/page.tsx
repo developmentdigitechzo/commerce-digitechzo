@@ -4,10 +4,11 @@ import { listCategories, listProducts } from "@/server/modules/catalogue";
 import { discountUsage } from "@/server/modules/discounts";
 import { isDomainError } from "@/server/modules/errors";
 import { can } from "@/server/tenancy/permissions";
-import { Alert, Card, KeyValue, PageHeader, SectionTitle } from "@/components/ui";
+import { Alert, PageHeader } from "@/components/ui";
 import { formatDateTime } from "@/lib/format";
 import { formatMinor, minorToMajorString } from "@/lib/money";
 import { utcToZonedLocal } from "@/lib/zoned-time";
+import { OnPill, Panel } from "@/components/commerce/pieces";
 import { loadCommercePage } from "../../commerce-shared";
 import { DiscountForm } from "../discount-form";
 
@@ -39,12 +40,11 @@ export default async function DiscountDetailPage({ params, searchParams }: { par
   ];
   return (
     <>
-      <PageHeader breadcrumb={crumbs} title={`Code ${d.code}`} />
+      <PageHeader breadcrumb={crumbs} title={`Code ${d.code}`} meta={<OnPill on={d.enabled}>{d.enabled ? "Switched on" : "Switched off"}</OnPill>} />
       {saved && <div className="mb-4"><Alert tone="success">Discount created.</Alert></div>}
-      <div className="grid gap-5 lg:grid-cols-[1fr_22rem] lg:items-start">
-        <Card>
-          <div className="border-b border-graphite-200 px-4 py-3"><SectionTitle icon="settings">Details</SectionTitle></div>
-          <div className="px-4 py-4">
+      <div className="hue-pink grid gap-5 lg:grid-cols-[1fr_22rem] lg:items-start">
+        <Panel title="Details" icon="discounts">
+          <div>
             {canManage ? (
               <DiscountForm
                 storeId={store.id}
@@ -72,30 +72,41 @@ export default async function DiscountDetailPage({ params, searchParams }: { par
               <p className="text-sm text-graphite-700">Your role can view this code but not change it.</p>
             )}
           </div>
-        </Card>
-        <Card>
-          <div className="border-b border-graphite-200 px-4 py-3"><SectionTitle icon="analytics">Usage</SectionTitle></div>
-          <dl className="grid gap-3 px-4 py-4 text-sm" data-testid="discount-usage">
-            <KeyValue label="Orders using it now"><span data-testid="usage-active">{usage.activeUses}</span>{d.usageLimit !== null ? ` of ${d.usageLimit}` : ""}</KeyValue>
-            <KeyValue label="Given back (cancelled or expired orders)">{usage.releasedUses}</KeyValue>
-            <KeyValue label="Discount given"><span data-testid="usage-given">{formatMinor(usage.discountGivenMinor, currency)}</span></KeyValue>
+        </Panel>
+        <Panel title="Usage" icon="analytics" className="max-lg:order-first">
+          <dl className="grid grid-cols-2 gap-2.5" data-testid="discount-usage">
+            <div className="col-span-2 rounded-2xl bg-hue-soft p-4">
+              <dt className="text-sm font-medium text-hue-ink">Discount given</dt>
+              <dd className="mt-1 animate-pop text-3xl font-extrabold tracking-[-0.03em] text-navy-900 tabular"><span data-testid="usage-given">{formatMinor(usage.discountGivenMinor, currency)}</span></dd>
+            </div>
+            <div className="rounded-2xl bg-graphite-50 p-4">
+              <dt className="text-xs font-medium text-graphite-700">Orders using it now</dt>
+              <dd className="mt-1 text-2xl font-extrabold text-navy-900 tabular"><span data-testid="usage-active">{usage.activeUses}</span>{d.usageLimit !== null ? <span className="text-base font-semibold text-graphite-600"> of {d.usageLimit}</span> : ""}</dd>
+            </div>
+            <div className="rounded-2xl bg-graphite-50 p-4">
+              <dt className="text-xs font-medium text-graphite-700">Given back (cancelled or expired orders)</dt>
+              <dd className="mt-1 text-2xl font-extrabold text-navy-900 tabular">{usage.releasedUses}</dd>
+            </div>
           </dl>
-          {usage.recent.length > 0 && (
-            <ul className="divide-y divide-graphite-100 border-t border-graphite-200 text-sm">
+          {usage.recent.length > 0 ? (
+            <ul className="mt-3 flex flex-col gap-1 text-sm">
               {usage.recent.map((r) => (
-                <li key={r.orderId} className="flex items-center justify-between gap-3 px-4 py-2.5">
-                  <span>
-                    <Link href={`/app/stores/${store.id}/orders/${r.orderId}`} className="font-medium text-accent-700 hover:underline">Order #{r.orderNumber}</Link>
-                    {r.released && <span className="ml-2 text-xs text-graphite-500">given back</span>}
-                    <span className="block text-xs text-graphite-500">{formatDateTime(r.createdAt, timezone)}</span>
-                  </span>
-                  <span className="tabular-nums">{formatMinor(r.amountMinor, currency)}</span>
+                <li key={r.orderId}>
+                  <Link href={`/app/stores/${store.id}/orders/${r.orderId}`} className="flex min-h-14 items-center justify-between gap-3 rounded-2xl px-3 py-2 transition-colors duration-150 hover:bg-hue-soft">
+                    <span>
+                      <span className="font-semibold text-hue-ink">Order #{r.orderNumber}</span>
+                      {r.released && <span className="ml-2 text-xs text-graphite-700">given back</span>}
+                      <span className="block text-xs text-graphite-700">{formatDateTime(r.createdAt, timezone)}</span>
+                    </span>
+                    <span className="font-bold text-navy-900 tabular">{formatMinor(r.amountMinor, currency)}</span>
+                  </Link>
                 </li>
               ))}
             </ul>
+          ) : (
+            <p className="mt-3 text-sm text-graphite-700">No order has used this code yet.</p>
           )}
-          {usage.recent.length === 0 && <p className="border-t border-graphite-200 px-4 py-3 text-sm text-graphite-500">No order has used this code yet.</p>}
-        </Card>
+        </Panel>
       </div>
     </>
   );

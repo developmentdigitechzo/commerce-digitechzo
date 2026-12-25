@@ -15,7 +15,7 @@ export function ModerateForm({ storeId, reviewId, decision }: { storeId: string;
       <input type="hidden" name="storeId" value={storeId} />
       <input type="hidden" name="reviewId" value={reviewId} />
       <input type="hidden" name="decision" value={decision} />
-      <SubmitButton variant={decision === "approved" ? "primary" : "secondary"} size="sm" pendingLabel="Saving…" className="min-h-11 md:min-h-9">
+      <SubmitButton variant={decision === "approved" ? "primary" : "secondary"} pendingLabel="Saving…" className="min-h-12 w-full rounded-full">
         {decision === "approved" ? "Approve" : "Hide"}
       </SubmitButton>
       {state.message && !state.ok && <p role="alert" className="mt-1 text-sm text-danger-700">{state.message}</p>}
