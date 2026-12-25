@@ -2,8 +2,8 @@ import { requirePlatformAdmin } from "@/server/auth/platform-session";
 import { getDb } from "@/server/db/client";
 import { getPlatformOverview, listPlatformActivity } from "@/server/modules/platform-admin";
 import { platformCan } from "@/server/platform/permissions";
-import { Card, EmptyState, PageHeader, SectionTitle } from "@/components/ui";
-import { StatusBadge } from "@/components/status-badge";
+import { PageHeader, StatGroup, StatTile, cx } from "@/components/ui";
+import { ActionLog, Board, Nothing, Row, StatusStrip, statusSwatch } from "../parts/board";
 import { storeStatusMeta } from "@/lib/status";
 import { formatAge } from "@/lib/platform-format";
 import { formatDateTime } from "@/lib/format";
@@ -30,100 +30,68 @@ export default async function PlatformOverviewPage() {
     <>
       <PageHeader title="Platform overview" />
 
-      <Card className="mb-5">
-        <dl className="grid grid-cols-3 divide-x divide-graphite-200 text-center sm:text-left">
+      <div className="grid gap-4 lg:grid-cols-3">
+        <StatGroup className="lg:col-span-3 max-sm:[&>*:last-child]:col-span-2">
           {[
-            ["Organizations", o.tenants],
-            ["Orders, last 7 days", o.orders.last7Days],
-            ["Orders, last 30 days", o.orders.last30Days],
-          ].map(([label, value]) => (
-            <div key={label} className="px-3 py-3 sm:px-4">
-              <dt className="text-xs text-graphite-500">{label}</dt>
-              <dd className="mt-0.5 text-xl font-semibold tabular-nums text-navy-900" data-testid={`kpi-${String(label).toLowerCase().replace(/\W+/g, "-")}`}>
-                {value}
-              </dd>
-            </div>
+            ["Organizations", o.tenants, "stores"] as const,
+            ["Orders, last 7 days", o.orders.last7Days, "orders"] as const,
+            ["Orders, last 30 days", o.orders.last30Days, "analytics"] as const,
+          ].map(([label, value, icon]) => (
+            <StatTile key={label} label={label} icon={icon} value={<span data-testid={`kpi-${label.toLowerCase().replace(/\W+/g, "-")}`}>{value}</span>} />
           ))}
-        </dl>
-      </Card>
+        </StatGroup>
 
-      <div className="mb-5 grid gap-5 lg:grid-cols-2">
-        <Card>
-          <div className="border-b border-graphite-200 px-4 py-3">
-            <SectionTitle icon="stores">Stores by status</SectionTitle>
-          </div>
+        <Board hue="violet" icon="stores" title="Stores by status" className="lg:col-span-2">
           {totalStores === 0 ? (
-            <div className="p-4">
-              <EmptyState title="No stores yet" body="Stores appear here as organizations create or connect them." />
-            </div>
+            <Nothing>No stores yet. Stores appear here as organizations create or connect them.</Nothing>
           ) : (
-            <ul className="divide-y divide-graphite-200">
-              {known.map((s) => (
-                <li key={s} className="flex min-h-12 items-center justify-between gap-3 px-4 py-2 text-sm">
-                  <StatusBadge meta={storeStatusMeta[s]} />
-                  <span className="font-medium tabular-nums text-graphite-900">{counts.get(s) ?? 0}</span>
-                </li>
-              ))}
-            </ul>
+            <>
+              <StatusStrip parts={known.map((s) => ({ status: s, count: counts.get(s) ?? 0 }))} />
+              <ul className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3">
+                {known.map((s) => (
+                  <li key={s} className="flex items-center gap-2.5">
+                    <span aria-hidden="true" className={cx("h-8 w-2 shrink-0 rounded-full", statusSwatch(s))} />
+                    <span className="flex min-w-0 flex-col-reverse">
+                      <span className="text-[0.8125rem] leading-4 text-graphite-700">{storeStatusMeta[s].label}</span>
+                      <span className="text-xl font-bold leading-6 tracking-[-0.03em] text-navy-900 tabular">{counts.get(s) ?? 0}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
-        </Card>
+        </Board>
 
-        <Card>
-          <div className="border-b border-graphite-200 px-4 py-3">
-            <SectionTitle icon="automations">Background work and health</SectionTitle>
-          </div>
-          <dl className="divide-y divide-graphite-200 text-sm">
+        <Board hue="green" icon="automations" title="Background work and health" className="lg:row-span-2">
+          <dl>
             <Row label="Database">
-              <span className={o.database === "ok" ? "font-medium text-success-700" : "font-medium text-danger-700"} data-testid="db-status">
-                {o.database === "ok" ? "OK" : "Unreachable"}
+              <span className={o.database === "ok" ? "text-success-700" : "text-danger-700"}>
+                <span aria-hidden="true" className={cx("mr-2 inline-block h-2.5 w-2.5 rounded-full", o.database === "ok" ? "bg-success-700" : "bg-danger-600")} />
+                <span data-testid="db-status">{o.database === "ok" ? "OK" : "Unreachable"}</span>
               </span>
             </Row>
-            <Row label="Waiting jobs">{o.queue.available ? <span className="tabular-nums" data-testid="queue-depth">{o.queue.depth}</span> : "Not available"}</Row>
+            <Row label="Waiting jobs">{o.queue.available ? <span data-testid="queue-depth">{o.queue.depth}</span> : "Not available"}</Row>
             <Row label="Oldest waiting job">
               {!o.queue.available ? "Not available" : o.queue.oldestQueuedAgeSeconds === null ? "Nothing is waiting" : formatAge(o.queue.oldestQueuedAgeSeconds)}
             </Row>
             {RESOURCES.map(([k, label]) => (
               <Row key={k} label={label}>
-                <span className="text-graphite-500" data-testid={`resource-${k}`}>Not measured on this host</span>
+                <span className="font-normal text-graphite-600" data-testid={`resource-${k}`}>Not measured on this host</span>
               </Row>
             ))}
           </dl>
-        </Card>
+        </Board>
+
+        {activity && (
+          <Board hue="sky" icon="team" title="Platform activity" className="lg:col-span-2">
+            {activity.length === 0 ? (
+              <Nothing>No platform activity yet</Nothing>
+            ) : (
+              <ActionLog testid="platform-activity" rows={activity.map((a) => ({ action: a.action, meta: `${a.by ? `${a.by} · ` : ""}${formatDateTime(a.at)}` }))} />
+            )}
+          </Board>
+        )}
       </div>
-
-      {activity && (
-        <Card>
-          <div className="border-b border-graphite-200 px-4 py-3">
-            <SectionTitle icon="team">Platform activity</SectionTitle>
-          </div>
-          {activity.length === 0 ? (
-            <div className="p-4">
-              <EmptyState title="No platform activity yet" />
-            </div>
-          ) : (
-            <ul className="divide-y divide-graphite-200" data-testid="platform-activity">
-              {activity.map((a, i) => (
-                <li key={i} className="flex flex-col gap-0.5 px-4 py-2.5 text-sm sm:flex-row sm:items-center sm:justify-between">
-                  <span className="min-w-0 break-words font-mono text-xs text-graphite-900">{a.action}</span>
-                  <span className="text-xs text-graphite-500">
-                    {a.by ? `${a.by} · ` : ""}
-                    {formatDateTime(a.at)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      )}
     </>
-  );
-}
-
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex min-h-12 items-center justify-between gap-3 px-4 py-2">
-      <dt className="text-graphite-700">{label}</dt>
-      <dd className="text-right text-graphite-900">{children}</dd>
-    </div>
   );
 }

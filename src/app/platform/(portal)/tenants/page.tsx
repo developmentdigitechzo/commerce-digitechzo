@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requirePlatformAdmin } from "@/server/auth/platform-session";
 import { getDb } from "@/server/db/client";
 import { listPlatformTenants, TENANT_SORTS, type TenantListRow, type TenantSort } from "@/server/modules/platform-admin";
-import { ButtonLink, Button, Card, EmptyState, Input, PageHeader, Select, TableWrap, tableClass, tdClass, thClass, theadClass } from "@/components/ui";
+import { ButtonLink, Button, EmptyState, Input, PageHeader, Select, TableWrap, tableClass, tdClass, thClass, theadClass } from "@/components/ui";
 import { StatusBadge } from "@/components/status-badge";
 import { formatMicros, tenantStatusMeta } from "@/lib/platform-format";
 import { formatDateTime } from "@/lib/format";
@@ -39,7 +39,7 @@ export default async function TenantsPage({ searchParams }: { searchParams: Prom
     <>
       <PageHeader title="Organizations" />
 
-      <form method="get" action="/platform/tenants" role="search" className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-end">
+      <form method="get" action="/platform/tenants" role="search" className="mb-6 flex flex-col gap-3 rounded-[var(--radius-card)] bg-white p-4 shadow-e1 sm:flex-row sm:items-end">
         <div className="flex-1">
           <label htmlFor="q" className="mb-1.5 block text-sm font-medium text-graphite-900">
             Search by organization name
@@ -77,26 +77,26 @@ export default async function TenantsPage({ searchParams }: { searchParams: Prom
           }
         />
       ) : (
-        <Card>
-          <p className="border-b border-graphite-200 px-4 py-2.5 text-xs text-graphite-500" data-testid="tenant-count">
-            {list.total} {list.total === 1 ? "organization" : "organizations"}, page {list.page} of {list.totalPages}. AI cost is an estimate and
+        <div className="hue-sky">
+          <p className="mb-3 px-1 text-[0.8125rem] text-graphite-700" data-testid="tenant-count">
+            <span className="mr-1 text-xl font-bold tracking-[-0.03em] text-navy-900">{list.total}</span> {list.total === 1 ? "organization" : "organizations"}, page {list.page} of {list.totalPages}. AI cost is an estimate and
             uses each provider&apos;s own currency.
           </p>
-          <ul className="divide-y divide-graphite-200 md:hidden" data-testid="tenant-list-mobile">
+          <ul className="stagger grid gap-3 md:hidden" data-testid="tenant-list-mobile">
             {list.rows.map((t) => (
               <li key={t.id}>
-                <Link href={`/platform/tenants/${t.id}`} className="block px-4 py-3 hover:bg-graphite-50">
+                <Link href={`/platform/tenants/${t.id}`} className="block rounded-[var(--radius-card)] bg-white p-4 shadow-e1 transition-transform duration-200 ease-spring active:scale-[0.98]">
                   <span className="flex items-start justify-between gap-3">
-                    <span className="min-w-0 break-words text-sm font-medium text-navy-900">{t.name}</span>
+                    <span className="flex min-w-0 items-center gap-3"><Initial name={t.name} /><span className="min-w-0 break-words text-base font-bold leading-5 text-navy-900">{t.name}</span></span>
                     <StatusBadge meta={(tenantStatusMeta[t.status as keyof typeof tenantStatusMeta] ?? { label: t.status, tone: "neutral" })} />
                   </span>
-                  <dl className="mt-2 grid grid-cols-3 gap-x-3 gap-y-1.5 text-xs">
+                  <dl className="mt-3 grid grid-cols-3 gap-x-3 gap-y-1.5 text-xs">
                     <Mini label="Members" value={t.members} />
                     <Mini label="Stores" value={t.stores} />
                     <Mini label="Products" value={t.products} />
                     <Mini label="Orders, 30 d" value={t.orders30d} />
                     <div className="col-span-2 min-w-0">
-                      <dt className="text-graphite-500">AI use, 30 d</dt>
+                      <dt className="text-graphite-600">AI use, 30 d</dt>
                       <dd className="break-words text-graphite-900">
                         <AiCell t={t} />
                       </dd>
@@ -106,7 +106,7 @@ export default async function TenantsPage({ searchParams }: { searchParams: Prom
               </li>
             ))}
           </ul>
-          <TableWrap className="hidden md:block">
+          <TableWrap className="hidden rounded-[var(--radius-card)] bg-white shadow-e2 md:block">
             <table className={tableClass}>
               <thead className={theadClass}>
                 <tr>
@@ -124,7 +124,8 @@ export default async function TenantsPage({ searchParams }: { searchParams: Prom
                 {list.rows.map((t) => (
                   <tr key={t.id} className="hover:bg-graphite-50">
                     <td className={tdClass}>
-                      <Link href={`/platform/tenants/${t.id}`} className="font-medium text-navy-900 hover:underline">
+                      <Link href={`/platform/tenants/${t.id}`} className="group/org inline-flex min-h-11 items-center gap-3 font-semibold text-navy-900 hover:underline">
+                        <Initial name={t.name} />
                         {t.name}
                       </Link>
                     </td>
@@ -144,7 +145,7 @@ export default async function TenantsPage({ searchParams }: { searchParams: Prom
               </tbody>
             </table>
           </TableWrap>
-          <nav aria-label="Pagination" className="flex items-center justify-between gap-2 border-t border-graphite-200 px-4 py-3">
+          <nav aria-label="Pagination" className="flex items-center justify-between gap-2 px-1 py-4">
             {list.page > 1 ? (
               <ButtonLink variant="secondary" size="sm" href={href(list.page - 1)} rel="prev">
                 Previous
@@ -154,7 +155,7 @@ export default async function TenantsPage({ searchParams }: { searchParams: Prom
                 Previous
               </Button>
             )}
-            <span className="text-xs text-graphite-500">
+            <span className="text-xs text-graphite-600">
               Page {list.page} of {list.totalPages}
             </span>
             {list.page < list.totalPages ? (
@@ -167,23 +168,35 @@ export default async function TenantsPage({ searchParams }: { searchParams: Prom
               </Button>
             )}
           </nav>
-        </Card>
+        </div>
       )}
     </>
+  );
+}
+
+/** First letter in a hue tile: the same organization always gets the same colour. */
+function Initial({ name }: { name: string }) {
+  const hues = ["hue-coral", "hue-marigold", "hue-violet", "hue-green", "hue-pink", "hue-sky"];
+  let n = 0;
+  for (const c of name) n += c.codePointAt(0)!;
+  return (
+    <span aria-hidden="true" className={`${hues[n % hues.length]} flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-hue text-base font-bold text-navy-900 transition-transform duration-300 ease-spring group-hover/org:-rotate-6 group-hover/org:scale-110`}>
+      {[...name][0]?.toUpperCase()}
+    </span>
   );
 }
 
 function Mini({ label, value }: { label: string; value: number }) {
   return (
     <div>
-      <dt className="text-graphite-500">{label}</dt>
+      <dt className="text-graphite-600">{label}</dt>
       <dd className="tabular-nums text-graphite-900">{value}</dd>
     </div>
   );
 }
 
 function AiCell({ t }: { t: TenantListRow }) {
-  if (t.aiUnits30d === 0 && t.aiCost30d.length === 0) return <span className="text-graphite-500">No AI use</span>;
+  if (t.aiUnits30d === 0 && t.aiCost30d.length === 0) return <span className="text-graphite-600">No AI use</span>;
   return (
     <span className="flex flex-col">
       {t.aiCost30d.length === 0 ? (
@@ -195,7 +208,7 @@ function AiCell({ t }: { t: TenantListRow }) {
           </span>
         ))
       )}
-      <span className="text-xs text-graphite-500">{t.aiUnits30d.toLocaleString("en-US")} tokens</span>
+      <span className="text-xs text-graphite-600">{t.aiUnits30d.toLocaleString("en-US")} tokens</span>
     </span>
   );
 }
