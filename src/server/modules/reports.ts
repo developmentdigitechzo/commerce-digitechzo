@@ -51,7 +51,7 @@ export interface ReportTable {
 
 const STATUS_ORDER = ["placed", "confirmed", "packed", "shipped", "delivered", "cancelled"] as const;
 const STATUS_LABEL: Record<string, string> = { placed: "Placed", confirmed: "Confirmed", packed: "Packed", shipped: "Shipped", delivered: "Delivered", cancelled: "Cancelled" };
-const METHOD_LABEL: Record<string, string> = { cod: "Cash on delivery", online: "Online payment" };
+const METHOD_LABEL: Record<string, string> = { cod: "Cash on delivery", online: "Online payment", counter: "Paid at the counter" };
 const REFUND_LABEL: Record<string, string> = { recorded: "Recorded (settled outside DigiTechzo)", sent: "Sent by payment provider" };
 const TITLES: Record<ReportKey, string> = {
   sales: "Sales by day",

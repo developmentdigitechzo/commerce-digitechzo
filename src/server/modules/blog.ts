@@ -159,6 +159,8 @@ export async function updatePost(db: Db, ctx: TenantContext, storeId: string, po
   const store = await nativeStore(db, ctx, storeId, "blog.write");
   const current = await loadPost(db, ctx, store, postId);
   if (current.status === "archived") throw new DomainError("conflict", "Restore this post before editing it.");
+  // Edits to a live post change what shoppers read at once, so they need the same permission as publishing.
+  if (current.status === "published") authorize(ctx, "blog.publish");
   const data = parse(input);
   const cover = await checkCover(db, store, data.coverMediaId);
   // The address is locked once the post has been published, so a link that was shared never breaks.

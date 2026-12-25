@@ -37,7 +37,7 @@ function safeHref(raw: string): string | null {
   }
 }
 
-const INLINE = /\*\*([^*\n]+?)\*\*|\*([^*\n]+?)\*|\[([^\]\n]+?)\]\(([^)\s]+)\)/g;
+const INLINE = /\*\*([^*\n]{1,300}?)\*\*|\*([^*\n]{1,300}?)\*|\[([^\]\n]{1,200}?)\]\(([^)\s]{1,500})\)/g;
 
 export function parseInline(src: string): Inline[] {
   const out: Inline[] = [];

@@ -46,6 +46,15 @@ const LIMIT_LABEL: Record<string, string> = { products: "products", staff_accoun
 
 type Describe = (d: Detail) => string;
 const KNOWN: Record<string, Describe> = {
+  "counter.sale_created": (d) => `A bill was created at the counter${money(d, "totalMinor") ? ` for ${money(d, "totalMinor")}` : ""}.`,
+  "counter.sale_voided": () => "A counter bill was voided and the items went back to stock.",
+  "day.closed": () => "A business day was closed.",
+  "day.reopened": () => "A closed business day was reopened by the owner.",
+  "blog.post.created": () => "A blog post draft was created.",
+  "blog.post.updated": () => "A blog post was edited.",
+  "blog.post.published": () => "A blog post was published.",
+  "blog.post.unpublished": () => "A blog post was taken off the storefront.",
+  "blog.post.archived": () => "A blog post was archived.",
   "order.placed": (d) => `${order(d)} was placed${money(d, "totalMinor") ? ` for ${money(d, "totalMinor")}` : ""}.`,
   "order.created_manually": (d) => `${order(d)} was entered by a team member${money(d, "totalMinor") ? ` for ${money(d, "totalMinor")}` : ""}.`,
   "order.status_changed": (d) => `${order(d)} moved from ${word(d.from) || "its earlier status"} to ${word(d.to) || "a new status"}.`,

@@ -325,3 +325,22 @@ describe("blog: cover photo", () => {
     expect(await resolveRendition(db, mine.id, 800, null)).toBeNull();
   });
 });
+
+describe("blog: review fixes", () => {
+  it("a manager can edit drafts but not a LIVE post (that needs the publish permission)", async () => {
+    const w = await setup("rf1");
+    const p = await createPost(db, w.ctx, w.store.id, { title: "Live post", body: "Hello there friends." });
+    const manager = asRole(w.ctx, "manager");
+    await expect(updatePost(db, manager, w.store.id, p.id, { title: "Draft edit", body: "Still a draft." })).resolves.toBeTruthy();
+    await publishPost(db, w.ctx, w.store.id, p.id);
+    await expect(updatePost(db, manager, w.store.id, p.id, { title: "Sneaky", body: "Changed while live." })).rejects.toMatchObject({ code: "forbidden" });
+    await expect(updatePost(db, w.ctx, w.store.id, p.id, { title: "Owner edit", body: "Changed by owner." })).resolves.toBeTruthy();
+  });
+  it("long runs of brackets parse quickly (no quadratic backtracking)", async () => {
+    const { parseBlogBody } = await import("@/lib/blog-body");
+    const t0 = Date.now();
+    parseBlogBody("[".repeat(39000));
+    parseBlogBody("[a](".repeat(9000));
+    expect(Date.now() - t0).toBeLessThan(150);
+  });
+});

@@ -13,7 +13,7 @@ import type { Db } from "@/server/db/factory";
 import { counterSales, dayClosings, orders, refunds, type DayClosing, type DayCloseSummary, type SaleBucket } from "@/server/db/schema";
 import { authorize, type TenantContext } from "@/server/tenancy/permissions";
 import { recordAudit } from "./audit";
-import { dayWindowOf, localDateOf } from "./counter";
+import { dayWindowOf, localDateOf, lockBusinessDay } from "./counter";
 import { DomainError } from "./errors";
 import { MAX_MINOR, asDb, isUniqueViolation, merchantNativeStore, parse } from "./order-core";
 
@@ -124,6 +124,7 @@ export async function closeDay(db: Db, ctx: TenantContext, storeId: string, inpu
   try {
     return await db.transaction(async (tx) => {
       const t = asDb(tx);
+      await lockBusinessDay(t, ctx.tenantId, storeId, data.date, true);
       const [existing] = await t.select().from(dayClosings).where(and(eq(dayClosings.tenantId, ctx.tenantId), eq(dayClosings.storeId, storeId), eq(dayClosings.businessDate, data.date))).for("update").limit(1);
       if (existing?.status === "closed") throw new DomainError("conflict", `${data.date} is already closed. Closed days cannot be changed; the owner can reopen it.`);
       const summary = await computeDaySummary(t, { tenantId: ctx.tenantId, storeId }, tz, store.currency ?? "INR", data.date);

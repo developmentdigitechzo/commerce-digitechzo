@@ -10,7 +10,7 @@
  * phone). Nothing here talks to a payment provider, so the receipt never says a provider processed anything.
  */
 import { createHash } from "node:crypto";
-import { and, asc, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, isNull, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/server/db/factory";
 import {
@@ -20,6 +20,7 @@ import {
   orderItems,
   orderTaxLines,
   orders,
+  orderReturns,
   payments,
   products,
   storeCommerceSettings,
@@ -78,7 +79,14 @@ export function dayWindowOf(date: string, timeZone: string | null | undefined): 
 }
 
 /** A closed day is immutable: no new bill or void may change the numbers that were closed. */
+export async function lockBusinessDay(db: Db, tenantId: string, storeId: string, date: string, exclusive: boolean): Promise<void> {
+  const key = sql`hashtext(${`${tenantId}:${storeId}:${date}`})`;
+  await db.execute(exclusive ? sql`select pg_advisory_xact_lock(${key})` : sql`select pg_advisory_xact_lock_shared(${key})`);
+}
+
 async function assertDayOpen(db: Db, tenantId: string, storeId: string, date: string): Promise<void> {
+  // Shared lock: bills run side by side, but a day close (exclusive) waits for them and they wait for it.
+  await lockBusinessDay(db, tenantId, storeId, date, false);
   const [c] = await db.select({ status: dayClosings.status }).from(dayClosings).where(and(eq(dayClosings.tenantId, tenantId), eq(dayClosings.storeId, storeId), eq(dayClosings.businessDate, date))).limit(1);
   if (c?.status === "closed") throw new DomainError("conflict", `The day ${date} is already closed. The owner can reopen it if a correction is needed.`);
 }
@@ -428,6 +436,9 @@ export async function voidCounterSale(db: Db, ctx: TenantContext, storeId: strin
     const [sale] = await t.select().from(counterSales).where(and(eq(counterSales.tenantId, ctx.tenantId), eq(counterSales.storeId, storeId), eq(counterSales.orderId, order.id))).limit(1);
     if (!sale) throw new DomainError("not_found", "Bill not found.");
     if (sale.voidedAt) return loadResult(t, sale, true);
+    // A return that was already filed restocks on its own; voiding as well would put the same items on the shelf twice.
+    const [filed] = await t.select({ id: orderReturns.id }).from(orderReturns).where(and(eq(orderReturns.tenantId, ctx.tenantId), eq(orderReturns.storeId, storeId), eq(orderReturns.orderId, order.id), ne(orderReturns.status, "rejected"))).limit(1);
+    if (filed) throw new DomainError("conflict", "A return was already recorded for this bill, so it cannot be voided. Finish or reject the return first.");
     // The refund is booked today, so today must still be open.
     await assertDayOpen(t, ctx.tenantId, storeId, localDateOf(now, (await merchantNativeStore(t, ctx, storeId)).timezone));
     const scope = { tenantId: ctx.tenantId, storeId, orderId: order.id };

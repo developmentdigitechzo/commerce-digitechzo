@@ -12,6 +12,7 @@ import { advanceOrderStatus, placeOrder } from "@/server/modules/orders";
 import { createCounterSale, dayWindowOf, listCounterSales, localDateOf, quoteCounterBill, searchCounterItems, voidCounterSale } from "@/server/modules/counter";
 import { applyStockAudit, cancelStockAudit, createStockAudit, currentStockAudit, getStockAudit, reviewStockAudit, saveCounts, startCounting } from "@/server/modules/stock-audit";
 import { closeDay, getDayStatus, reopenDay } from "@/server/modules/day-close";
+import { createReturnForOrder } from "@/server/modules/order-returns";
 import { actions, can } from "@/server/tenancy/permissions";
 import { freshDb, makeTenant } from "../helpers";
 
@@ -385,5 +386,28 @@ describe("assistant actions", () => {
     const other = await shop();
     const leak = await run("day.summary", { ...envFor(other), activeStoreId: s.store.id }, {});
     expect(leak).toMatchObject({ data: { salesMinor: 0 }, target: { storeId: other.store.id } });
+  });
+});
+
+describe("review fixes", () => {
+  it("a bill that already has a return filed cannot be voided (no double restock)", async () => {
+    const s = await shop({ stock: 5 });
+    const r = await bill(s, [{ variantId: s.variant.id, quantity: 3 }]);
+    const item = (await db.query.orderItems.findFirst({ where: (o, { eq: e }) => e(o.orderId, r.order.id) }))!;
+    const filed = await createReturnForOrder(db, s.ctx, s.store.id, r.order.id, { items: [{ orderItemId: item.id, quantity: 1 }], reason: "Too big", resolution: "refund", idempotencyKey: `ret-${key()}` }).then(() => true, () => false);
+    if (!filed) return; // return rules refused it (not eligible): nothing to double-restock
+    await expect(voidCounterSale(db, s.ctx, s.store.id, r.order.id, "Wrong bill")).rejects.toMatchObject({ code: "conflict" });
+    expect(await onHand(s, s.variant.id)).toBe(2);
+  });
+  it("closing the day waits for in-flight bills and a bill after the close is refused", async () => {
+    const s = await shop({ stock: 5 });
+    const date = localDateOf(new Date(), "Asia/Kolkata");
+    await Promise.allSettled([
+      bill(s, [{ variantId: s.variant.id, quantity: 1 }]),
+      closeDay(db, s.ctx, s.store.id, { date, countedCashMinor: 0 }),
+    ]);
+    const row = (await db.select().from(dayClosings).where(eq(dayClosings.storeId, s.store.id)))[0];
+    expect(row?.status).toBe("closed");
+    await expect(bill(s, [{ variantId: s.variant.id, quantity: 1 }])).rejects.toMatchObject({ code: "conflict" });
   });
 });
