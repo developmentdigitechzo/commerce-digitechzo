@@ -183,6 +183,13 @@
       "when": 1797871504098,
       "tag": "0025_assistant",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798182931518,
+      "tag": "0026_media_studio",
+      "breakpoints": true
     }
   ]
 }

@@ -11,6 +11,9 @@ The foundation is built and tested: merchants can sign up, create a draft store 
 | Area | What a merchant or developer can do | Backlog |
 |---|---|---|
 | Accounts | Sign up, sign in, sign out; passwords protected; sessions expire after 30 days; sign-in is throttled | BL-ACC-01..03 |
+| Product photos | Take or choose a photo on a phone; photos are checked, cleaned of location data and resized; shown on the shop, product page and cart. Stored in the database for now (250 MB per organization) | BL-MED-01, -02 |
+| Product Studio | "Add with photo": one photo becomes 5 enhanced images (real edits, not AI), merchant picks, gets a template text draft, sets price and stock, saves. Drafts are auto-saved | BL-STU-01..03 |
+| AI features per industry | "AI features" screen lists what is Available, Needs AI key or Planned for the store's industry. AI images, AI wording and apparel virtual try-on are built but switched off until an AI key is connected. Health guidance is Planned only (needs compliance review) | BL-STU-04, BL-IND-01..04 |
 | Team roles | Five roles (owner, admin, manager, staff, analyst) with different permissions; enforced by the server | BL-TEN-02 |
 | Separation of merchants | One merchant can never see another's stores, keys or events | BL-TEN-01 |
 | Two start paths | Choose "Create a New Store" or "Connect Existing Store" on equal footing | BL-ONB-01 |

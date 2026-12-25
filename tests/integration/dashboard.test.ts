@@ -246,7 +246,7 @@ describe("usage screen read model", () => {
     expect(row("stores")).toMatchObject({ value: 1, limit: null });
     expect(row("staff_accounts")).toMatchObject({ value: 1 });
     expect(row("orders_monthly").value).toBe(1);
-    expect(row("storage")).toMatchObject({ value: null, limit: null });
+    expect(row("storage")).toMatchObject({ value: 0, limit: null }); // measured from the media library (no photos yet)
     expect(u.warnings).toEqual([]);
     expect(u.ai.monthlyCap).toBeNull();
   });

@@ -11,6 +11,7 @@ import type { Db } from "@/server/db/factory";
 import {
   aiTenantLimits,
   aiUsage,
+  mediaAssets,
   memberships,
   products,
   stores,
@@ -76,7 +77,7 @@ const DEFS: { key: TenantLimitKey | "storage"; label: string; unit: string; sour
   { key: "staff_accounts", label: "Staff accounts", unit: "accounts", source: "counted from active team members" },
   { key: "orders_monthly", label: "Orders this month", unit: "orders", source: "exact counter at checkout (UTC month)" },
   { key: "events_monthly", label: "Events received this month", unit: "events", source: "exact counter at event intake (UTC month)" },
-  { key: "storage", label: "File storage", unit: "bytes", source: "Not measured" },
+  { key: "storage", label: "File storage", unit: "bytes", source: "exact total of stored photo files" },
 ];
 
 export async function getTenantUsage(db: Db, ctx: TenantContext, opts: { now?: Date } = {}): Promise<TenantUsage> {
@@ -88,10 +89,11 @@ export async function getTenantUsage(db: Db, ctx: TenantContext, opts: { now?: D
   const monthFrom = `${monthKey}-01`;
   const monthTo = `${monthKey}-31`;
 
-  const [[storeN], [productN], [staffN], counterRows, limitRows, [aiTotals], aiCosts, [aiLimit]] = await Promise.all([
+  const [[storeN], [productN], [staffN], [mediaN], counterRows, limitRows, [aiTotals], aiCosts, [aiLimit]] = await Promise.all([
     db.select({ n: count() }).from(stores).where(eq(stores.tenantId, t)),
     db.select({ n: count() }).from(products).where(and(eq(products.tenantId, t), ne(products.status, "archived"))),
     db.select({ n: count() }).from(memberships).where(and(eq(memberships.tenantId, t), eq(memberships.status, "active"))),
+    db.select({ n: sql<string>`coalesce(sum(${mediaAssets.bytes}), 0)` }).from(mediaAssets).where(eq(mediaAssets.tenantId, t)),
     db
       .select({ metric: usageCounters.metric, q: sql<string>`sum(${usageCounters.quantity})` })
       .from(usageCounters)
@@ -133,7 +135,7 @@ export async function getTenantUsage(db: Db, ctx: TenantContext, opts: { now?: D
     staff_accounts: Number(staffN?.n ?? 0),
     orders_monthly: counter("orders_placed"),
     events_monthly: counter("events_received"),
-    storage: null,
+    storage: Number(mediaN?.n ?? 0),
   };
   const limits = new Map(limitRows.map((l) => [l.limitKey, l]));
   const rows: UsageRow[] = DEFS.map((d) => {

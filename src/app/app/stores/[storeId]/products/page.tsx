@@ -12,6 +12,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { productStatusMeta, stockLevel, stockLevelMeta } from "@/lib/catalogue-status";
 import { formatDateTime } from "@/lib/format";
 import { formatMinor } from "@/lib/money";
+import { listOpenStudioDrafts } from "@/server/modules/product-studio";
 import { CategoryForm } from "./category-form";
 
 export const metadata = { title: "Products" };
@@ -78,6 +79,8 @@ export default async function ProductsPage({
     listCategories(db, ctx, store.id),
     countProductsByStatus(db, ctx, store.id),
   ]);
+  const canStudio = canWrite && can(ctx.role, "media.manage");
+  const drafts = canStudio ? await listOpenStudioDrafts(db, ctx, store.id) : [];
   const filtered = Boolean(q || categoryId || status !== "visible" || page > 1);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const qs = (p: number) => {
@@ -96,8 +99,26 @@ export default async function ProductsPage({
       <PageHeader
         title="Products"
         description={`${counts.active} active · ${counts.draft} draft · ${counts.archived} archived. Prices in ${store.currency}.`}
-        actions={canWrite ? <ButtonLink href={`/app/stores/${store.id}/products/new`}>New product</ButtonLink> : undefined}
+        actions={
+          <span className="flex flex-wrap gap-2">
+            <ButtonLink href={`/app/stores/${store.id}/ai-features`} variant="secondary">AI features</ButtonLink>
+            {canWrite && <ButtonLink href={`/app/stores/${store.id}/products/new`} variant="secondary">New product</ButtonLink>}
+            {canStudio && <ButtonLink href={`/app/stores/${store.id}/products/studio`} data-testid="open-studio">Add with photo</ButtonLink>}
+          </span>
+        }
       />
+      {drafts.length > 0 && (
+        <ul className="mb-4 flex flex-col gap-2" data-testid="studio-drafts">
+          {drafts.slice(0, 5).map((d) => (
+            <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-graphite-200 bg-white px-4 py-3 text-sm">
+              <span className="text-graphite-700">
+                Unfinished product: <strong className="text-graphite-900">{d.data.title || d.data.name || "Untitled"}</strong> · saved {formatDateTime(d.updatedAt, store.timezone)}
+              </span>
+              <Link href={`/app/stores/${store.id}/products/studio?draft=${d.id}`} className={buttonClass("secondary")}>Continue draft</Link>
+            </li>
+          ))}
+        </ul>
+      )}
 
       <form method="get" role="search" className="mb-4 grid gap-3 sm:grid-cols-[1fr_11rem_11rem_auto]" data-testid="product-filters">
         <Input name="q" type="search" defaultValue={q} placeholder="Search name, handle or SKU" aria-label="Search products" maxLength={100} />

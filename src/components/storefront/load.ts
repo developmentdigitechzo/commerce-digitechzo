@@ -7,6 +7,7 @@ import { canonicalOriginForStore, resolvePublicHost } from "@/server/modules/dom
 import { findPublicRedirect, getPublicSeo, type PublicSeo, type PublicSeoRef } from "@/server/modules/seo";
 import { getPublicPaymentMethods } from "@/server/modules/storefront-checkout";
 import { getPreviewHome, getPublishedHome } from "@/server/modules/home-design";
+import { TRY_ON_RESULT_LABEL, isTryOnLive } from "@/server/modules/ai-features";
 import { loadHomeData, type HomeData } from "@/server/modules/home-data";
 import type { DesignPack, HomeConfig } from "@/lib/design/types";
 import { isLookupSlug } from "@/lib/storefront-routing";
@@ -52,7 +53,7 @@ const one = (v: string | string[] | undefined) => ((Array.isArray(v) ? v[0] : v)
 export type ViewData =
   | { kind: "home"; categories: PublicCategory[]; latest: PublicProductCard[]; aboutTeaser: string }
   | { kind: "shop"; result: PublicProductPage; categories: PublicCategory[]; q: string; category: string; sort: ProductSort }
-  | { kind: "product"; product: PublicProduct; variantId: string; ordering: "open" | "no_payment" }
+  | { kind: "product"; product: PublicProduct; variantId: string; ordering: "open" | "no_payment"; /** Set only when shoppers can really use virtual try-on. */ tryOn?: { resultLabel: string } }
   | { kind: "cart" }
   | { kind: "checkout" }
   | { kind: "order"; orderNumber: string; token: string }
@@ -123,8 +124,13 @@ export async function loadStorefrontView(store: Store, segments: string[], sp: S
     if (!product) return null;
     const wanted = one(sp.variant);
     const variantId = product.variants.find((v) => v.id === wanted)?.id ?? product.variants[0]!.id;
-    const methods = await getPublicPaymentMethods(db, store);
-    return { theme, pages, design, view: { kind: "product", product, variantId, ordering: methods.cod || methods.online ? "open" : "no_payment" } };
+    const [methods, tryOnLive] = await Promise.all([getPublicPaymentMethods(db, store), opts.preview ? false : isTryOnLive(db, store)]);
+    return {
+      theme,
+      pages,
+      design,
+      view: { kind: "product", product, variantId, ordering: methods.cod || methods.online ? "open" : "no_payment", ...(tryOnLive ? { tryOn: { resultLabel: TRY_ON_RESULT_LABEL } } : {}) },
+    };
   }
   const page = await getPublicPage(db, store, decodeSeg(second!));
   if (!page) return null;

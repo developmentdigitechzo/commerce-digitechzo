@@ -48,7 +48,7 @@ export const CAPABILITIES: readonly CapabilityDef[] = [
   c("shipping_zones", "Shipping zones and carriers", "core", "planned", "Zone-based rates, pincode checks and carrier labels.", { dependencies: ["orders"] }),
   c("coupons", "Discounts and coupons", "core", "planned", "Coupon codes and automatic discounts.", { dependencies: ["orders"] }),
   c("message_sending", "Customer messages", "core", "planned", "Send email or WhatsApp messages through a connected provider.", { dependencies: ["event_intake"] }),
-  c("media_upload", "Product images", "core", "planned", "Upload and optimise product images."),
+  c("media_upload", "Product images", "core", "available", "Upload product photos from a phone or computer; they are checked, resized and shown on the storefront.", { dependencies: ["catalogue"] }),
   // L1 archetype: variant-led retail
   c("variant_options", "Variant options", "archetype", "available", "Record option values such as Size and Colour on each variant (free text).", { dependencies: ["variants"] }),
   c("product_attribute_definitions", "Product attribute definitions", "archetype", "planned", "Templates record attribute definitions (fabric, care, fit). Product forms do not use them yet.", { dependencies: ["catalogue"] }),

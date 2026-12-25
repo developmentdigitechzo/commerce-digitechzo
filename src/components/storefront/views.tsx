@@ -5,7 +5,8 @@ import { SECTION_LABELS, type SectionConfig } from "@/lib/storefront-themes";
 import type { PublicThemeConfig } from "@/server/modules/storefront";
 import type { ViewData } from "./load";
 import { AddToCart } from "./commerce/add-to-cart";
-import { PageBody, PlaceholderTile, Price, ProductGrid, SectionHeading, SfButtonLink, StockNote, type SfContext } from "./parts";
+import { PageBody, PlaceholderTile, Price, ProductGrid, SectionHeading, SfButtonLink, SfImage, StockNote, type SfContext } from "./parts";
+import { TryOn } from "./commerce/try-on";
 
 const cx = (...p: (string | false | null | undefined)[]) => p.filter(Boolean).join(" ");
 
@@ -245,10 +246,32 @@ export function ProductView({ ctx, view }: { ctx: SfContext; view: Extract<ViewD
   const selected = product.variants.find((v) => v.id === variantId) ?? product.variants[0]!;
   const multi = product.variants.length > 1;
   const paragraphs = product.description.replace(/\r\n?/g, "\n").split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+  const images = product.images ?? [];
+  // A photo tagged for the chosen option leads; otherwise the merchant's main photo.
+  const mainImage = images.find((i) => i.variantId === selected.id) ?? images.find((i) => !i.variantId) ?? images[0];
+  const otherImages = images.filter((i) => i !== mainImage).slice(0, 8);
+  const extras = product.extras;
   return (
     <article className="grid gap-8 md:grid-cols-2 md:gap-12" data-testid="product-page">
       <div className="mx-auto w-full max-w-md md:sticky md:top-6 md:self-start">
-        <PlaceholderTile name={product.name} size="hero" caption="Product photo not added yet" />
+        {mainImage ? (
+          <div className="flex flex-col gap-3" data-testid="product-gallery">
+            <SfImage image={mainImage} size="hero" sizes="(min-width: 768px) 28rem, 100vw" priority />
+            {otherImages.length > 0 && (
+              <ul className="grid grid-cols-4 gap-2" aria-label="More photos">
+                {otherImages.map((img) => (
+                  <li key={img.src}>
+                    <a href={img.src.replace(/\/\d+$/, "/1600")} target="_blank" rel="noopener" className="block rounded-sf" aria-label={`Open photo: ${img.alt}`}>
+                      <SfImage image={img} sizes="7rem" />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : (
+          <PlaceholderTile name={product.name} size="hero" caption="Product photo not added yet" />
+        )}
       </div>
       <div className="flex min-w-0 flex-col gap-5">
         <nav aria-label="Breadcrumb" className="text-xs text-sf-muted">
@@ -324,12 +347,54 @@ export function ProductView({ ctx, view }: { ctx: SfContext; view: Extract<ViewD
           mode={ctx.preview ? "preview" : view.ordering === "no_payment" ? "no_payment" : "open"}
         />
 
+        {view.tryOn && !ctx.preview && <TryOn slug={ctx.slug} productSlug={product.slug} productName={product.name} resultLabel={view.tryOn.resultLabel} />}
+
         {paragraphs.length > 0 && (
           <div className="flex flex-col gap-3 border-t border-sf-border pt-5 text-base leading-relaxed text-sf-text">
             {paragraphs.map((p, i) => (
               <p key={i} className="break-words whitespace-pre-line">{p}</p>
             ))}
           </div>
+        )}
+
+        {extras && extras.features.length > 0 && (
+          <ul className="list-disc pl-5 text-base leading-relaxed text-sf-text" data-testid="product-features">
+            {extras.features.map((f) => <li key={f} className="break-words">{f}</li>)}
+          </ul>
+        )}
+        {extras && extras.attributes.length > 0 && (
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 border-t border-sf-border pt-5 text-sm" data-testid="product-attributes">
+            {extras.attributes.map((a) => (
+              <div key={a.label} className="contents">
+                <dt className="text-sf-muted">{a.label}</dt>
+                <dd className="break-words text-sf-text">{a.value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {extras?.sizeGuide && (
+          <details className="border-t border-sf-border pt-4" data-testid="size-guide">
+            <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium text-sf-text">Size guide ({extras.sizeGuide.unit})</summary>
+            <div className="mt-2 overflow-x-auto">
+              <table className="w-full min-w-[16rem] text-left text-sm text-sf-text">
+                <thead>
+                  <tr>
+                    <th scope="col" className="py-1 pr-3 font-medium">Size</th>
+                    {extras.sizeGuide.measures.map((m) => <th key={m} scope="col" className="py-1 pr-3 font-medium">{m}</th>)}
+                  </tr>
+                </thead>
+                <tbody>
+                  {extras.sizeGuide.rows.map((r) => (
+                    <tr key={r.size} className="border-t border-sf-border">
+                      <th scope="row" className="py-1 pr-3 font-medium">{r.size}</th>
+                      {extras.sizeGuide!.measures.map((m, i) => <td key={m} className="py-1 pr-3 tabular-nums">{r.values[i] || "–"}</td>)}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {extras.sizeGuide.note && <p className="mt-2 text-xs text-sf-muted">{extras.sizeGuide.note}</p>}
+          </details>
         )}
       </div>
     </article>

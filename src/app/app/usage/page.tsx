@@ -20,8 +20,14 @@ const stateMeta: Record<LimitState, StatusMeta | null> = {
 
 const nf = new Intl.NumberFormat("en");
 
+/** Storage is stored in bytes and shown in megabytes. */
+function fmtValue(r: UsageRow): string {
+  if (r.value === null) return T.notMeasured;
+  return r.unit === "bytes" ? `${(r.value / (1024 * 1024)).toFixed(1)} MB` : nf.format(r.value);
+}
+
 function Limit({ r }: { r: UsageRow }) {
-  if (r.limit === null) return <span className="text-graphite-500">{r.key === "storage" ? "Not measured" : T.noLimit}</span>;
+  if (r.limit === null) return <span className="text-graphite-500">{T.noLimit}</span>;
   return (
     <span className="tabular-nums">
       {nf.format(r.limit)}
@@ -68,7 +74,7 @@ export default async function UsagePage() {
               <li key={r.key} className="px-4 py-3" data-testid={`usage-${r.key}`}>
                 <div className="flex items-baseline justify-between gap-3">
                   <span className="text-sm font-medium text-graphite-900">{r.label}</span>
-                  <span className="text-sm tabular-nums text-graphite-900">{r.value === null ? T.notMeasured : nf.format(r.value)}</span>
+                  <span className="text-sm tabular-nums text-graphite-900">{fmtValue(r)}</span>
                 </div>
                 <div className="mt-0.5 flex flex-wrap items-center justify-between gap-2 text-xs text-graphite-500">
                   <span>Limit: <Limit r={r} /></span>
@@ -93,7 +99,7 @@ export default async function UsagePage() {
                 {u.rows.map((r) => (
                   <tr key={r.key} data-testid={`usage-${r.key}`}>
                     <th scope="row" className="px-4 py-3 font-medium text-graphite-900">{r.label}</th>
-                    <td className="px-4 py-3 tabular-nums">{r.value === null ? T.notMeasured : nf.format(r.value)}</td>
+                    <td className="px-4 py-3 tabular-nums">{fmtValue(r)}</td>
                     <td className="px-4 py-3"><Limit r={r} /></td>
                     <td className="px-4 py-3">{stateMeta[r.state] ? <StatusBadge meta={stateMeta[r.state]!} /> : <span className="text-graphite-500">No warning</span>}</td>
                     <td className="px-4 py-3 text-graphite-700">{r.source}</td>
