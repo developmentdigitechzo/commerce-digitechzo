@@ -5,8 +5,10 @@ import { can } from "@/server/tenancy/permissions";
 import { getStore } from "@/server/modules/stores";
 import { getWooOverview, IMPORT_LIMITS, listImportedOrders, listImportedProducts } from "@/server/modules/woocommerce";
 import { isDomainError } from "@/server/modules/errors";
-import { Card, EmptyState, KeyValue, PageHeader, SectionTitle, TableWrap, tableClass, tdClass, thClass, theadClass } from "@/components/ui";
+import { EmptyState, KeyValue, PageHeader, TableWrap, cx, tableClass, tdClass, thClass, theadClass } from "@/components/ui";
 import { StatusBadge } from "@/components/status-badge";
+import { Panel } from "@/components/studio/panel";
+import { CableScene, type LinkState } from "@/components/studio/scenes";
 import { operationStatusMeta } from "@/lib/status";
 import { IMPORT_PHASE_LABEL, wooStatusMeta } from "@/lib/connector-status";
 import { formatDateTime, formatRelative } from "@/lib/format";
@@ -47,6 +49,8 @@ export default async function WooIntegrationPage({ params }: { params: Promise<{
   const { integration, connection, credentials, latestImport, mirrorCounts } = overview;
   const meta = wooStatusMeta(integration.status);
   const disconnected = integration.status === "disconnected";
+  // Connected only when the saved status says so; every other status shows the plug apart.
+  const linkState: LinkState = integration.status === "connected" ? "connected" : disconnected ? "off" : integration.status === "attention_required" ? "trouble" : "waiting";
   const importActive = latestImport && (latestImport.status === "queued" || latestImport.status === "in_progress");
   const baseUrl = getAppUrl();
   const p = latestImport?.progress ?? null;
@@ -65,46 +69,55 @@ export default async function WooIntegrationPage({ params }: { params: Promise<{
           </span>
         }
       />
-      <div className="flex flex-col gap-5">
-        {/* Connection */}
-        <Card>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-graphite-200 px-4 py-3">
-            <SectionTitle icon="integrations">Connection</SectionTitle>
-            <span className="text-xs text-graphite-500">As of {formatDateTime(now)}</span>
+      <div className="flex flex-col gap-6">
+        {/* Connection: the cable is drawn from the saved status only */}
+        <section className="on-dark relative overflow-hidden rounded-[var(--radius-panel)] bg-navy-950 text-white shadow-e4">
+          <span aria-hidden="true" className={cx("absolute inset-0 opacity-70", linkState === "connected" ? "bg-[radial-gradient(34rem_16rem_at_50%_30%,#12605f_0%,transparent_70%)]" : linkState === "trouble" ? "bg-[radial-gradient(34rem_16rem_at_50%_30%,#7a3a2a_0%,transparent_70%)]" : linkState === "waiting" ? "bg-[radial-gradient(34rem_16rem_at_50%_30%,#6b4a10_0%,transparent_70%)]" : "bg-navy-900")} />
+          <div className="relative px-5 pb-6 pt-7 sm:px-8">
+            <CableScene state={linkState} className="mx-auto block w-full max-w-2xl" />
+            <div className="mx-auto mt-3 grid max-w-2xl grid-cols-2 gap-4 text-center text-sm">
+              <p className="min-w-0">
+                <span className="block text-[0.8125rem] text-graphite-300">Store address</span>
+                <span className="block break-all font-semibold">{connection?.siteUrl ?? store.websiteUrl ?? "—"}</span>
+              </p>
+              <p className="min-w-0">
+                <span className="block text-[0.8125rem] text-graphite-300">DigiTechzo store</span>
+                <span className="block break-words font-semibold">{store.name}</span>
+              </p>
+            </div>
+            <p className="mx-auto mt-6 max-w-xl text-balance text-center text-xl font-bold leading-7 tracking-[-0.02em]">{meta.hint}</p>
           </div>
-          <div className="flex flex-col gap-4 px-4 py-4">
-            <p className="text-sm text-graphite-700">{meta.hint}</p>
+          <div className="relative flex flex-col gap-5 rounded-t-[var(--radius-panel)] bg-white px-5 py-6 text-graphite-900 sm:px-8 [&_:focus-visible]:outline-accent-600">
             {connection?.lastTestOk === false && connection.lastTestMessage && (
-              <div className="rounded-md border border-warning-700/30 bg-warning-50 px-3 py-2.5 text-sm text-warning-700" role="status" data-testid="last-test-problem">
+              <div className="rounded-[var(--radius-card)] bg-warning-50 px-4 py-3 text-sm text-warning-700" role="status" data-testid="last-test-problem">
                 <div className="font-semibold">Last test failed</div>
                 <div className="mt-0.5">{connection.lastTestMessage}</div>
                 {connection.lastTestReason && FAILURE_HELP[connection.lastTestReason] && <div className="mt-1">{FAILURE_HELP[connection.lastTestReason]}</div>}
               </div>
             )}
-            <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <KeyValue label="Store address">{connection?.siteUrl ?? store.websiteUrl ?? "—"}</KeyValue>
-              <KeyValue label="Last connection test">
-                {connection?.lastTestAt ? (
-                  <span title={formatDateTime(connection.lastTestAt)}>
-                    {connection.lastTestOk ? "Passed" : "Failed"}, {formatRelative(connection.lastTestAt, now)}
-                  </span>
-                ) : (
-                  "Not run yet"
-                )}
-              </KeyValue>
-              <KeyValue label="Connected since">{integration.connectedAt ? formatDateTime(integration.connectedAt) : "—"}</KeyValue>
-              <KeyValue label="Store currency">{connection?.currency ?? "Not reported"}</KeyValue>
-            </dl>
-            {manage && !disconnected && credentials.hasRestKeys && <TestConnectionForm storeId={storeId} />}
+            <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+              <dl className="grid flex-1 grid-cols-2 gap-4 lg:grid-cols-4">
+                <KeyValue label="Last connection test">
+                  {connection?.lastTestAt ? (
+                    <span title={formatDateTime(connection.lastTestAt)}>
+                      {connection.lastTestOk ? "Passed" : "Failed"}, {formatRelative(connection.lastTestAt, now)}
+                    </span>
+                  ) : (
+                    "Not run yet"
+                  )}
+                </KeyValue>
+                <KeyValue label="Connected since">{integration.connectedAt ? formatDateTime(integration.connectedAt) : "—"}</KeyValue>
+                <KeyValue label="Store currency">{connection?.currency ?? "Not reported"}</KeyValue>
+                <KeyValue label="As of">{formatDateTime(now)}</KeyValue>
+              </dl>
+              {manage && !disconnected && credentials.hasRestKeys && <TestConnectionForm storeId={storeId} />}
+            </div>
           </div>
-        </Card>
+        </section>
 
         {/* Keys */}
-        <Card>
-          <div className="border-b border-graphite-200 px-4 py-3">
-            <SectionTitle>REST API keys</SectionTitle>
-          </div>
-          <div className="flex flex-col gap-4 px-4 py-4">
+        <Panel hue="marigold" scene="settings" side title="REST API keys" note="They let DigiTechzo read your store.">
+          <div className="flex flex-col gap-4">
             <p className="text-sm text-graphite-700" data-testid="key-hint">
               {credentials.hasRestKeys
                 ? `Consumer key ending in ${credentials.keyHint || "(hidden)"}, saved ${credentials.restSavedAt ? formatDateTime(credentials.restSavedAt) : ""}. The secret is stored encrypted and is never shown.`
@@ -119,19 +132,26 @@ export default async function WooIntegrationPage({ params }: { params: Promise<{
               <p className="text-sm text-graphite-500">Only owners and admins can change keys.</p>
             )}
           </div>
-        </Card>
+        </Panel>
 
         {/* Import */}
-        <Card>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-graphite-200 px-4 py-3">
-            <SectionTitle icon="products">Import</SectionTitle>
-            {latestImport && (
-              <span data-testid="import-status">
-                <StatusBadge meta={operationStatusMeta[latestImport.status]} />
-              </span>
-            )}
-          </div>
-          <div className="flex flex-col gap-4 px-4 py-4">
+        <Panel
+          hue="coral"
+          scene="products"
+          side
+          title={
+            <>
+              Import
+              {latestImport && (
+                <span data-testid="import-status" className="text-base font-normal tracking-normal">
+                  <StatusBadge meta={operationStatusMeta[latestImport.status]} />
+                </span>
+              )}
+            </>
+          }
+          note="Copies products and recent orders here, read-only."
+        >
+          <div className="flex flex-col gap-4">
             {!latestImport ? (
               <p className="text-sm text-graphite-700">
                 No import yet. The import reads categories, products (up to {IMPORT_LIMITS.maxPages.products * 50}), their variations and orders from the last{" "}
@@ -139,11 +159,20 @@ export default async function WooIntegrationPage({ params }: { params: Promise<{
               </p>
             ) : (
               <>
-                <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4" data-testid="import-counts">
-                  <KeyValue label="Categories">{p?.counts.categories ?? 0}</KeyValue>
-                  <KeyValue label="Products">{p?.counts.products ?? 0}</KeyValue>
-                  <KeyValue label="Variations">{p?.counts.variations ?? 0}</KeyValue>
-                  <KeyValue label="Orders (30 days)">{p?.counts.orders ?? 0}</KeyValue>
+                <dl className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="import-counts">
+                  {(
+                    [
+                      ["Categories", p?.counts.categories],
+                      ["Products", p?.counts.products],
+                      ["Variations", p?.counts.variations],
+                      ["Orders (30 days)", p?.counts.orders],
+                    ] as const
+                  ).map(([label, n]) => (
+                    <div key={label} className="flex flex-col-reverse rounded-[var(--radius-card)] bg-hue-soft px-4 py-3">
+                      <dt className="text-[0.8125rem] font-medium text-graphite-700">{label}</dt>
+                      <dd className="text-3xl font-bold leading-9 tracking-[-0.04em] text-hue-ink tabular">{n ?? 0}</dd>
+                    </div>
+                  ))}
                 </dl>
                 <p className="text-sm text-graphite-700">
                   {importActive
@@ -180,18 +209,18 @@ export default async function WooIntegrationPage({ params }: { params: Promise<{
               <p className="text-sm text-graphite-500">Import is available after a successful connection test.</p>
             )}
           </div>
-        </Card>
+        </Panel>
 
         {/* Webhooks */}
         {!disconnected && (
-          <Card>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-graphite-200 px-4 py-3">
-              <SectionTitle>Webhooks (live updates)</SectionTitle>
-              <span className="text-xs text-graphite-500" data-testid="last-webhook">
-                {connection?.lastWebhookAt ? `Last delivery ${formatRelative(connection.lastWebhookAt, now)}` : "No delivery received yet"}
-              </span>
-            </div>
-            <div className="flex flex-col gap-4 px-4 py-4">
+          <Panel
+            hue="sky"
+            scene="delivery"
+            side
+            title="Webhooks (live updates)"
+            note={<span data-testid="last-webhook">{connection?.lastWebhookAt ? `Last delivery ${formatRelative(connection.lastWebhookAt, now)}` : "No delivery received yet"}</span>}
+          >
+            <div className="flex flex-col gap-4">
               <p className="text-sm text-graphite-700">
                 {credentials.hasWebhookSecret
                   ? `Webhook secret issued ${connection?.webhookSecretIssuedAt ? formatDateTime(connection.webhookSecretIssuedAt) : ""}. It cannot be shown again; issue a new one if you lost it.`
@@ -201,9 +230,9 @@ export default async function WooIntegrationPage({ params }: { params: Promise<{
                 <RotateWebhookSecretForm storeId={storeId} siteId={integration.publicSiteId} baseUrl={baseUrl} issued={credentials.hasWebhookSecret} />
               ) : null}
               {overview.recentDeliveries.length > 0 && (
-                <ul className="divide-y divide-graphite-200 rounded-md border border-graphite-200" data-testid="deliveries">
+                <ul className="grid gap-2" data-testid="deliveries">
                   {overview.recentDeliveries.map((d, i) => (
-                    <li key={i} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+                    <li key={i} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-graphite-50 px-4 py-2.5 text-sm">
                       <span className="font-mono text-xs">{d.topic}</span>
                       <span className="text-xs text-graphite-700">
                         {d.outcome === "processed" ? "Applied" : d.outcome === "ignored" ? "Not used" : `Rejected: ${d.detail ?? ""}`} · {formatRelative(d.receivedAt, now)}
@@ -213,26 +242,29 @@ export default async function WooIntegrationPage({ params }: { params: Promise<{
                 </ul>
               )}
             </div>
-          </Card>
+          </Panel>
         )}
 
         {/* Imported data */}
-        <Card>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-graphite-200 px-4 py-3">
-            <SectionTitle icon="orders">Imported data</SectionTitle>
-            <span className="rounded-md bg-graphite-100 px-2 py-0.5 text-xs font-medium text-graphite-700" data-testid="source-label">
+        <Panel
+          hue="violet"
+          scene="orders"
+          title="Imported data"
+          note={
+            <span data-testid="source-label" className="font-medium">
               From WooCommerce · read-only
             </span>
-          </div>
+          }
+        >
           {!canData ? (
-            <p className="px-4 py-4 text-sm text-graphite-700">Your role cannot view imported data.</p>
+            <p className="text-sm text-graphite-700">Your role cannot view imported data.</p>
           ) : mirrorCounts.products + mirrorCounts.orders + mirrorCounts.categories === 0 ? (
-            <div className="p-4">
+            <div>
               <EmptyState title="Nothing imported yet" body="Run the import to see your WooCommerce products and recent orders here. Edit them in WooCommerce." />
             </div>
           ) : (
-            <div className="flex flex-col gap-4 py-4">
-              <p className="px-4 text-sm text-graphite-700" data-testid="mirror-counts">
+            <div className="-mx-5 flex flex-col gap-4 sm:-mx-6">
+              <p className="px-5 text-sm text-graphite-700" data-testid="mirror-counts">
                 {mirrorCounts.products} products, {mirrorCounts.variations} variations, {mirrorCounts.categories} categories, {mirrorCounts.orders} orders. Change
                 these in WooCommerce; updates arrive through webhooks or the next import.
               </p>
@@ -291,18 +323,14 @@ export default async function WooIntegrationPage({ params }: { params: Promise<{
               )}
             </div>
           )}
-        </Card>
+        </Panel>
 
         {/* Disconnect */}
         {manage && !disconnected && (
-          <Card>
-            <div className="border-b border-graphite-200 px-4 py-3">
-              <SectionTitle>Disconnect</SectionTitle>
-            </div>
-            <div className="px-4 py-4">
-              <DisconnectForm storeId={storeId} />
-            </div>
-          </Card>
+          <section aria-label="Disconnect" className="rounded-[var(--radius-panel)] border-2 border-dashed border-graphite-300 p-5 sm:p-6">
+            <h2 className="mb-3 text-lg font-bold tracking-[-0.02em] text-navy-900">Unplug this store</h2>
+            <DisconnectForm storeId={storeId} />
+          </section>
         )}
       </div>
     </>

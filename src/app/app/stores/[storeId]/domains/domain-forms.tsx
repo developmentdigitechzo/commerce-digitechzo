@@ -19,7 +19,7 @@ export function AddDomainForm({ storeId }: { storeId: string }) {
   }
   const needsAck = /[^\x00-\x7f]/.test(typed) || /(^|\.)xn--/i.test(typed) || Boolean(fe.acknowledgeIdn);
   return (
-    <form action={action} className="flex flex-col gap-3" noValidate data-testid="add-domain-form">
+    <form action={action} className="flex flex-col gap-3 rounded-[1.5rem] border-2 border-dashed border-hue bg-hue-soft p-4 sm:p-5" noValidate data-testid="add-domain-form">
       <input type="hidden" name="storeId" value={storeId} />
       <Field label="Your domain" name="hostname" error={fe.hostname} hint="For example shop.example.com. Enter the name only, without https://.">
         <Input name="hostname" defaultValue={state.ok ? "" : (state.values?.hostname ?? "")} invalid={!!fe.hostname} autoComplete="off" autoCapitalize="none" spellCheck={false} inputMode="url" maxLength={253} onChange={(e) => setTyped(e.target.value)} />
