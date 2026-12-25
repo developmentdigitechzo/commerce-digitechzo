@@ -109,4 +109,4 @@ Default is per-process memory (fine for one process). Before running two or more
 
 ## 7. Continuous integration
 
-`.github/workflows/ci.yml` runs typecheck, lint, tests and build on pull requests and pushes to `main`. It has no secrets and no deploy step. **It consumes GitHub Actions minutes as soon as the repository with this file is pushed** (roughly 3-6 minutes per run on a standard runner; free-plan minutes are limited for private repositories). Browser e2e is deliberately not included yet. Making it a required check is a GitHub repository setting (branch protection), not part of this file.
+A proposed workflow is kept in `ops/ci.yml.proposed` and is **not active**. Copied to `.github/workflows/ci.yml` it would run typecheck, lint, tests and build on pull requests and pushes to `main`. It has no secrets and no deploy step. **It consumes GitHub Actions minutes as soon as it is activated** (roughly 3-6 minutes per run on a standard runner; free-plan minutes are limited for private repositories). Browser e2e is deliberately not included yet. Making it a required check is a GitHub repository setting (branch protection), not part of this file.

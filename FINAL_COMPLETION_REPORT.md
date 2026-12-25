@@ -6,7 +6,7 @@ Date: 2026-12-25. Branch `claude/pensive-brahmagupta-jteyzr`. Nothing was deploy
 At the start of this window the repository already had accounts, tenants, stores, roles, events, a native catalogue/order/checkout path, a basic storefront, the AI gateway with a fake provider, usage counters and the automation worker. Missing: a premium UI, the assistant, AI product studio, homepage design engine, buyer accounts, commerce essentials (coupons, shipping, tax, returns), WooCommerce, blog, counter billing, reports, marketing site.
 
 ## 2. Major issues found
-Fresh reviewers and bug hunters (twice) found one SSRF path through merchant-supplied AI endpoints, double-restock when voiding a counter bill after a return, a day-close race, same-name product handle collisions, order-token rotation on replay, rate-limit and email-outbox gaps, and about 30 smaller defects. All Critical/High and most Medium were fixed with regression tests (see docs/TESTING_REPORT.md).
+Fresh reviewers and bug hunters (several rounds) found one SSRF path through merchant-supplied AI endpoints, double-restock when voiding a counter bill after a return, a day-close race, same-name product handle collisions, order-token rotation on replay, rate-limit and email-outbox gaps, AI photo use that could pass the platform limit, dates that crashed on a real PostgreSQL server, and lost scans at the counter. All Critical, High and Medium findings were fixed, most with regression tests (see docs/TESTING_REPORT.md).
 
 ## 3. Research findings
 See docs/RESEARCH_FINDINGS.md (industry pain points) and docs/PROJECT_AUDIT.md, docs/TECHNICAL_DECISIONS.md, docs/DEVELOPMENT_ROADMAP.md.
@@ -32,13 +32,13 @@ See docs/RESEARCH_FINDINGS.md (industry pain points) and docs/PROJECT_AUDIT.md, 
 Order token and replay handling, rate limits, email outbox sweep, status labels now say "early" where appropriate.
 
 ## 6. UI/UX improvements
-Design tokens and components, light grouped sidebar, mobile bottom tab bar, raised centre assistant button, loading/empty/error states on new pages. Checked by builders at about 390 px and 1280 px; documented in docs/DESIGN.md.
+Whole interface redrawn (visual system v3, docs/DESIGN.md): original illustrations, one colour per area, small animations that respect "reduce motion", mobile tab bar with the assistant in the centre, app-like shopper store with quick add and a cart bar. A fresh UI review then found 18 problems (3 High, 6 Medium, 9 Low); all were fixed.
 
 ## 7. Business-logic corrections
 Counter bills use the same pricing engine as online orders (a test proves equal totals). Voids are refused when a return exists. Closed days block new bills and voids. Walk-in counter customers no longer appear in customer lists or reports. Published blog posts cannot be emptied or edited by managers.
 
 ## 8. Database changes
-Migrations 0023 to 0031 added (home design, WooCommerce, assistant, media studio, buyer accounts, commerce essentials, blog, unified ops, reports/limits ledger). All additive; none destructive. Latest checked with `drizzle-kit check`.
+Migrations 0023 to 0032 added (home design, WooCommerce, assistant, media studio, buyer accounts, commerce essentials, blog, unified ops, reports/limits ledger). All additive; none destructive. Latest checked with `drizzle-kit check`.
 
 ## 9. Security improvements
 SSRF guard for merchant AI endpoints, encrypted merchant API keys, capped JSON/body reads, bounded image decoding, CSV formula injection guard, allow-list audit summaries, per-account auth limiter, owner-only platform limits editing, advisory locks for day close.
@@ -47,19 +47,17 @@ SSRF guard for merchant AI endpoints, encrypted merchant API keys, capped JSON/b
 Bounded decode concurrency, bounded regex in the blog parser, bounded page sizes and report rows, single-statement report queries.
 
 ## 11-12. Tests executed and actual results
-See docs/TESTING_REPORT.md. Summary: tsc clean; eslint clean; vitest 1379 passed, 7 skipped, 0 failed; build compiled; Playwright 143 passed, 1 skipped, 0 failed.
+See docs/TESTING_REPORT.md for every command and result.
 
 ## 13. Known remaining bugs / gaps (logged, not fixed)
 - Stock audit refuses stores with more than 2000 tracked variants (no category-by-category audit yet).
-- Per-customer coupon limits can be dodged by typing the phone number in another format.
-- Studio and try-on daily caps can overshoot under heavy concurrency; unpaid orders can hoard stock (no per-contact cap).
-- Assistant: a crash between storing the user message and the reply leaves that message stuck "being worked on"; studio draft discard can delete a photo shared with another draft; insights day windows are wrong on midnight-DST time zones.
-- Day-close snapshot covers only what existed at close time (later refunds are not flagged). One stock audit open per store is enforced in code, not by a database index.
-- Counter bills show a "Paid" badge with a generic hint although staff recorded the payment; the Payments report label is fixed, the badge hint is not.
-- AI blog drafts may contain links; assistant blog publish matches the post by text reference.
+- Unpaid online orders can hold stock until they expire (no per-contact cap). Online payment is not switched on.
+- Insights day windows can be off by an hour on time zones that change clocks at midnight.
+- Day-close snapshot covers only what existed at close time (later refunds are not flagged).
+- Counter bills show a "Paid" badge with a generic hint although staff recorded the payment.
 
 ## 14. Remaining limitations
-Real payments, real email/WhatsApp/SMS, public domain and SSL, backups schedule, photo object storage, plan names and prices, tax and legal review, health-sector AI compliance: all wait for founder decisions (D-01, D-02, D-04, D-07, D-11, D-12, D-14). Shopify connector, partial shipments, exchange replacement orders, refunds sent through a provider are not built. The Vercel demo is the earlier build and was not redeployed.
+Real payments, real email/WhatsApp/SMS, public domain and SSL, backups schedule, photo object storage, plan names and prices, tax and legal review, health-sector AI compliance: all wait for founder decisions (D-01, D-02, D-04, D-07, D-11, D-12, D-14). Shopify connector, partial shipments, exchange replacement orders, refunds sent through a provider, spreadsheet product import, an automation builder screen, processing of connected-store events into orders, and customer data export/deletion are not built. The Vercel demo is the earlier build and was not redeployed.
 
 ## 15. Run the project
 ```bash
@@ -73,6 +71,6 @@ Production-style start needs `ALLOW_EMBEDDED_DB=true`, `APP_URL`, `STORE_ROOT_DO
 
 ## 16. Recommended next steps
 1. Founder decisions: hosting, payment provider, email/WhatsApp, plans and prices, storage, domain, tax review.
-2. Run the full suite on real Postgres and a load test on the chosen host.
-3. Fix the logged gaps above, starting with coupon phone normalisation and the stock audit batching.
+2. Load test and a backup-restore drill on the chosen host.
+3. Build customer data export/deletion and spreadsheet product import before a wider launch.
 4. Pilot with one apparel merchant using cash on delivery and the test email outbox replaced by a real provider.

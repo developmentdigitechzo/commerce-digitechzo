@@ -1,8 +1,9 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { saveBrandAction, type BrandFormState } from "@/server/actions/brand";
 import { Alert, Disclosure, Field, Input, Select, StickyActions, inputClass } from "@/components/ui";
+import { useKeptForm } from "@/components/use-kept-form";
 import { SubmitButton } from "@/components/submit-button";
 import { StatusGlyph } from "@/components/icons";
 import { BRAND_VOICES, CONTENT_LANGUAGES, LIMITS, type BrandProfileContent } from "@/lib/brand-profile";
@@ -29,7 +30,7 @@ export function BrandForm({
   saved: boolean;
   canManage: boolean;
 }) {
-  const [state, action] = useActionState<BrandFormState, FormData>(saveBrandAction, { ok: false });
+  const [state, form] = useKeptForm<BrandFormState>(saveBrandAction);
   const [draft, setDraft] = useState<BrandProfileContent>(initial);
   const [baseline, setBaseline] = useState<BrandProfileContent>(initial);
   const [baseVersion, setBaseVersion] = useState(version);
@@ -71,7 +72,7 @@ export function BrandForm({
   const status = dirty ? S.statusUnsaved : wasSaved ? S.statusSaved : S.statusNever;
 
   return (
-    <form action={action} className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]" noValidate>
+    <form {...form} className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]" noValidate>
       <div className="min-w-0 lg:sticky lg:top-20 lg:order-last">
         <BrandPreview draft={draft} />
       </div>

@@ -1,17 +1,17 @@
 "use client";
 
-import { useActionState } from "react";
 import { savePageAction } from "@/server/actions/storefront";
 import { Alert, Field, Input, inputClass } from "@/components/ui";
+import { useKeptForm } from "@/components/use-kept-form";
 import { SubmitButton } from "@/components/submit-button";
 
 export function PageForm({ storeId, pageId, title, body, published }: { storeId: string; pageId: string; title: string; body: string; published: boolean }) {
-  const [state, action] = useActionState(savePageAction, { ok: false });
+  const [state, form] = useKeptForm(savePageAction);
   const fe = state.fieldErrors ?? {};
   const v = state.values;
   const bodyId = `body-${pageId}`;
   return (
-    <form action={action} className="flex flex-col gap-4" noValidate>
+    <form {...form} className="flex flex-col gap-4" noValidate>
       <input type="hidden" name="storeId" value={storeId} />
       <input type="hidden" name="pageId" value={pageId} />
       <Field label="Title" name={`title-${pageId}`} error={fe.title}>

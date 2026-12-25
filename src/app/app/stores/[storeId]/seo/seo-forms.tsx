@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { createRedirectAction, deleteRedirectAction, saveSeoAction } from "@/server/actions/seo";
 import { Alert, Disclosure, Field, Input, Select, inputClass } from "@/components/ui";
 import { Icon } from "@/components/icons";
+import { useKeptForm } from "@/components/use-kept-form";
 import { SubmitButton } from "@/components/submit-button";
 import { buildSeoPreview, DESCRIPTION_DISPLAY_MAX, META_DESCRIPTION_MAX, META_TITLE_MAX, TITLE_DISPLAY_MAX } from "@/lib/seo-preview";
 
@@ -34,13 +35,13 @@ export function SeoEditor({
   fallbackTitle: string;
   fallbackDescription: string;
 }) {
-  const [state, action] = useActionState(saveSeoAction, { ok: false });
+  const [state, form] = useKeptForm(saveSeoAction);
   const fe = state.fieldErrors ?? {};
   const [title, setTitle] = useState(initial.metaTitle);
   const [desc, setDesc] = useState(initial.metaDescription);
   const preview = buildSeoPreview({ title, description: desc, url: previewUrl, fallbackTitle, fallbackDescription });
   return (
-    <form action={action} className="flex flex-col gap-4" noValidate data-testid="seo-form">
+    <form {...form} className="flex flex-col gap-4" noValidate data-testid="seo-form">
       <input type="hidden" name="storeId" value={storeId} />
       <input type="hidden" name="entityType" value={entityType} />
       <input type="hidden" name="entityId" value={entityId ?? ""} />

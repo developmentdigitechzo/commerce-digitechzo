@@ -109,7 +109,7 @@ export default async function TaxPage({ params }: { params: Promise<{ storeId: s
           </ul>
           {canRates && (
             <div className="border-t border-graphite-200 px-4 py-4">
-              <ActionForm action={saveTaxRateAction} testId="tax-rate-form" resetOnSuccess>
+              <ActionForm action={saveTaxRateAction} testId="tax-rate-form">
                 <input type="hidden" name="storeId" value={store.id} />
                 <ASelect label="Country" name="country" defaultValue={store.country ?? "IN"}>
                   {countryOptions.map((c) => (

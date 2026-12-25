@@ -1,10 +1,10 @@
 "use client";
 
-import { useActionState } from "react";
 import { saveProductAction } from "@/server/actions/catalogue";
 import { Alert, Field, Input, Select, cx, inputClass, StickyActions } from "@/components/ui";
 import { Fold, ProductPicture } from "@/components/commerce/pieces";
 import { ShelfPreview } from "@/components/commerce/ticket";
+import { useKeptForm } from "@/components/use-kept-form";
 import { SubmitButton } from "@/components/submit-button";
 
 export interface ProductFormDefaults {
@@ -35,12 +35,12 @@ export function ProductForm({
   /** New products: a card that shows the product as it is typed. */
   preview?: boolean;
 }) {
-  const [state, action] = useActionState(saveProductAction, { ok: false });
+  const [state, form] = useKeptForm(saveProductAction);
   const v = { ...defaults, ...(state.values ?? {}) } as ProductFormDefaults;
   const fe = state.fieldErrors ?? {};
   const editing = Boolean(defaults.productId);
   return (
-    <form key={`${state.ok}|${state.message ?? ""}`} action={action} className={cx("gap-6", preview ? "grid md:grid-cols-[14rem_1fr] md:items-start" : "flex flex-col")} noValidate>
+    <form key={`${state.ok}|${state.message ?? ""}`} {...form} className={cx("gap-6", preview ? "grid md:grid-cols-[14rem_1fr] md:items-start" : "flex flex-col")} noValidate>
       {preview && (
         <div className="max-md:mx-auto max-md:w-44 md:sticky md:top-24">
           <ShelfPreview currency={currency} picture={(name) => <ProductPicture name={name} className="aspect-square w-full" />} />

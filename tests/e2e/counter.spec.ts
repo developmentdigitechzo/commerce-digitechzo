@@ -79,6 +79,20 @@ test.describe.serial("counter billing, stock audit, day close", () => {
     await page.getByLabel("Name", { exact: true }).fill("Priya");
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/counter-${testInfo.project.name}.png`, fullPage: true });
     await noSidewaysScroll(page);
+    // The first answer is lost after the server saved the bill. Pressing again opens that same bill (the stock below
+    // proves it was saved once), and the customer's name is still there to be sent again.
+    const lost = "**/counter";
+    let dropped = false;
+    await page.route(lost, async (route) => {
+      if (route.request().method() !== "POST" || dropped) return route.continue();
+      dropped = true;
+      await route.fetch({ maxRedirects: 0 });
+      await route.abort();
+    });
+    await page.getByTestId("complete-bill").click();
+    await expect(page.getByText(/We could not reach the server/)).toBeVisible();
+    await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Priya");
+    await page.unroute(lost);
     await page.getByTestId("complete-bill").click();
 
     await expect(page).toHaveURL(/\/counter\/bills\/[0-9a-f-]{36}$/);
@@ -123,6 +137,56 @@ test.describe.serial("counter billing, stock audit, day close", () => {
     await context.setOffline(false);
     await page.getByRole("button", { name: "Try again" }).click();
     await expect(page.getByTestId("counter-total")).toContainText("1,500.00");
+  });
+
+  test("a bill waits for a scan still being looked up, and a refused bill keeps the customer", async () => {
+    await page.goto(`${storeUrl}/counter`);
+    await page.getByTestId("counter-result-CB-1").click();
+    await expect(page.getByTestId("counter-total")).toContainText("250.00");
+    const button = page.getByRole("button", { name: /Complete bill/ });
+    await expect(button).toBeEnabled();
+    await page.route("**/counter", async (route) => {
+      await new Promise((r) => setTimeout(r, 700));
+      await route.continue();
+    });
+    await page.getByTestId("counter-search").fill("Linen");
+    await page.getByTestId("counter-search").press("Enter");
+    await expect(button).toBeDisabled();
+    await expect(page.getByTestId("bill-line")).toHaveCount(2);
+    await expect(page.getByTestId("counter-total")).toContainText("1,250.00");
+    await page.unrouteAll({ behavior: "wait" });
+    await page.getByLabel("Name", { exact: true }).fill("Priya");
+    await page.getByLabel("Phone", { exact: true }).fill("12");
+    await button.click();
+    await expect(page.getByLabel("Phone", { exact: true })).toBeFocused();
+    await expect(page.getByLabel("Phone", { exact: true })).toHaveValue("12");
+    await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Priya");
+  });
+
+  test("a save that never left keeps choices and ticks on screen", async () => {
+    await page.goto(`${storeUrl}/orders/new`);
+    await page.locator("#variant-0").selectOption({ index: 1 });
+    await page.getByLabel("Full name").fill("Asha");
+    await page.getByLabel("Country").selectOption("US");
+    const item = await page.locator("#variant-0").inputValue();
+    await context.setOffline(true);
+    await page.getByRole("button", { name: "Create order" }).click();
+    await expect(page.getByText(/We could not reach the server/)).toBeVisible();
+    await expect(page.locator("#variant-0")).toHaveValue(item);
+    await expect(page.getByLabel("Country")).toHaveValue("US");
+    await expect(page.getByLabel("Full name")).toHaveValue("Asha");
+    await context.setOffline(false);
+
+    await page.goto(`${storeUrl}/tax`);
+    const tick = page.locator('input[name="taxInclusive"]');
+    const before = await tick.isChecked();
+    await tick.evaluate((el) => el.scrollIntoView({ block: "center" })); // clear of the sticky header
+    await tick.setChecked(!before);
+    await context.setOffline(true);
+    await page.locator("form", { has: tick }).getByRole("button").last().click();
+    await expect(page.getByText(/We could not reach the server/)).toBeVisible();
+    expect(await tick.isChecked()).toBe(!before);
+    await context.setOffline(false);
   });
 
   test("a full bill on a short computer screen keeps the total and the button in sight", async ({}, testInfo) => {

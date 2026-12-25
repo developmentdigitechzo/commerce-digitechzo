@@ -102,7 +102,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
             <Scene name="shop" className="w-28 shrink-0" />
             <div>
               <p className="font-bold text-navy-900">All clear</p>
-              <p className="text-sm text-graphite-700">{focus ? "No open orders, no low stock and nothing left to collect." : "Every store is live or connected."}</p>
+              <p className="text-sm text-graphite-700">{focus ? `${stores.length > 1 ? `${focus.name}: no` : "No"} open orders, no low stock and nothing left to collect.` : "Every store is live or connected."}</p>
             </div>
           </div>
         )}

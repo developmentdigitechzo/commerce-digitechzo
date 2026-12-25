@@ -1,11 +1,12 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import { Scene } from "@/components/art";
 import { Icon } from "@/components/icons";
 import { PickTick } from "@/components/studio/panel";
 import css from "@/components/studio/studio.module.css";
 import { Alert, Disclosure, Field, Input, StickyActions, Textarea, inputClass } from "@/components/ui";
+import { useKeptForm } from "@/components/use-kept-form";
 import { SubmitButton } from "@/components/submit-button";
 import { savePostAction } from "@/server/actions/blog";
 import { buildSeoPreview, DESCRIPTION_DISPLAY_MAX, META_DESCRIPTION_MAX, META_TITLE_MAX, TITLE_DISPLAY_MAX } from "@/lib/seo-preview";
@@ -51,7 +52,7 @@ export function PostEditor({
   publicUrlBase: string;
   notice?: string;
 }) {
-  const [state, action] = useActionState(savePostAction, { ok: false });
+  const [state, form] = useKeptForm(savePostAction);
   const fe = state.fieldErrors ?? {};
   const [title, setTitle] = useState(initial.title);
   const [excerpt, setExcerpt] = useState(initial.excerpt);
@@ -62,7 +63,7 @@ export function PostEditor({
   const slug = initial.slug;
   const preview = buildSeoPreview({ title: seoTitle, description: seoDesc, url: `${publicUrlBase}/blog/${slug || "your-post"}`, fallbackTitle: title, fallbackDescription: excerpt });
   return (
-    <form action={action} className="flex flex-col gap-5" noValidate data-testid="blog-form">
+    <form {...form} className="flex flex-col gap-5" noValidate data-testid="blog-form">
       <input type="hidden" name="storeId" value={storeId} />
       <input type="hidden" name="postId" value={postId ?? ""} />
 

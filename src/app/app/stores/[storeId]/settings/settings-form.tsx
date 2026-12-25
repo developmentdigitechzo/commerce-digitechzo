@@ -1,9 +1,9 @@
 "use client";
 
-import { useActionState } from "react";
 import { saveCommerceSettingsAction } from "@/server/actions/orders";
 import { Alert, Field, Input, StickyActions, inputClass } from "@/components/ui";
 import { Panel, PickTick, pickClass } from "@/components/studio/panel";
+import { useKeptForm } from "@/components/use-kept-form";
 import { SubmitButton } from "@/components/submit-button";
 
 /** Money and rates are the point of this page, so they are set large. */
@@ -37,13 +37,13 @@ export function SettingsForm({
   /** The platform default window, shown as a hint for the empty field. */
   defaultExpiryMinutes: number;
 }) {
-  const [state, action] = useActionState(saveCommerceSettingsAction, { ok: false });
+  const [state, form] = useKeptForm(saveCommerceSettingsAction);
   const fe = state.fieldErrors ?? {};
   const v = state.values;
   const text = (k: keyof SettingsFormValues, key: string) => (v ? (v[key] ?? "") : String(initial[k] ?? ""));
   const checked = (k: "taxInclusive" | "codEnabled" | "onlinePaymentEnabled") => (v ? v[k] === "on" : initial[k]);
   return (
-    <form action={action} className="flex flex-col gap-6" noValidate data-testid="settings-form">
+    <form {...form} className="flex flex-col gap-6" noValidate data-testid="settings-form">
       <input type="hidden" name="storeId" value={storeId} />
       {state.message && <Alert tone={state.ok ? "success" : "danger"}>{state.message}</Alert>}
       {!canEdit && <Alert tone="info">Your role can view these settings but not change them.</Alert>}

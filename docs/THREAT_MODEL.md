@@ -103,7 +103,7 @@ Test references: **U** `tests/unit/core.test.ts` · **F** `tests/integration/fou
 | Data loss | `scripts/backup.sh`, `scripts/restore-verify.sh`; steps in RUNBOOK | Run against a throwaway PostgreSQL 16 cluster: dump, checksum, restore, 34 tables and 13 migrations verified; truncated and checksum-failing dumps rejected | **Off-site copy, schedule and alerting do not exist.** PGlite (dev) is not covered by these scripts |
 | Missing transport security | HSTS available behind `HSTS_ENABLED` (off by default); CSP `upgrade-insecure-requests` in production | OPS and E-SEC header tests (HSTS absent when flag is off) | TLS itself depends on the host (D-01). HSTS-on path covered by unit test only, not by an HTTPS e2e run |
 | Vulnerable dependencies | None automated | none | No `npm audit`, secret scan or SBOM in CI yet (BL-PLT-14) |
-| Unreviewed changes | `.github/workflows/ci.yml` defines typecheck, lint, test, build | Workflow file only; it has **not run** (not pushed) | Branch protection to make it blocking is a repository setting, not code |
+| Unreviewed changes | `ops/ci.yml.proposed` defines typecheck, lint, test, build | Proposal only; **not active** and has never run | Branch protection to make it blocking is a repository setting, not code |
 
 ## Open gaps (ordered)
 

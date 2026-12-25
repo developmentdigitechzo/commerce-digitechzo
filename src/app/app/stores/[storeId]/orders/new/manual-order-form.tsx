@@ -1,12 +1,11 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { createManualOrderAction } from "@/server/actions/commerce";
 import { Alert, Field, Input, Select, cx } from "@/components/ui";
 import { Icon, type IconName } from "@/components/icons";
 import { ProductPicture, commerceCss as css } from "@/components/commerce/pieces";
-import { keepOnFailure } from "@/components/commerce/action-form";
-import { focusFirstError } from "@/components/focus-first-error";
+import { useKeptForm } from "@/components/use-kept-form";
 import { SubmitButton } from "@/components/submit-button";
 import { indiaStates } from "@/lib/india-states";
 import { countryOptions } from "@/lib/locale-options";
@@ -42,11 +41,7 @@ export function ManualOrderForm({
   /** Made once per page load on the server: a double submit creates one order. */
   idempotencyKey: string;
 }) {
-  const [state, action] = useActionState(keepOnFailure(createManualOrderAction, "We could not reach the server. Check your connection and press Create order again: it never makes the same order twice."), { ok: false });
-  const formRef = useRef<HTMLFormElement>(null);
-  useEffect(() => {
-    if (!state.ok && state.message) focusFirstError(formRef.current);
-  }, [state]);
+  const [state, form] = useKeptForm(createManualOrderAction, { lost: "We could not reach the server. Check your connection and press Create order again: it never makes the same order twice." });
   const v = state.values ?? {};
   const fe = state.fieldErrors ?? {};
   const [country, setCountry] = useState(v.country || defaultCountry);
@@ -60,7 +55,7 @@ export function ManualOrderForm({
     .flatMap((l) => (l.item && l.qty > 0 ? [{ item: l.item, qty: l.qty }] : []));
   const sum = lines.reduce((n, l) => n + l.item.unitPriceMinor * l.qty, 0);
   return (
-    <form ref={formRef} action={action} className="grid gap-5 lg:grid-cols-[1fr_20rem] lg:items-start" noValidate data-testid="manual-order-form">
+    <form {...form} className="grid gap-5 lg:grid-cols-[1fr_20rem] lg:items-start" noValidate data-testid="manual-order-form">
       <input type="hidden" name="storeId" value={storeId} />
       <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
       <div className="flex min-w-0 flex-col gap-5">

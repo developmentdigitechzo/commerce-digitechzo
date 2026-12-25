@@ -1,13 +1,13 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { completeBillAction, counterQuoteAction, counterSearchAction, type CounterQuoteView } from "@/server/actions/ops";
 import type { CounterItem } from "@/server/modules/counter";
 import { Alert, Field, Input, buttonClass, cx, inputClass } from "@/components/ui";
 import { Icon, type IconName } from "@/components/icons";
 import { hueFor } from "@/components/commerce/look";
 import { ProductPicture, commerceCss as css } from "@/components/commerce/pieces";
-import { keepOnFailure } from "@/components/commerce/action-form";
+import { useKeptForm } from "@/components/use-kept-form";
 import { SubmitButton } from "@/components/submit-button";
 import { formatMinor, parseMajorToMinor } from "@/lib/money";
 
@@ -43,7 +43,7 @@ async function lookUp(storeId: string, term: string): Promise<{ items: CounterIt
  * again when it is completed. Payment is RECORDED as received by the person billing.
  */
 export function CounterScreen({ storeId, currency, billKey, quick }: { storeId: string; currency: string; billKey: string; /** First active items, ready to tap before anything is typed. */ quick: CounterItem[] }) {
-  const [state, action] = useActionState(keepOnFailure(completeBillAction, "We could not reach the server. Check your connection and press Complete bill again: the same bill is never saved twice."), { ok: false });
+  const [state, form] = useKeptForm(completeBillAction, { lost: "We could not reach the server. Check your connection and press Complete bill again: the same bill is never saved twice." });
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<CounterItem[] | null>(null);
   const [resultsFor, setResultsFor] = useState("");
@@ -56,12 +56,11 @@ export function CounterScreen({ storeId, currency, billKey, quick }: { storeId: 
   const [tender, setTender] = useState<(typeof TENDERS)[number]["id"]>("cash");
   const [tendered, setTendered] = useState("");
   /** Scans that could not be added, kept on screen until the cashier has seen them. */
-  const [missed, setMissed] = useState<{ term: string; why: string }[]>([]);
+  const [missed, setMissed] = useState<{ term: string; why: string; times: number }[]>([]);
   const [looking, setLooking] = useState(0);
   const [retry, setRetry] = useState(0);
   const [touched, setTouched] = useState<{ id: string; n: number } | null>(null);
   const [billInView, setBillInView] = useState(false);
-  const billRef = useRef<HTMLFormElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const searchSeq = useRef(0);
   const quoteSeq = useRef(0);
@@ -77,7 +76,7 @@ export function CounterScreen({ storeId, currency, billKey, quick }: { storeId: 
       const r = await lookUp(storeId, term);
       if (seq !== searchSeq.current) return;
       setResults(r.items);
-      setResultsFor(term);
+      setResultsFor(r.error ? "" : term); // a failed lookup is not an answer: Enter must ask again
       setSearchError(r.error ?? null);
     }, 250);
     return () => clearTimeout(t);
@@ -109,12 +108,18 @@ export function CounterScreen({ storeId, currency, billKey, quick }: { storeId: 
 
   // The phone bar only leads to the bill; it steps aside once the bill itself is on screen.
   useEffect(() => {
-    if (!billRef.current) return;
+    const bill = document.getElementById("bill");
+    if (!bill) return;
     const seen = new IntersectionObserver(([e]) => setBillInView(!!e?.isIntersecting), { rootMargin: "0px 0px -35% 0px" });
-    seen.observe(billRef.current);
+    seen.observe(bill);
     return () => seen.disconnect();
   }, []);
 
+  const miss = (term: string, why: string) =>
+    setMissed((cur) => {
+      const times = (cur.find((m) => m.term === term)?.times ?? 0) + 1;
+      return [...cur.filter((m) => m.term !== term), { term, why, times }];
+    });
   const addLine = (it: CounterItem) => {
     setLines((cur) => {
       const found = cur.find((l) => l.variantId === it.variantId);
@@ -122,7 +127,8 @@ export function CounterScreen({ storeId, currency, billKey, quick }: { storeId: 
       return [...cur, { variantId: it.variantId, sku: it.sku, label: it.label, unitPriceMinor: it.unitPriceMinor, quantity: 1, onHand: it.onHand }];
     });
     setTouched((t) => ({ id: it.variantId, n: (t?.n ?? 0) + 1 }));
-    setMissed((cur) => cur.filter((m) => m.term.toLowerCase() !== it.sku.toLowerCase()));
+    // Scanning it again settles one of the scans that were missed, not all of them.
+    setMissed((cur) => cur.flatMap((m) => (m.term.toLowerCase() !== it.sku.toLowerCase() ? [m] : m.times > 1 ? [{ ...m, times: m.times - 1 }] : [])));
   };
   const add = (it: CounterItem) => {
     addLine(it);
@@ -154,11 +160,10 @@ export function CounterScreen({ storeId, currency, billKey, quick }: { storeId: 
     const pick = items.find(sameSku) ?? (items.length === 1 ? items[0] : undefined);
     if (pick) return addLine(pick);
     if (items.length === 0) {
-      setMissed((cur) => [...cur.filter((m) => m.term !== term), { term, why: error ?? "no active item matches" }].slice(-5));
-      return;
+      return miss(term, error ?? "no active item matches");
     }
     // Several items share this text: show them again, selected so that a new scan replaces it.
-    if (searchRef.current && searchRef.current.value !== "") return;
+    if (searchRef.current && searchRef.current.value !== "") return miss(term, "several items match, search for it by name");
     setQuery(term);
     setResults(items);
     setResultsFor(term);
@@ -174,7 +179,7 @@ export function CounterScreen({ storeId, currency, billKey, quick }: { storeId: 
   const short = tender === "cash" && total !== undefined && cashMinor !== null && cashMinor < total;
   const cashError = tender === "cash" ? (fe.tendered ?? fe.tenderedMinor) : undefined;
   const quoteLine = (id: string) => quote?.lines?.find((l) => l.variantId === id);
-  const blocked = lines.length === 0 || !quote?.ok || !quote.orderable || quoting || short;
+  const blocked = lines.length === 0 || !quote?.ok || !quote.orderable || quoting || short || looking > 0;
 
   const units = lines.reduce((n, l) => n + l.quantity, 0);
   const inBill = (id: string) => lines.find((l) => l.variantId === id)?.quantity ?? 0;
@@ -212,9 +217,9 @@ export function CounterScreen({ storeId, currency, billKey, quick }: { storeId: 
           {looking > 0 && <p className="mt-2 text-sm font-medium text-graphite-700" role="status">Looking up the scanned item…</p>}
           {missed.length > 0 && (
             <div role="alert" data-testid="scan-missed" className="mt-2 flex animate-rise-in items-start gap-3 rounded-2xl bg-danger-50 py-2 pl-4 pr-2 text-sm text-danger-700">
-              <ul className="min-w-0 flex-1 py-1.5">
+              <ul className="max-h-40 min-w-0 flex-1 overflow-y-auto py-1.5">
                 {missed.map((m) => (
-                  <li key={m.term} className="break-words"><strong>{m.term}</strong> was not added: {m.why}</li>
+                  <li key={m.term} className="break-words"><strong>{m.term}</strong>{m.times > 1 ? ` (${m.times} scans)` : ""} was not added: {m.why}</li>
                 ))}
               </ul>
               <button type="button" onClick={() => setMissed([])} className="min-h-11 shrink-0 rounded-full px-3 font-semibold underline underline-offset-4">OK</button>
@@ -286,10 +291,9 @@ export function CounterScreen({ storeId, currency, billKey, quick }: { storeId: 
 
       <form
         id="bill"
-        ref={billRef}
-        action={action}
+        {...form}
         noValidate
-        className="flex min-w-0 scroll-mt-20 flex-col overflow-hidden rounded-[var(--radius-panel)] bg-white shadow-e2 lg:sticky lg:top-20 lg:max-h-[max(25rem,calc(100dvh-19rem))]"
+        className="flex min-w-0 scroll-mt-20 flex-col overflow-hidden rounded-[var(--radius-panel)] bg-white shadow-e2 lg:sticky lg:top-20"
         data-testid="counter-form"
       >
         <input type="hidden" name="storeId" value={storeId} />
@@ -304,7 +308,7 @@ export function CounterScreen({ storeId, currency, billKey, quick }: { storeId: 
           <span key={units} className={cx(css.bump, "rounded-full bg-white px-3 py-1 text-sm font-bold text-hue-ink tabular")}>{units === 1 ? "1 item" : `${units} items`}</span>
         </div>
 
-        <div ref={scrollRef} data-testid="bill-scroll" className="flex min-h-0 flex-1 flex-col gap-4 p-4 sm:p-5 lg:overflow-y-auto">
+        <div ref={scrollRef} data-testid="bill-scroll" className="flex min-h-0 flex-1 flex-col gap-4 p-4 sm:p-5 lg:max-h-[max(9.75rem,calc(100dvh-35.25rem))] lg:overflow-y-auto">
           {lines.length === 0 ? (
             <p className="rounded-2xl border-2 border-dashed border-graphite-300 px-4 py-6 text-center text-sm text-graphite-700" data-testid="bill-empty">No items yet. Tap a tile, or search, to add an item.</p>
           ) : (
@@ -367,10 +371,10 @@ export function CounterScreen({ storeId, currency, billKey, quick }: { storeId: 
           <fieldset className="grid min-w-0 grid-cols-2 gap-3">
             <legend className="mb-2 text-sm font-bold text-navy-900">Customer (optional)</legend>
             <Field label="Name" name="customerName" error={fe["customerName"]}>
-              <Input name="customerName" id="customerName" maxLength={100} autoComplete="off" />
+              <Input name="customerName" id="customerName" invalid={!!fe["customerName"]} maxLength={100} autoComplete="off" />
             </Field>
             <Field label="Phone" name="customerPhone" error={fe["customerPhone"]}>
-              <Input name="customerPhone" id="customerPhone" type="tel" inputMode="tel" maxLength={20} autoComplete="off" />
+              <Input name="customerPhone" id="customerPhone" invalid={!!fe["customerPhone"]} type="tel" inputMode="tel" maxLength={20} autoComplete="off" />
             </Field>
           </fieldset>
           <p className="text-xs text-graphite-600">You record what you received. DigiTechzo does not process card or UPI payments: use your own card machine or UPI app, then record it here.</p>
@@ -421,7 +425,7 @@ export function CounterScreen({ storeId, currency, billKey, quick }: { storeId: 
               <p key={change} className="mt-2 animate-pop rounded-2xl bg-success-50 px-4 py-2 text-lg font-extrabold text-success-700" data-testid="cash-change">Give back {formatMinor(change, currency)}</p>
             )}
           </fieldset>
-          {state.message && <Alert tone="danger">{state.message}</Alert>}
+          {state.message && <div data-form-message><Alert tone="danger">{state.message}</Alert></div>}
           <SubmitButton pendingLabel="Saving bill…" disabled={blocked} className="min-h-14 w-full rounded-2xl !text-lg !font-bold">
             <span data-testid="complete-bill">Complete bill{totalText ? ` · ${totalText}` : ""}</span>
           </SubmitButton>

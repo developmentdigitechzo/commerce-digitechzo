@@ -74,7 +74,7 @@ export default async function ShippingPage({ params }: { params: Promise<{ store
 function ZoneForm({ storeId, zone, defaultCountry }: { storeId: string; zone?: ZoneWithRates; defaultCountry: string }) {
   const id = zone?.id ?? "new";
   return (
-    <ActionForm action={saveShippingZoneAction} testId={zone ? undefined : "zone-form"} resetOnSuccess={!zone}>
+    <ActionForm action={saveShippingZoneAction} testId={zone ? undefined : "zone-form"}>
       <input type="hidden" name="storeId" value={storeId} />
       {zone && <input type="hidden" name="zoneId" value={zone.id} />}
       <AField label="Zone name" name="name" defaultValue={zone?.name ?? ""} maxLength={80} hint="Only you see this, for example South India or Rest of the world." />
@@ -119,7 +119,7 @@ function ZoneForm({ storeId, zone, defaultCountry }: { storeId: string; zone?: Z
 
 function RateForm({ storeId, zoneId, currency, rate }: { storeId: string; zoneId: string; currency: string; rate?: ShippingRate }) {
   return (
-    <ActionForm action={saveShippingRateAction} testId={rate ? undefined : "rate-form"} resetOnSuccess={!rate}>
+    <ActionForm action={saveShippingRateAction} testId={rate ? undefined : "rate-form"}>
       <input type="hidden" name="storeId" value={storeId} />
       <input type="hidden" name="zoneId" value={zoneId} />
       {rate && <input type="hidden" name="rateId" value={rate.id} />}

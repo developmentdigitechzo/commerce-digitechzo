@@ -9,6 +9,7 @@ import {
   saveVariantAction,
 } from "@/server/actions/catalogue";
 import { Alert, Field, Input, Select, cx, inputClass } from "@/components/ui";
+import { useKeptForm } from "@/components/use-kept-form";
 import { SubmitButton } from "@/components/submit-button";
 
 /** Remounts a form when an action result arrives so uncontrolled fields re-sync to echoed values (or clear on success). */
@@ -18,11 +19,11 @@ const stateKey = (s: { ok: boolean; message?: string; values?: Record<string, st
 const TICK = "inline-flex min-h-11 cursor-pointer items-center gap-2.5 rounded-full border border-graphite-300 bg-white px-4 text-sm font-medium text-graphite-900 transition-colors duration-150 has-checked:border-transparent has-checked:bg-hue-soft";
 
 export function AddVariantForm({ storeId, productId, currency }: { storeId: string; productId: string; currency: string }) {
-  const [state, action] = useActionState(saveVariantAction, { ok: false });
+  const [state, form] = useKeptForm(saveVariantAction);
   const v = state.ok ? {} : (state.values ?? {});
   const fe = state.fieldErrors ?? {};
   return (
-    <form key={stateKey(state)} action={action} className="grid gap-x-3 gap-y-4 sm:grid-cols-2 xl:grid-cols-3" noValidate data-testid="add-variant-form">
+    <form key={stateKey(state)} {...form} className="grid gap-x-3 gap-y-4 sm:grid-cols-2 xl:grid-cols-3" noValidate data-testid="add-variant-form">
       <input type="hidden" name="storeId" value={storeId} />
       <input type="hidden" name="productId" value={productId} />
       {state.message && (

@@ -104,7 +104,8 @@ function Stepper({ slug, option, name, onNote }: { slug: string; option: Option;
   const group = useRef<HTMLSpanElement>(null);
   // "Add" and the stepper trade places under the finger: the second tap of a double tap must do nothing.
   const swappedAt = useRef(-1000);
-  const tooSoon = (e: { timeStamp: number }) => e.timeStamp - swappedAt.current < 400;
+  // Keyboard presses (detail 0) are deliberate and always count.
+  const tooSoon = (e: MouseEvent) => e.detail > 0 && e.timeStamp - swappedAt.current < 400;
 
   const add = (e: MouseEvent<HTMLButtonElement>) => {
     if (tooSoon(e)) return;
@@ -138,7 +139,7 @@ function Stepper({ slug, option, name, onNote }: { slug: string; option: Option;
           <button
             type="button"
             data-plus
-            onClick={(e) => (qty >= max ? onNote(option.left ? `That is all the store has: ${option.left}.` : `The most you can buy is ${max}.`) : add(e))}
+            onClick={(e) => (qty >= max && !tooSoon(e) ? onNote(option.left ? `That is all the store has: ${option.left}.` : `The most you can buy is ${max}.`) : add(e))}
             aria-label={`One more ${name}`}
             className="inline-flex h-full w-11 rounded-full items-center justify-center text-xl leading-none transition-transform focus-visible:[outline-offset:-4px] active:scale-75"
           >

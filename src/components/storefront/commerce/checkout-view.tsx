@@ -357,6 +357,12 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
                 {message}
               </p>
             )}
+            {state.status === "error" && (
+              <div role="alert" className="mb-3 flex flex-wrap items-center gap-x-3 rounded-sf border border-sf-border bg-sf-surface px-4 py-2 text-sm text-sf-text" data-testid="checkout-price-error">
+                <span className="min-w-0 flex-1 py-1">{state.code === "network" ? "The total could not be updated. Check your connection." : state.message}</span>
+                <button type="button" onClick={refresh} className="min-h-11 font-medium underline">Try again</button>
+              </div>
+            )}
             <button
               type="submit"
               // Not disabled while the total refreshes (a click in that half second would do nothing): the

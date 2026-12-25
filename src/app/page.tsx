@@ -148,7 +148,7 @@ export default function Home() {
           </h1>
           <div className="pb-1 lg:pb-3">
             <p className="max-w-md text-lg leading-7 text-graphite-200">
-              Build your store. Connect your ecosystem. Automate your operations. Understand your growth.
+              Build your store or connect the one you have. Sell online and at the counter. See it all in one place.
             </p>
             <div className="stagger mt-5 grid max-w-md grid-cols-1 gap-3 min-[430px]:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
               {worlds.map((w) => (

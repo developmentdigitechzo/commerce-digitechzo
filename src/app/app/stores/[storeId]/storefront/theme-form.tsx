@@ -1,10 +1,10 @@
 "use client";
 
-import { useActionState } from "react";
 import { saveThemeAction } from "@/server/actions/storefront";
 import { Alert, Field, Input, StickyActions } from "@/components/ui";
 import { MiniStore } from "@/components/studio/mini-store";
 import { Panel, PickTick, pickClass } from "@/components/studio/panel";
+import { useKeptForm } from "@/components/use-kept-form";
 import { SubmitButton } from "@/components/submit-button";
 import { SECTION_LABELS, THEME_PRESETS, THEME_PRESET_KEYS, type SectionConfig, type ThemePresetKey } from "@/lib/storefront-themes";
 
@@ -23,12 +23,12 @@ export function ThemeForm({
   announcement: string;
   sections: SectionConfig[];
 }) {
-  const [state, action] = useActionState(saveThemeAction, { ok: false });
+  const [state, form] = useKeptForm(saveThemeAction);
   const fe = state.fieldErrors ?? {};
   const v = state.values;
   const currentPreset = (v?.preset as ThemePresetKey | undefined) ?? preset;
   return (
-    <form action={action} className="flex flex-col gap-6" noValidate>
+    <form {...form} className="flex flex-col gap-6" noValidate>
       <input type="hidden" name="storeId" value={storeId} />
 
       <Panel hue="pink" scene="settings" legend title="Theme" note="Try one on. Shoppers see the change after you save.">

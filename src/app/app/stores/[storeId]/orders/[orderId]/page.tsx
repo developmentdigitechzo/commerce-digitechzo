@@ -247,7 +247,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ st
                 </p>
                 {canRefundRole && remainingPaid > 0 && (
                   <Fold summary="Record a part refund" icon="billing" className="mt-3">
-                    <ActionForm action={partialRefundAction} testId="partial-refund-form" withKey resetOnSuccess>
+                    <ActionForm action={partialRefundAction} testId="partial-refund-form" withKey>
                       <input type="hidden" name="storeId" value={store.id} />
                       <input type="hidden" name="orderId" value={order.id} />
                       <AField label={`Amount (${order.currency})`} name="amount" errorKey="amountMinor" inputMode="decimal" keep={false} hint={`Up to ${formatMinor(remainingPaid, order.currency)} is still paid on this order.`} />
@@ -332,7 +332,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ st
                   </ul>
                 )}
                 {writable && (
-                  <ActionForm action={addOrderNoteAction} testId="note-form" resetOnSuccess className="flex flex-col gap-3">
+                  <ActionForm action={addOrderNoteAction} testId="note-form" className="flex flex-col gap-3">
                     <input type="hidden" name="storeId" value={store.id} />
                     <input type="hidden" name="orderId" value={order.id} />
                     <ATextarea label="Add a note" name="body" rows={2} maxLength={500} hint="Only your team can see notes. The customer never does." />
