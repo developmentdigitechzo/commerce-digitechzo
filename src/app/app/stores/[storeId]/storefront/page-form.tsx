@@ -27,7 +27,7 @@ export function PageForm({ storeId, pageId, title, body, published }: { storeId:
           maxLength={20000}
           aria-invalid={fe.body ? true : undefined}
           aria-describedby={`${bodyId}-hint${fe.body ? ` ${bodyId}-err` : ""}`}
-          className={`${inputClass(!!fe.body)} py-2 font-mono text-[13px] leading-relaxed`}
+          className={`${inputClass(!!fe.body)} py-3 text-[0.9375rem] leading-7`}
         />
         <p id={`${bodyId}-hint`} className="text-xs text-graphite-500">
           Plain text. Start a line with “# ” for a heading, “## ” for a smaller heading, “- ” for a bullet. Separate paragraphs with a blank line. HTML and links are not supported.
@@ -35,7 +35,7 @@ export function PageForm({ storeId, pageId, title, body, published }: { storeId:
         {fe.body && <p id={`${bodyId}-err`} className="text-xs font-medium text-danger-700" role="alert">{fe.body}</p>}
       </div>
       <label className="flex min-h-11 items-center gap-3 text-sm md:min-h-9">
-        <input type="checkbox" name="published" defaultChecked={v ? v.published === "on" : published} className="h-5 w-5 accent-accent-600" />
+        <input type="checkbox" name="published" defaultChecked={v ? v.published === "on" : published} className="h-6 w-6 accent-navy-900" />
         <span className="font-medium text-graphite-900">Published</span>
         <span className="text-xs text-graphite-500">Visible in your store footer.</span>
       </label>
