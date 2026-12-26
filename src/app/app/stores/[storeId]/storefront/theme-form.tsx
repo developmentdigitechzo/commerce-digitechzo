@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "@/components/link";
 import { saveThemeAction } from "@/server/actions/storefront";
 import { Alert, Field, Input, StickyActions } from "@/components/ui";
 import { MiniStore } from "@/components/studio/mini-store";
@@ -15,6 +16,7 @@ export function ThemeForm({
   tagline,
   announcement,
   sections,
+  designLive = false,
 }: {
   storeId: string;
   storeName: string;
@@ -22,6 +24,8 @@ export function ThemeForm({
   tagline: string;
   announcement: string;
   sections: SectionConfig[];
+  /** A published homepage design decides colours, tagline and sections; this form keeps the announcement bar. */
+  designLive?: boolean;
 }) {
   const [state, form] = useKeptForm(saveThemeAction);
   const fe = state.fieldErrors ?? {};
@@ -30,8 +34,15 @@ export function ThemeForm({
   return (
     <form {...form} className="flex flex-col gap-6" noValidate>
       <input type="hidden" name="storeId" value={storeId} />
+      {designLive && (
+        <div data-testid="design-overrides">
+          <Alert tone="info" title="Your published homepage design is in charge">
+            Colours, the home page headline and the home page sections come from <Link href={`/app/stores/${storeId}/design`} className="font-semibold underline">Homepage design</Link>. The theme, tagline and sections below are kept but shoppers do not see them. The announcement bar works as usual.
+          </Alert>
+        </div>
+      )}
 
-      <Panel hue="pink" scene="settings" legend title="Theme" note="Try one on. Shoppers see the change after you save.">
+      <Panel hue="pink" scene="settings" legend title="Theme" note={designLive ? "Not in use while a homepage design is published." : "Try one on. Shoppers see the change after you save."}>
         <div className="grid gap-4 sm:grid-cols-3">
           {THEME_PRESET_KEYS.map((key) => {
             const p = THEME_PRESETS[key];

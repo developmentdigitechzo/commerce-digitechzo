@@ -80,13 +80,25 @@ async function loadDraft(db: Db, ctx: TenantContext, storeId: string, draftId: s
   return d;
 }
 
+const BLANK_REUSE_MS = 10 * 60 * 1000;
+/** Nothing was entered yet: every value is still the default (the step may have moved). */
+function isBlankDraft(data: unknown): boolean {
+  const d = studioDraftData.safeParse(data);
+  return d.success && JSON.stringify({ ...d.data, step: 1 }) === JSON.stringify(studioDraftData.parse({}));
+}
+
 export async function createStudioDraft(db: Db, ctx: TenantContext, storeId: string): Promise<StudioDraftView> {
   authorize(ctx, "catalogue.write");
   const store = await nativeStore(db, ctx, storeId);
   const open = await db
-    .select({ id: productStudioDrafts.id })
+    .select()
     .from(productStudioDrafts)
-    .where(and(eq(productStudioDrafts.tenantId, ctx.tenantId), eq(productStudioDrafts.storeId, store.id), eq(productStudioDrafts.status, "open")));
+    .where(and(eq(productStudioDrafts.tenantId, ctx.tenantId), eq(productStudioDrafts.storeId, store.id), eq(productStudioDrafts.status, "open")))
+    .orderBy(productStudioDrafts.updatedAt);
+  // A visit that ended before the first photo leaves a blank draft: use this person's old ones again instead of piling
+  // them up. Fresh ones are left alone (another tab may be working in one) unless the limit is reached.
+  const blank = open.find((d) => d.createdBy === ctx.userId && isBlankDraft(d.data) && (open.length >= MAX_OPEN_DRAFTS || Date.now() - d.updatedAt.getTime() > BLANK_REUSE_MS));
+  if (blank) return toView(blank);
   if (open.length >= MAX_OPEN_DRAFTS) throw new DomainError("limit_reached", `You have ${MAX_OPEN_DRAFTS} unfinished product drafts. Finish or discard one first.`);
   const [row] = await db.insert(productStudioDrafts).values({ tenantId: ctx.tenantId, storeId: store.id, createdBy: ctx.userId, data: studioDraftData.parse({}) }).returning();
   return toView(row!);

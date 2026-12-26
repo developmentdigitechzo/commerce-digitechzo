@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import sharp from "sharp";
 import type { Db } from "@/server/db/factory";
-import { aiUsage, mediaAssets, mediaBlobs, mediaRenditions, productMedia, stores, studioJobItems, studioJobs, type Role, type Store } from "@/server/db/schema";
+import { aiUsage, mediaAssets, mediaBlobs, mediaRenditions, productMedia, productStudioDrafts, stores, studioJobItems, studioJobs, type Role, type Store } from "@/server/db/schema";
 import { setTenantAiProviderResolver, type TenantAiResolution } from "@/server/ai/tenant-provider";
 import { createNativeStore } from "@/server/modules/stores";
 import { applyTemplate } from "@/server/modules/store-config";
@@ -640,5 +640,24 @@ describe("AI features and virtual try-on", () => {
     expect((await getPublicProduct(db, store, p.slug))!.extras!.sizeGuide).toMatchObject({ unit: "cm", rows: [{ size: "M", values: ["96", "70"] }, { size: "L", values: ["100", ""] }] });
     await saveSizeGuide(db, ctx, store.id, p.id, null);
     expect((await getPublicProduct(db, store, p.slug))!.extras?.sizeGuide ?? null).toBeNull();
+  });
+});
+
+describe("blank product drafts do not pile up", () => {
+  it("reuses this person's old or limit-blocking blank draft, never one with content or someone else's", async () => {
+    const { ctx, store } = await setup("blank");
+    const a = await createStudioDraft(db, ctx, store.id);
+    const b = await createStudioDraft(db, ctx, store.id);
+    expect(b.id).not.toBe(a.id); // fresh: another tab may be using it
+    await db.update(productStudioDrafts).set({ updatedAt: new Date(Date.now() - 3_600_000) }).where(eq(productStudioDrafts.id, a.id));
+    expect((await createStudioDraft(db, ctx, store.id)).id).toBe(a.id);
+    await saveStudioDraft(db, ctx, store.id, a.id, { name: "Kurta" });
+    await db.update(productStudioDrafts).set({ updatedAt: new Date(Date.now() - 3_600_000) }).where(eq(productStudioDrafts.id, a.id));
+    expect((await createStudioDraft(db, ctx, store.id)).id).not.toBe(a.id);
+    for (let i = 0; i < 25; i++) await createStudioDraft(db, ctx, store.id); // blank ones are recycled at the limit
+    const open = await db.select().from(productStudioDrafts).where(and(eq(productStudioDrafts.storeId, store.id), eq(productStudioDrafts.status, "open")));
+    expect(open.length).toBeLessThanOrEqual(20);
+    for (const d of open) await saveStudioDraft(db, ctx, store.id, d.id, { name: `P ${d.id.slice(0, 4)}` });
+    if (open.length === 20) await expect(createStudioDraft(db, ctx, store.id)).rejects.toMatchObject({ code: "limit_reached" });
   });
 });

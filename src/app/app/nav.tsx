@@ -3,6 +3,7 @@
 import Link from "@/components/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { StoreInViewProvider, useStoreInView } from "@/components/store-in-view";
 import { createPortal } from "react-dom";
 import { cx } from "@/components/ui";
 import { Icon, type IconName } from "@/components/icons";
@@ -40,15 +41,24 @@ interface NavItem {
  */
 const STORE_PATH = /^\/app\/stores\/([0-9a-f-]{36})(?:\/|$)/;
 
-/** The store the current page is about (from the URL), else the active store from the session. */
-export function useContextStore<S extends { id: string }>(stores: S[], activeStoreId: string | null): S | null {
+/**
+ * The store the current page is about (from the URL), else the last one opened, else the active store of the session.
+ * Worked out ONCE for the whole shell: header, menus and the assistant can never disagree about which store is open.
+ */
+export function StoreContextProvider({ stores, activeStoreId, children }: { stores: NavStore[]; activeStoreId: string | null; children: ReactNode }) {
   const pathname = usePathname();
   const fromPath = STORE_PATH.exec(pathname)?.[1] ?? null;
   // The shell is not rendered again on every page, so it remembers the last store opened; a new active store from the server wins.
   const [last, setLast] = useState<{ id: string | null; active: string | null }>({ id: fromPath, active: activeStoreId });
   if (activeStoreId !== last.active) setLast({ id: fromPath, active: activeStoreId });
   else if (fromPath && fromPath !== last.id) setLast({ ...last, id: fromPath });
-  return stores.find((s) => s.id === (fromPath ?? last.id)) ?? stores.find((s) => s.id === activeStoreId) ?? null;
+  const store = stores.find((s) => s.id === (fromPath ?? last.id)) ?? stores.find((s) => s.id === activeStoreId) ?? null;
+  return <StoreInViewProvider value={store ? { id: store.id, name: store.name } : null}>{children}</StoreInViewProvider>;
+}
+
+function useContextStore<S extends { id: string }>(stores: S[]): S | null {
+  const inView = useStoreInView();
+  return stores.find((s) => s.id === inView?.id) ?? null;
 }
 
 /**
@@ -110,16 +120,14 @@ function isActive(pathname: string, i: NavItem) {
 
 export function NavLinks({
   stores = [],
-  activeStoreId = null,
   collapsed = false,
   ...vis
 }: {
   stores?: NavStore[];
-  activeStoreId?: string | null;
   collapsed?: boolean;
 } & NavVisibility) {
   const pathname = usePathname();
-  const store = useContextStore(stores, activeStoreId);
+  const store = useContextStore(stores);
   const groups = buildGroups(store, vis);
   return (
     <nav aria-label="Main navigation" className="flex flex-col gap-5 px-3 py-2">
@@ -251,11 +259,10 @@ function TabLink({ item, active }: { item: NavItem; active: boolean }) {
  */
 export function BottomNav({
   stores = [],
-  activeStoreId = null,
   ...vis
-}: { stores?: NavStore[]; activeStoreId?: string | null } & NavVisibility) {
+}: { stores?: NavStore[] } & NavVisibility) {
   const pathname = usePathname();
-  const store = useContextStore(stores, activeStoreId);
+  const store = useContextStore(stores);
   const [sheet, setSheet] = useState(false);
   const native = store?.mode === "native";
   const left: NavItem[] = [

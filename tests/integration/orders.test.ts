@@ -848,7 +848,12 @@ describe("buyer lookup", () => {
     expect(await getOrderForBuyer(db, s.store.id, `#${num}`, "  PROOF@example.test ")).toMatchObject({ orderNumber: num });
     expect(await getOrderForBuyer(db, s.store.id, String(num), "+919000011111")).toMatchObject({ orderNumber: num });
 
+    // The same number without the country code, or with spaces, is the same buyer.
+    expect(await getOrderForBuyer(db, s.store.id, num, "90000 11111")).toMatchObject({ orderNumber: num });
+
     const nf = { code: "not_found" };
+    await expect(getOrderForBuyer(db, s.store.id, num, "11111")).rejects.toMatchObject(nf);
+    await expect(getOrderForBuyer(db, s.store.id, num, "+1 90000 11111")).rejects.toMatchObject(nf);
     await expect(getOrderForBuyer(db, s.store.id, num, "other@example.test")).rejects.toMatchObject(nf);
     await expect(getOrderForBuyer(db, s.store.id, num, "+919999999999")).rejects.toMatchObject(nf);
     await expect(getOrderForBuyer(db, s.store.id, num, "")).rejects.toMatchObject(nf);

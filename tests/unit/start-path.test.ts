@@ -8,7 +8,7 @@ describe("chosen journey carried through sign-up and sign-in", () => {
     for (const bad of [undefined, null, "", "CREATE", "../settings", "https://evil.example", ["create"]]) expect(parseStartPath(bad)).toBeNull();
   });
   it("returns only to pages inside the app after sign-in", () => {
-    for (const ok of ["/app", "/app/team", "/app/stores/1a-2b/orders?status=placed&page=2"]) expect(parseNext(ok)).toBe(ok);
+    for (const ok of ["/app", "/app/team", "/app/stores/1a-2b/orders?status=placed&page=2", "/app/stores/1a-2b/orders?q=blue+kurta&at=10:30,x~y*"]) expect(parseNext(ok)).toBe(ok);
     for (const bad of [undefined, "", "//evil.example", "/app/../login", "/appx", "https://evil.example/app", "/app//evil.example", "/app/\\evil", "/app?x=%0d\n", ["/app"]]) expect(parseNext(bad)).toBeNull();
   });
   it("opens the chosen form, otherwise the usual page", () => {

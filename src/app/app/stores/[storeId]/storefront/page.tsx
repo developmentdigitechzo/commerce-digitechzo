@@ -5,6 +5,7 @@ import { can } from "@/server/tenancy/permissions";
 import { getStore } from "@/server/modules/stores";
 import { getStorefrontAdminView } from "@/server/modules/storefront-admin";
 import { TEMPLATE_MARKER } from "@/server/modules/store-template";
+import { getPublishedHome } from "@/server/modules/home-design";
 import { isDomainError } from "@/server/modules/errors";
 import { Alert, ButtonLink, Disclosure, EmptyState, PageHeader } from "@/components/ui";
 import { Panel } from "@/components/studio/panel";
@@ -44,7 +45,7 @@ export default async function StorefrontAdminPage({ params }: { params: Promise<
     );
   }
 
-  const view = await getStorefrontAdminView(db, ctx, store.id);
+  const [view, design] = await Promise.all([getStorefrontAdminView(db, ctx, store.id), getPublishedHome(db, store)]);
   const slug = store.slug ?? "";
   const hostUrl = storeOrigin(slug, process.env.STORE_ROOT_DOMAIN ?? "");
   const live = store.status === "active";
@@ -108,6 +109,7 @@ export default async function StorefrontAdminPage({ params }: { params: Promise<
           tagline={view.theme.tagline}
           announcement={view.theme.announcement}
           sections={view.theme.sections}
+          designLive={design !== null}
         />
 
         <Panel hue="violet" scene="writing" title="Store pages" note="Pages start as placeholders and stay unpublished. Replace the text with your own, have it reviewed by your own advisor, then publish. DigiTechzo does not provide legal advice.">

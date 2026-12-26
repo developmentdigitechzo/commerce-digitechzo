@@ -1,4 +1,5 @@
 import { isUuid } from "@/lib/ids";
+import { DiscardDraft } from "./discard-draft";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { requireContext } from "@/server/auth/session";
@@ -7,7 +8,7 @@ import { can } from "@/server/tenancy/permissions";
 import { getStore } from "@/server/modules/stores";
 import { countProductsByStatus, listCategories, listProducts } from "@/server/modules/catalogue";
 import { isDomainError } from "@/server/modules/errors";
-import { ButtonLink, EmptyState, PageHeader, Select, buttonClass, cx } from "@/components/ui";
+import { Alert, ButtonLink, EmptyState, PageHeader, Select, buttonClass, cx } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { hueFor } from "@/components/commerce/look";
 import { Pager, Panel, ProductPicture, SearchField, ViewSwitch } from "@/components/commerce/pieces";
@@ -130,9 +131,12 @@ export default async function ProductsPage({
         }
       />
       <div className="hue-marigold">
+        {one(sp.drafts) === "full" && (
+          <div className="mb-4"><Alert tone="warning" title="Too many unfinished products">Finish or discard one below, then add a new product with a photo.</Alert></div>
+        )}
         {drafts.length > 0 && (
           <ul className="stagger -mx-4 mb-5 flex gap-3 overflow-x-auto px-4 pb-1 scrollbar-none sm:mx-0 sm:px-0" data-testid="studio-drafts">
-            {drafts.slice(0, 5).map((d) => {
+            {drafts.map((d) => {
               const title = d.data.title || d.data.name || "Untitled";
               return (
                 <li key={d.id} className="hue-teal flex w-72 shrink-0 items-center gap-3 rounded-[var(--radius-card)] bg-hue-soft p-3 text-sm">
@@ -143,7 +147,8 @@ export default async function ProductsPage({
                     <span className="block truncate text-xs text-graphite-700">saved {formatDateTime(d.updatedAt, store.timezone)}</span>
                     <Link href={`${base}/studio?draft=${d.id}`} className="-ml-1 inline-flex min-h-11 items-center gap-1 px-1 font-semibold text-hue-ink md:min-h-8">
                       Continue draft <Icon name="next" size="sm" />
-                    </Link>
+                    </Link>{" "}
+                    {canWrite && <DiscardDraft storeId={store.id} draftId={d.id} title={title} />}
                   </span>
                 </li>
               );

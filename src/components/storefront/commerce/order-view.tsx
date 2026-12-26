@@ -13,6 +13,8 @@ import { OrderJourney } from "./journey";
 import { SfField, SfInput } from "./fields";
 import { BuyerReturns } from "./order-returns";
 
+const LOST = "We could not reach the store. Check your connection and try again.";
+
 type View =
   | { kind: "loading" }
   | { kind: "ask"; message?: string }
@@ -35,7 +37,7 @@ const PAYMENT_TEXT: Record<string, string> = {
   refunded: "Refund recorded by the store",
 };
 
-export function OrderView({ ctx: base, orderNumber, token, signedIn = false }: { ctx: SfClientContext; orderNumber: string; token: string; signedIn?: boolean }) {
+export function OrderView({ ctx: base, orderNumber, token, signedIn = false, timezone = null }: { ctx: SfClientContext; orderNumber: string; token: string; signedIn?: boolean; timezone?: string | null }) {
   const ctx = { ...base, href: makeHref(base.basePath) };
   const hydrated = useHydrated();
   const [loaded, setLoaded] = useState<View | null>(null);
@@ -43,18 +45,36 @@ export function OrderView({ ctx: base, orderNumber, token, signedIn = false }: {
   // How the page was reached decides how it refreshes: private link (token) or the limited fallback form.
   const [fallback, setFallback] = useState<{ orderNumber: string; proof: string } | null>(null);
 
+  const [lost, setLost] = useState(false);
+
+  /** A dropped connection keeps the order that is already on screen; only a first load falls back to the form. */
+  const onLost = useCallback(() => {
+    setLost(true);
+    setLoaded((v) => (v?.kind === "order" ? v : { kind: "ask", message: LOST }));
+  }, []);
+
   const readToken = useCallback(async () => {
-    const res = await lookupOrderByTokenAction({ slug: base.slug, token });
-    setLoaded(res.ok ? { kind: "order", order: res.data } : { kind: "ask", message: res.message });
-  }, [base.slug, token]);
+    setLost(false);
+    try {
+      const res = await lookupOrderByTokenAction({ slug: base.slug, token });
+      setLoaded(res.ok ? { kind: "order", order: res.data } : { kind: "ask", message: res.message });
+    } catch {
+      onLost();
+    }
+  }, [base.slug, token, onLost]);
 
   const readFallback = useCallback(
     async (n: string, proof: string) => {
-      const res = await lookupOrderAction({ slug: base.slug, orderNumber: n, proof });
-      if (res.ok) setFallback({ orderNumber: n, proof });
-      setLoaded(res.ok ? { kind: "order", order: res.data } : { kind: "ask", message: res.message });
+      setLost(false);
+      try {
+        const res = await lookupOrderAction({ slug: base.slug, orderNumber: n, proof });
+        if (res.ok) setFallback({ orderNumber: n, proof });
+        setLoaded(res.ok ? { kind: "order", order: res.data } : { kind: "ask", message: res.message });
+      } catch {
+        onLost();
+      }
     },
-    [base.slug],
+    [base.slug, onLost],
   );
 
   // The private link works on refresh and in any browser: the token in the address is the whole proof.
@@ -64,11 +84,13 @@ export function OrderView({ ctx: base, orderNumber, token, signedIn = false }: {
     void lookupOrderByTokenAction({ slug: base.slug, token }).then((res) => {
       if (cancelled) return;
       setLoaded(res.ok ? { kind: "order", order: res.data } : { kind: "ask", message: res.message });
+    }).catch(() => {
+      if (!cancelled) onLost();
     });
     return () => {
       cancelled = true;
     };
-  }, [base.slug, token]);
+  }, [base.slug, token, onLost]);
 
   async function onLookup(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -109,7 +131,7 @@ export function OrderView({ ctx: base, orderNumber, token, signedIn = false }: {
   }
 
   const o = view.order;
-  const headline = headlineFor(o);
+  const headline = headlineFor(o, timezone);
   const a = o.shippingAddress;
   // Party only for an order that stands: never for one that is cancelled, failed or still waiting for its payment.
   const happy = o.status !== "cancelled" && o.paymentStatus !== "awaiting_payment" && o.paymentStatus !== "failed";
@@ -135,9 +157,13 @@ export function OrderView({ ctx: base, orderNumber, token, signedIn = false }: {
               data-testid="simulate-payment"
               onClick={async () => {
                 setBusy(true);
-                const res = await simulateTestPaymentAction({ slug: ctx.slug, token });
-                if (res.ok) setLoaded({ kind: "order", order: res.data });
-                else setLoaded({ kind: "ask", message: res.message });
+                try {
+                  const res = await simulateTestPaymentAction({ slug: ctx.slug, token });
+                  if (res.ok) setLoaded({ kind: "order", order: res.data });
+                  else setLoaded({ kind: "ask", message: res.message });
+                } catch {
+                  onLost();
+                }
                 setBusy(false);
               }}
               className={`${sfOutline} mt-2 disabled:opacity-50`}
@@ -149,6 +175,7 @@ export function OrderView({ ctx: base, orderNumber, token, signedIn = false }: {
         <button type="button" onClick={() => void (token ? readToken() : fallback ? readFallback(fallback.orderNumber, fallback.proof) : Promise.resolve())} className="group mt-3 inline-flex min-h-11 items-center gap-2 rounded-full bg-sf-bg px-4 text-sm font-semibold text-sf-text transition-transform duration-200 ease-spring active:scale-95">
           <Icon name="retry" size="sm" className="transition-transform duration-500 ease-standard group-hover:rotate-180" /> Refresh status
         </button>
+        {lost && <p role="alert" className="mt-2 text-sm text-sf-text">{LOST}</p>}
         </div>
         {o.status !== "cancelled" && <div className="mt-6 rounded-sf bg-sf-bg px-1 pb-4 pt-3 sm:px-4"><OrderJourney status={o.status} testId="order-journey" /></div>}
       </div>
@@ -156,7 +183,7 @@ export function OrderView({ ctx: base, orderNumber, token, signedIn = false }: {
       <dl className="stagger mt-5 grid gap-2 text-sm sm:grid-cols-3 sm:gap-3">
         <Meta label="Order status" value={STATUS_TEXT[o.status] ?? o.status} testId="order-status" />
         <Meta label="Payment" value={`${o.paymentMethod === "cod" ? "Cash on delivery" : "Online"}: ${PAYMENT_TEXT[o.paymentStatus] ?? o.paymentStatus}`} testId="order-payment" />
-        <Meta label="Placed" value={formatDateTime(o.placedAt)} />
+        <Meta label="Placed" value={formatDateTime(o.placedAt, timezone)} />
       </dl>
 
       <h2 className="mt-8 font-sf-display text-xl text-sf-text">Items</h2>
@@ -251,7 +278,7 @@ export function OrderView({ ctx: base, orderNumber, token, signedIn = false }: {
             {o.timeline.map((t, i) => (
               <li key={i} className="relative pl-5">
                 <span aria-hidden="true" className={`absolute -left-[7px] top-1 size-3 rounded-full ring-4 ring-sf-bg ${i === o.timeline.length - 1 ? "bg-sf-primary" : "bg-sf-accent"}`} />
-                <span className="block text-xs tabular-nums text-sf-muted">{formatDateTime(t.at)}</span>{" "}
+                <span className="block text-xs tabular-nums text-sf-muted">{formatDateTime(t.at, timezone)}</span>{" "}
                 {t.status ? STATUS_TEXT[t.status] ?? t.status : t.paymentStatus ? PAYMENT_TEXT[t.paymentStatus] ?? t.paymentStatus : "Order placed"}
               </li>
             ))}
@@ -279,7 +306,7 @@ export function OrderView({ ctx: base, orderNumber, token, signedIn = false }: {
 }
 
 /** Headline wording comes from persisted state only; nothing is called "paid" unless it is. */
-export function headlineFor(o: Pick<BuyerOrderDto, "status" | "paymentMethod" | "paymentStatus"> & Partial<Pick<BuyerOrderDto, "attention" | "paymentExpired" | "paymentDeadline">>): { title: string; body: string } {
+export function headlineFor(o: Pick<BuyerOrderDto, "status" | "paymentMethod" | "paymentStatus"> & Partial<Pick<BuyerOrderDto, "attention" | "paymentExpired" | "paymentDeadline">>, timezone: string | null = null): { title: string; body: string } {
   if (o.status === "cancelled") {
     if (o.attention === "paid_after_expiry") {
       return {
@@ -295,16 +322,21 @@ export function headlineFor(o: Pick<BuyerOrderDto, "status" | "paymentMethod" | 
     }
     return { title: "This order was cancelled", body: o.paymentStatus === "failed" ? "The online payment failed, so the order was cancelled." : "The items were returned to the store's stock." };
   }
+  if (o.paymentStatus === "refunded") {
+    return { title: "Refund recorded", body: "The store recorded a refund for this order. The store sends the money itself; contact the store if it has not reached you." };
+  }
   if (o.paymentMethod === "online") {
     if (o.paymentStatus === "awaiting_payment") {
-      const by = o.paymentDeadline ? ` Unpaid orders are cancelled automatically after ${formatDateTime(o.paymentDeadline)}.` : "";
+      const by = o.paymentDeadline ? ` Unpaid orders are cancelled automatically after ${formatDateTime(o.paymentDeadline, timezone)}.` : "";
       return { title: "Awaiting payment", body: `Your order is saved but it is not paid yet. It moves forward once the payment is confirmed.${by}` };
     }
-    if (o.paymentStatus === "paid" || o.paymentStatus === "refunded") return { title: "Payment confirmed", body: "Your payment was confirmed. The store will process your order." };
+    if (o.paymentStatus === "paid" && o.status === "delivered") return { title: "Order delivered", body: "Your payment was confirmed and the store marked this order as delivered." };
+    if (o.paymentStatus === "paid") return { title: "Payment confirmed", body: "Your payment was confirmed. The store will process your order." };
     if (o.paymentStatus === "failed") return { title: "Payment failed", body: "The payment did not go through." };
   }
   if (o.paymentMethod === "cod") {
     if (o.paymentStatus === "paid") return { title: "Cash received", body: "The store recorded the cash payment for this order." };
+    if (o.status === "delivered") return { title: "Order delivered", body: "The store marked this order as delivered. It has not recorded your cash payment yet." };
     return { title: "Order placed, pay on delivery", body: "You pay in cash when the order arrives. Nothing has been charged." };
   }
   return { title: "Order placed", body: "" };

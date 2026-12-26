@@ -13,12 +13,13 @@ const FIELDS = ["storeId", "postId", "title", "slug", "excerpt", "body", "seoTit
 export async function savePostAction(_prev: FormState, fd: FormData): Promise<FormState> {
   const values = formValues(fd, FIELDS);
   let createdId: string | null = null;
+  let live = false;
   try {
     const { ctx } = await requireContext();
     const input = { title: values.title!, slug: values.slug || undefined, excerpt: values.excerpt!, body: values.body!, seoTitle: values.seoTitle!, seoDescription: values.seoDescription!, coverMediaId: values.coverMediaId || null };
     const db = await getDb();
     if (values.postId) {
-      await updatePost(db, ctx, values.storeId!, values.postId, input);
+      live = (await updatePost(db, ctx, values.storeId!, values.postId, input)).status === "published";
     } else {
       createdId = (await createPost(db, ctx, values.storeId!, input)).id;
     }
@@ -27,7 +28,7 @@ export async function savePostAction(_prev: FormState, fd: FormData): Promise<Fo
     return toFormState(e, values);
   }
   if (createdId) redirect(`/app/stores/${values.storeId}/blog/${createdId}?saved=1`);
-  return { ok: true, message: "Draft saved. Nothing changes on your storefront until you publish." , values };
+  return { ok: true, message: live ? "Saved. The published post now shows this text to shoppers." : "Draft saved. Nothing changes on your storefront until you publish.", values };
 }
 
 const OPS = {

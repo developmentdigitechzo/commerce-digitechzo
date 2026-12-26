@@ -42,7 +42,7 @@ export default async function EditPostPage({ params, searchParams }: { params: P
               slugLocked={post.publishedAt !== null}
               previewHref={`/app/stores/${store.id}/preview/blog/${post.slug}`}
               publicUrlBase={origin ?? ""}
-              notice={saved ? "Draft created. Nothing is visible to shoppers until you publish it." : undefined}
+              notice={saved && post.status === "draft" ? "Draft created. Nothing is visible to shoppers until you publish it." : undefined}
               initial={{ title: post.title, slug: post.slug, excerpt: post.excerpt, body: post.body, seoTitle: post.seoTitle, seoDescription: post.seoDescription, coverMediaId: post.coverMediaId ?? "" }}
             />
           )}

@@ -8,6 +8,7 @@ import { Alert, Button, Field, Input, Select, cx, inputClass } from "@/component
 import { StatusBadge } from "@/components/status-badge";
 import { Icon, StatusGlyph, type IconName } from "@/components/icons";
 import { commerceCss as css } from "@/components/commerce/pieces";
+import { prepareFile, UPLOAD_LIMIT } from "@/lib/prepare-photo";
 import { studioJobStatusMeta } from "@/lib/studio-status";
 import {
   completeStudioDraftAction,
@@ -26,26 +27,8 @@ import type { StudioJobView, StudioOptions } from "@/server/modules/studio";
 const STEPS = ["Photo", "Pick images", "Details", "Price and stock", "Review"] as const;
 const STEP_ICONS: IconName[] = ["preview", "layers", "page", "discounts", "check"];
 const PANEL = "flex flex-col gap-4 rounded-[var(--radius-card)] border border-graphite-200 bg-white p-4 shadow-e1 sm:p-6";
-const MAX_SIDE = 2400;
-const UPLOAD_LIMIT = 8 * 1024 * 1024;
 
-/** Phone photos are large: shrink in the browser first so the upload is quick on mobile data. Falls back to the original file. */
-async function prepareFile(file: File): Promise<Blob> {
-  if (file.size <= 1.5 * 1024 * 1024 && /^image\/(jpeg|png|webp)$/.test(file.type)) return file;
-  try {
-    const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-    const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close();
-    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/jpeg", 0.9));
-    return blob ?? file;
-  } catch {
-    return file;
-  }
-}
+const LOST = "We could not reach the server. Check your connection and try again. What you entered is still here.";
 
 interface Props {
   storeId: string;
@@ -89,7 +72,7 @@ export function StudioFlow(p: Props) {
     }
     setSaveState("saving");
     const t = setTimeout(() => {
-      void saveStudioDraftAction(p.storeId, p.draftId, data).then((r) => setSaveState(r.ok ? "saved" : "error"));
+      void saveStudioDraftAction(p.storeId, p.draftId, data).then((r) => setSaveState(r.ok ? "saved" : "error")).catch(() => setSaveState("error"));
     }, 700);
     return () => clearTimeout(t);
   }, [data, p.storeId, p.draftId]);
@@ -103,7 +86,7 @@ export function StudioFlow(p: Props) {
       try {
         let current = start;
         for (let i = 0; i < 20 && current.hasWork; i++) {
-          const r = await runStudioJobAction(p.storeId, current.id);
+          const r = await runStudioJobAction(p.storeId, current.id).catch(() => ({ ok: false as const, message: LOST }));
           if (!r.ok) {
             setError(r.message);
             break;
@@ -167,7 +150,7 @@ export function StudioFlow(p: Props) {
   async function startAi() {
     if (!source) return;
     setError(null);
-    const r = await startStudioJobAction(p.storeId, { sourceAssetId: source.id, idempotencyKey: `ai-${source.id}-${Date.now()}`, mode: "ai" });
+    const r = await startStudioJobAction(p.storeId, { sourceAssetId: source.id, idempotencyKey: `ai-${source.id}-${Date.now()}`, mode: "ai" }).catch(() => ({ ok: false as const, message: LOST }));
     if (!r.ok) return setError(r.message);
     setAiJob(r.data);
     patch({ aiJobId: r.data.id });
@@ -176,7 +159,7 @@ export function StudioFlow(p: Props) {
 
   async function retry(j: StudioJobView, set: (j: StudioJobView) => void) {
     setError(null);
-    const r = await retryStudioJobAction(p.storeId, j.id);
+    const r = await retryStudioJobAction(p.storeId, j.id).catch(() => ({ ok: false as const, message: LOST }));
     if (!r.ok) return setError(r.message);
     set(r.data);
     void drive(r.data, set);
@@ -188,7 +171,7 @@ export function StudioFlow(p: Props) {
     setError(null);
     setDrafting(mode);
     const facts = data.facts.split(/\r?\n/).map((s) => s.trim()).filter(Boolean).slice(0, 8);
-    const r = await draftCopyAction(p.storeId, { name: data.name, productType: data.productType, facts, attributes: data.attributes, requestId: `${p.draftId}-${Date.now()}` }, mode);
+    const r = await draftCopyAction(p.storeId, { name: data.name, productType: data.productType, facts, attributes: data.attributes, requestId: `${p.draftId}-${Date.now()}` }, mode).catch(() => ({ ok: false as const, message: LOST, fieldErrors: undefined }));
     setDrafting(null);
     if (!r.ok) {
       setError(r.message);
@@ -213,7 +196,7 @@ export function StudioFlow(p: Props) {
     setError(null);
     setFieldErrors({});
     setFinishing(true);
-    const r = await completeStudioDraftAction(p.storeId, p.draftId, data);
+    const r = await completeStudioDraftAction(p.storeId, p.draftId, data).catch(() => ({ ok: false as const, message: LOST, fieldErrors: undefined }));
     if (!r.ok) {
       setFinishing(false);
       setError(r.message);
@@ -225,8 +208,9 @@ export function StudioFlow(p: Props) {
 
   async function discard() {
     if (!window.confirm("Discard this draft? Photos you did not use are deleted.")) return;
-    await discardStudioDraftAction(p.storeId, p.draftId);
-    router.push(p.productsHref);
+    const r = await discardStudioDraftAction(p.storeId, p.draftId).catch(() => ({ ok: false as const, message: LOST }));
+    if (r.ok) router.push(p.productsHref);
+    else setError(r.message);
   }
 
   const candidates: { media: MediaView; label: string; caption: string }[] = [

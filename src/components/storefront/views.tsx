@@ -214,7 +214,9 @@ export function ShopView({ ctx, view }: { ctx: SfContext; view: Extract<ViewData
         <button type="submit" className={cx(sfPrimary, "!min-h-11 !rounded-full max-md:!px-3")}>Apply</button>
       </form>
 
-      {result.items.length === 0 ? (
+      {result.items.length === 0 && result.total > 0 ? (
+        <EmptyState testId="shop-past-end" scene="search" title="No more products" body="This page is past the end of the list." action={<SfButtonLink href={shopHref(ctx, { q, category, sort, min, max })} variant="outline">Go to the first page</SfButtonLink>} />
+      ) : result.items.length === 0 ? (
         <EmptyState
           testId="shop-empty"
           scene={filtered ? "search" : "soon"}

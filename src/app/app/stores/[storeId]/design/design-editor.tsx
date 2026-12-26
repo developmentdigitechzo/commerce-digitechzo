@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useMemo, useState } from "react";
+import { useKeptForm } from "@/components/use-kept-form";
 import { publishAction, rollbackAction, saveDraftAction } from "@/server/actions/design";
 import { MiniStore, SectionWire } from "@/components/studio/mini-store";
 import { Panel, PickTick, pickClass } from "@/components/studio/panel";
@@ -69,7 +70,8 @@ export function DesignEditor(p: Props) {
     setPrevInitial(p.initial);
     if (wasClean) setConfig(p.initial);
   }
-  const [saveState, saveAction] = useActionState(saveDraftAction, { ok: false });
+  // useKeptForm: a plain form action resets the boxes to their first choices after every save.
+  const [saveState, saveForm] = useKeptForm(saveDraftAction);
   const [pubState, pubAction] = useActionState(publishAction, { ok: false });
   const dirty = useMemo(() => norm(config) !== norm(p.initial), [config, p.initial]);
   const errors = saveState.ok ? {} : (saveState.fieldErrors ?? {});
@@ -114,7 +116,7 @@ export function DesignEditor(p: Props) {
       )}
       {!saveState.ok && saveState.message && <Alert tone="danger">{saveState.message}</Alert>}
 
-      <form action={saveAction} className="flex flex-col gap-5" noValidate>
+      <form {...saveForm} className="flex flex-col gap-5" noValidate>
         <input type="hidden" name="storeId" value={p.storeId} />
         <input type="hidden" name="config" value={JSON.stringify(config)} />
 

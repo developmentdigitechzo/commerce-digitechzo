@@ -1,6 +1,8 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { unstable_rethrow } from "next/navigation";
+import { useKeptForm } from "@/components/use-kept-form";
 import type { FormState } from "@/server/actions/result";
 import { advanceOrderAction, cancelOrderAction, markCashCollectedAction, recordRefundAction } from "@/server/actions/orders";
 import { shipOrderAction } from "@/server/actions/commerce";
@@ -26,15 +28,21 @@ export function OrderActions({ storeId, orderId, flags }: { storeId: string; ord
   // One message area showing the most recent result (older results must not shadow a newer one).
   const [latest, setLatest] = useState<FormState | null>(null);
   const track = (fn: (p: FormState, fd: FormData) => Promise<FormState>) => async (p: FormState, fd: FormData) => {
-    const r = await fn(p, fd);
+    let r: FormState;
+    try {
+      r = await fn(p, fd);
+    } catch (e) {
+      unstable_rethrow(e);
+      r = { ok: false, message: "We could not reach the server, so this may not be saved. Check your connection, refresh to see the current status, then try again." };
+    }
     setLatest(r);
     return r;
   };
-  const [, advance] = useActionState(track(advanceOrderAction), { ok: false });
-  const [, cancel] = useActionState(track(cancelOrderAction), { ok: false });
-  const [, markCash] = useActionState(track(markCashCollectedAction), { ok: false });
-  const [, refund] = useActionState(track(recordRefundAction), { ok: false });
-  const [shipState, ship] = useActionState(track(shipOrderAction), { ok: false });
+  const [, advance] = useKeptForm(track(advanceOrderAction));
+  const [, cancel] = useKeptForm(track(cancelOrderAction));
+  const [, markCash] = useKeptForm(track(markCashCollectedAction));
+  const [, refund] = useKeptForm(track(recordRefundAction));
+  const [shipState, ship] = useKeptForm(track(shipOrderAction));
   const sfe = shipState.fieldErrors ?? {};
   const none = !flags.next && !flags.canCancel && !flags.canMarkCash && !flags.canRefund;
 
@@ -43,7 +51,7 @@ export function OrderActions({ storeId, orderId, flags }: { storeId: string; ord
       {latest?.message && <Alert tone={latest.ok ? "success" : "danger"}>{latest.message}</Alert>}
       {none && !flags.nextBlockedReason && <p className="text-sm text-graphite-700">No further actions: this order has reached its final state.</p>}
       {flags.next?.to === "shipped" && (
-        <form action={ship} className="flex flex-col gap-3" data-testid="ship-form" noValidate>
+        <form {...ship} className="flex flex-col gap-3" data-testid="ship-form" noValidate>
           <input type="hidden" name="storeId" value={storeId} />
           <input type="hidden" name="orderId" value={orderId} />
           <Field label="Carrier (optional)" name="ship-carrier">
@@ -60,7 +68,7 @@ export function OrderActions({ storeId, orderId, flags }: { storeId: string; ord
         </form>
       )}
       {flags.next && flags.next.to !== "shipped" && (
-        <form action={advance} className="flex flex-col gap-2">
+        <form {...advance} className="flex flex-col gap-2">
           <input type="hidden" name="storeId" value={storeId} />
           <input type="hidden" name="orderId" value={orderId} />
           <input type="hidden" name="to" value={flags.next.to} />
@@ -69,7 +77,7 @@ export function OrderActions({ storeId, orderId, flags }: { storeId: string; ord
       )}
       {flags.nextBlockedReason && <p className="text-sm text-graphite-700" data-testid="advance-blocked">{flags.nextBlockedReason}</p>}
       {flags.canMarkCash && (
-        <form action={markCash} className="flex flex-col gap-1">
+        <form {...markCash} className="flex flex-col gap-1">
           <input type="hidden" name="storeId" value={storeId} />
           <input type="hidden" name="orderId" value={orderId} />
           <SubmitButton variant="secondary" pendingLabel="Saving…" className={BIG}>Mark cash collected</SubmitButton>
@@ -78,7 +86,7 @@ export function OrderActions({ storeId, orderId, flags }: { storeId: string; ord
       {flags.cashHint && <p className="text-xs text-graphite-700">{flags.cashHint}</p>}
       {flags.canRefund && (
         <Fold summary="Record a refund" icon="billing">
-          <form action={refund} className="flex flex-col gap-2">
+          <form {...refund} className="flex flex-col gap-2">
             <input type="hidden" name="storeId" value={storeId} />
             <input type="hidden" name="orderId" value={orderId} />
             <p className="text-sm text-graphite-700">Records a refund of everything still paid on this order. Only continue after you have already refunded the customer yourself. DigiTechzo does not move any money. This cannot be undone.</p>
@@ -88,7 +96,7 @@ export function OrderActions({ storeId, orderId, flags }: { storeId: string; ord
       )}
       {flags.canCancel && (
         <Fold summary="Cancel this order" icon="error" danger>
-          <form action={cancel} className="flex flex-col gap-2">
+          <form {...cancel} className="flex flex-col gap-2">
             <input type="hidden" name="storeId" value={storeId} />
             <input type="hidden" name="orderId" value={orderId} />
             <Field label="Reason (optional)" name="cancel-reason">

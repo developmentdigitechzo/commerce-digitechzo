@@ -59,7 +59,7 @@ export async function signInAction(_prev: FormState, fd: FormData): Promise<Form
   try {
     await throttle(values.email);
     const db = await getDb();
-    const s = await signIn(db, { email: values.email!, password: String(fd.get("password") ?? "") });
+    const s = await signIn(db, { email: values.email!, password: String(fd.get("password") ?? "") }, parseNext(fd.get("next")));
     // Replace (not accumulate) sessions for this browser.
     const previous = await readSessionToken();
     if (previous) await signOut(db, previous);

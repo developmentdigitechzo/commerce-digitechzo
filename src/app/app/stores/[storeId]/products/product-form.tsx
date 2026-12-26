@@ -36,11 +36,12 @@ export function ProductForm({
   preview?: boolean;
 }) {
   const [state, form] = useKeptForm(saveProductAction);
-  const v = { ...defaults, ...(state.values ?? {}) } as ProductFormDefaults;
+  // Typed values matter after a refusal only; after a save the stored product is the truth.
+  const v = { ...defaults, ...(state.ok ? {} : state.values) } as ProductFormDefaults;
   const fe = state.fieldErrors ?? {};
   const editing = Boolean(defaults.productId);
   return (
-    <form key={`${state.ok}|${state.message ?? ""}`} {...form} className={cx("gap-6", preview ? "grid md:grid-cols-[14rem_1fr] md:items-start" : "flex flex-col")} noValidate>
+    <form key={`${state.ok}|${state.message ?? ""}|${defaults.status}`} {...form} className={cx("gap-6", preview ? "grid md:grid-cols-[14rem_1fr] md:items-start" : "flex flex-col")} noValidate>
       {preview && (
         <div className="max-md:mx-auto max-md:w-44 md:sticky md:top-24">
           <ShelfPreview currency={currency} picture={(name) => <ProductPicture name={name} className="aspect-square w-full" />} />

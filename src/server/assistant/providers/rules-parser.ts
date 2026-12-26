@@ -166,6 +166,16 @@ function priceIn(t: string): string | undefined {
   return undefined;
 }
 
+/** "-50", "₹-50", "Rs.-50", "minus 50". The minus touches the amount: in "Kurta price - 500" the dash only separates. */
+const isNegative = (t: string) => /(?:^|[\s₹$€£]|rs\.?)[-−][₹$€£]?\d|(?<![a-z])(?:minus|negative)\s+[₹$€£]?\s*\d/.test(t);
+
+/** Words before "product" that describe the request, not the thing: "add my first product Blue Kurta". */
+const LEAD = "(?:my|our|the|an?|first|1st|second|another|one|more|some|brand|new|next|test|en|mudhal|mudhalla|முதல்|முதலாவது)";
+function withoutLead(m: Masked): Masked {
+  const lead = new RegExp(`(?<![\\p{L}\\p{M}])(?:${LEAD}\\s+)+(?=${L.product.source})`, "iu");
+  return { ...m, raw: m.raw.replace(lead, "").replace(/\s(?:to|in|into)\s+(?:my|the|our)\s+(?:store|shop|catalogue|catalog)\b/i, "") };
+}
+
 /** The number that is a stock quantity. A number already used as the price is never the stock. */
 function stockIn(t: string): number | undefined {
   const price = priceIn(t);
@@ -341,7 +351,7 @@ function fill(m: Masked, mem: RulesMemory): ModelTurn | null {
   const t = m.t;
   switch (mem.missing) {
     case "price": {
-      const n = priceIn(t) ?? numbers(t)[0]?.text;
+      const n = isNegative(t) || /^\s*[-−]/.test(t) ? undefined : (priceIn(t) ?? numbers(t)[0]?.text);
       if (!n) return null;
       input.price = n;
       break;
@@ -476,11 +486,9 @@ function fresh(m: Masked): ModelTurn {
     return call("categories.list");
   }
   if (has(L.add) && has(L.product) && !has(L.section)) {
-    const found = nameFrom(m, L.add, L.product, L.price, L.stock, L.live, L.draft, /in stock|pieces|pcs|units/gi);
-    // "Add my first product" / "add a new product" names nothing: ask for the name.
-    const name = m.quoted.length === 0 && /^(?:first|1st|new|another|one|more|some|next|second|test one)$/i.test(found) ? "" : found;
+    const name = nameFrom(withoutLead(m), L.add, L.product, L.price, L.stock, L.live, L.draft, /in stock|pieces|pcs|units/gi);
     const stock = stockIn(t);
-    return finish("products.create", { name: name || undefined, price: priceIn(t), stock, status: /(?<![a-z])(live|active)(?![a-z])/.test(t) ? "active" : undefined });
+    return finish("products.create", { name: name || undefined, price: isNegative(t) ? undefined : priceIn(t), stock, status: /(?<![a-z])(live|active)(?![a-z])/.test(t) ? "active" : undefined });
   }
   if (has(L.remove) && !has(L.section) && !has(L.stock) && !has(L.domain)) {
     return finish("products.archive", { product: m.quoted[0] ?? (leftover(m, L.remove, L.product) || undefined) });
@@ -488,8 +496,8 @@ function fresh(m: Masked): ModelTurn {
   if (has(L.price) && !has(L.shipping)) {
     const nums = numbers(t);
     // "-50" is not a price: ask again instead of quietly dropping the minus.
-    const price = /(?:^|\s)[-−]\s*[₹$€£]?\s*\d/.test(t) ? undefined : (priceIn(t) ?? nums[nums.length - 1]?.text);
-    const product = m.quoted[0] ?? (leftover(m, L.price, L.change, L.product) || undefined);
+    const price = isNegative(t) ? undefined : (priceIn(t) ?? nums[nums.length - 1]?.text);
+    const product = m.quoted[0] ?? (leftover(m, L.price, L.change, L.product, /(?<![a-z])(?:minus|negative)(?=\s+[₹$€£]?\s*\d)/gi) || undefined);
     if (price || has(L.change)) return finish("products.update_price", { product, price });
     if (product) return call("products.search", { query: product });
   }

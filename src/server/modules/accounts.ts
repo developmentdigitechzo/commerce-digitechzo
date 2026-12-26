@@ -97,7 +97,7 @@ function isUniqueViolation(e: unknown): boolean {
 /** Generic failure message so the response does not reveal which emails exist. */
 const INVALID_LOGIN = "The email or password is incorrect.";
 
-export async function signIn(db: Db, input: { email: string; password: string }): Promise<CreatedSession> {
+export async function signIn(db: Db, input: { email: string; password: string }, returnTo: string | null = null): Promise<CreatedSession> {
   const parsed = signInSchema.safeParse(input);
   if (!parsed.success) {
     throw new DomainError("validation", "Please correct the highlighted fields.", zodFieldErrors(parsed.error));
@@ -119,7 +119,18 @@ export async function signIn(db: Db, input: { email: string; password: string })
     .where(and(eq(memberships.userId, user.id), eq(memberships.status, "active"), eq(tenants.status, "active")))
     .orderBy(asc(memberships.createdAt))
     .limit(1);
-  return createSession(db, user.id, membership?.tenantId ?? null);
+  // Coming back to a store page: open the workspace that store is in, when this person belongs to it.
+  const storeId = /^\/app\/stores\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:[/?]|$)/.exec(returnTo ?? "")?.[1];
+  const [home] = storeId
+    ? await db
+        .select({ tenantId: memberships.tenantId })
+        .from(memberships)
+        .innerJoin(tenants, eq(tenants.id, memberships.tenantId))
+        .innerJoin(stores, eq(stores.tenantId, memberships.tenantId))
+        .where(and(eq(stores.id, storeId), eq(memberships.userId, user.id), eq(memberships.status, "active"), eq(tenants.status, "active")))
+        .limit(1)
+    : [];
+  return createSession(db, user.id, home?.tenantId ?? membership?.tenantId ?? null);
 }
 
 export async function signOut(db: Db, token: string): Promise<void> {
@@ -187,14 +198,16 @@ export async function resolveSession(db: Db, token: string): Promise<SessionInfo
 
 /** Remembers the last selected store. Caller must have verified the store belongs to the tenant. */
 export async function setActiveStore(db: Db, sessionId: string, storeId: string | null): Promise<void> {
+  let inTenant;
   if (storeId) {
     // Defence in depth: the store must belong to the session's active tenant, whatever the caller checked.
     const [s] = await db.select({ tenantId: sessions.activeTenantId }).from(sessions).where(eq(sessions.id, sessionId)).limit(1);
     if (!s?.tenantId) throw new DomainError("not_found", "Store not found.");
     const [st] = await db.select({ id: stores.id }).from(stores).where(and(eq(stores.id, storeId), eq(stores.tenantId, s.tenantId))).limit(1);
     if (!st) throw new DomainError("not_found", "Store not found.");
+    inTenant = eq(sessions.activeTenantId, s.tenantId); // a workspace switch in between wins
   }
-  await db.update(sessions).set({ activeStoreId: storeId }).where(eq(sessions.id, sessionId));
+  await db.update(sessions).set({ activeStoreId: storeId }).where(and(eq(sessions.id, sessionId), inTenant));
 }
 
 export interface Workspace {

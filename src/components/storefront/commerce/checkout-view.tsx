@@ -3,7 +3,7 @@
 import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { clearCart, getCheckoutKey, useCart, useCouponCode, useHydrated } from "@/lib/cart-storage";
+import { clearCart, getCheckoutKey, useCart, setCouponCode, useCouponCode, useHydrated } from "@/lib/cart-storage";
 import { indiaStateName, indiaStates } from "@/lib/india-states";
 import { formatMinor } from "@/lib/money";
 import { countryOptions } from "@/lib/locale-options";
@@ -46,7 +46,7 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
   const [postal, setPostal] = useState(first?.postalCode ?? "");
   const [postalForQuote, setPostalForQuote] = useState((first?.postalCode ?? "").trim());
   const [shippingChoice, setShippingChoice] = useState("");
-  const [method, setMethod] = useState<"cod" | "online" | "">("");
+  const [method, setMethod] = useState<"cod" | "online">("cod"); // corrected below when the store does not take cash
   // Re-price a moment after the shopper stops typing the postal code, not on every key.
   useEffect(() => {
     const t = setTimeout(() => setPostalForQuote(postal.trim()), 450);
@@ -56,7 +56,8 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
     ...(coupon ? { couponCode: coupon } : {}),
     destination: { country, ...(country === "IN" && stateCode ? { stateCode } : {}), ...(postalForQuote ? { postalCode: postalForQuote } : {}) },
     ...(shippingChoice ? { shippingOptionId: shippingChoice } : {}),
-    ...(method ? { paymentMethod: method } : {}),
+    // Always the method shown as chosen: a cash-on-delivery fee must be in the first total the shopper sees.
+    paymentMethod: method,
   });
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -116,11 +117,15 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
   }
 
   const methods = quote.paymentMethods;
-  const chosen = method && methods[method] ? method : methods.cod ? "cod" : methods.online ? "online" : "";
+  const chosen = methods[method] ? method : methods.cod ? "cod" : methods.online ? "online" : "";
+  if (chosen && chosen !== method) setMethod(chosen);
   const ship = quote.shipping;
   const undeliverable = ship.status === "undeliverable";
   const blocked = noMethods(quote) || !quote.orderable || ship.status !== "ok" || Boolean(coupon && !quote.coupon && quote.couponError);
   const quoting = state.status === "loading";
+  const badCoupon = Boolean(coupon && !quote.coupon && quote.couponError);
+  /** Said right above the button: a grey button without a reason looks broken. */
+  const why = noMethods(quote) ? null : !quote.orderable ? "Some items in your cart cannot be ordered as they are. Fix your cart to continue." : badCoupon ? `The code ${coupon} was not applied: ${quote.couponError}` : undeliverable ? "We do not deliver to this address yet." : ship.status === "address_needed" ? "Enter your address to see the delivery charge." : null;
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -361,6 +366,12 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
               <div role="alert" className="mb-3 flex flex-wrap items-center gap-x-3 rounded-sf border border-sf-border bg-sf-surface px-4 py-2 text-sm text-sf-text" data-testid="checkout-price-error">
                 <span className="min-w-0 flex-1 py-1">{state.code === "network" ? "The total could not be updated. Check your connection." : state.message}</span>
                 <button type="button" onClick={refresh} className="min-h-11 font-medium underline">Try again</button>
+              </div>
+            )}
+            {why && !busy && (
+              <div className="mb-3 flex flex-wrap items-center gap-x-3 rounded-sf border border-sf-border bg-sf-surface px-4 py-2 text-sm text-sf-text" data-testid="checkout-blocked">
+                <span className="min-w-0 flex-1 py-1">{why}</span>
+                {badCoupon && quote.orderable && <button type="button" onClick={() => setCouponCode(ctx.slug, null)} className="min-h-11 font-medium underline">Remove code</button>}
               </div>
             )}
             <button

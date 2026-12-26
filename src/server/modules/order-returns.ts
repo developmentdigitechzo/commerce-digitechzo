@@ -115,6 +115,7 @@ export async function returnEligibility(db: Db, order: Order, items: OrderItem[]
   const claimed = await claimedByItem(db, scope);
   const list = items.map((i) => ({ orderItemId: i.id, productName: i.productName, variantTitle: i.variantTitle, returnableQuantity: Math.max(0, i.quantity - (claimed.get(i.id) ?? 0)) }));
   const anything = list.some((i) => i.returnableQuantity > 0);
+  if (order.paymentStatus === "refunded") return { windowDays, until: w.until, canRequest: false, reason: "This order was fully refunded.", items: list };
   return { windowDays, until: w.until, canRequest: w.open && anything, reason: w.open ? (anything ? null : "Every item of this order is already part of a return.") : w.reason, items: list };
 }
 

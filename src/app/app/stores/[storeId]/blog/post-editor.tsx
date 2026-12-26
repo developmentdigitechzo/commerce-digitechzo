@@ -52,7 +52,10 @@ export function PostEditor({
   publicUrlBase: string;
   notice?: string;
 }) {
-  const [state, form] = useKeptForm(savePostAction);
+  const [state, form, saves] = useKeptForm(savePostAction);
+  // Read by the status panel, so an older saved text is not published by mistake.
+  const [editedAt, setEditedAt] = useState(-1);
+  const unsaved = editedAt === saves;
   const fe = state.fieldErrors ?? {};
   const [title, setTitle] = useState(initial.title);
   const [excerpt, setExcerpt] = useState(initial.excerpt);
@@ -63,7 +66,7 @@ export function PostEditor({
   const slug = initial.slug;
   const preview = buildSeoPreview({ title: seoTitle, description: seoDesc, url: `${publicUrlBase}/blog/${slug || "your-post"}`, fallbackTitle: title, fallbackDescription: excerpt });
   return (
-    <form {...form} className="flex flex-col gap-5" noValidate data-testid="blog-form">
+    <form {...form} onInput={() => setEditedAt(saves)} data-unsaved={unsaved || undefined} className="flex flex-col gap-5" noValidate data-testid="blog-form">
       <input type="hidden" name="storeId" value={storeId} />
       <input type="hidden" name="postId" value={postId ?? ""} />
 
@@ -155,7 +158,7 @@ export function PostEditor({
       </Disclosure>
 
       {notice && !state.message && <Alert tone="success">{notice}</Alert>}
-      {state.message && <Alert tone={state.ok ? "success" : "danger"}>{state.message}</Alert>}
+      {state.message && !(state.ok && unsaved) && <Alert tone={state.ok ? "success" : "danger"}>{state.message}</Alert>}
       <StickyActions className="max-md:!-mx-4 max-md:!px-4 md:items-center">
         {previewHref && (
           <a href={previewHref} target="_blank" rel="noopener" data-testid="blog-preview-link" className="inline-flex min-h-11 items-center justify-center gap-2 text-sm font-semibold text-accent-700 underline-offset-4 hover:underline">

@@ -1,5 +1,6 @@
 "use client";
 
+import { useStoreInView } from "@/components/store-in-view";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AssistantHistoryResponse, AssistantMessageView, AssistantTurnResponse, StepView, TurnStatus } from "@/lib/assistant-types";
@@ -36,8 +37,8 @@ const stepMark: Record<TurnStatus, { glyph: string; cls: string; word: string }>
   cancelled: { glyph: "–", cls: "text-graphite-600", word: "cancelled" },
 };
 
-async function call<T>(init?: RequestInit): Promise<T> {
-  const res = await fetch("/api/app/assistant", { ...init, headers: init?.body ? { "content-type": "application/json" } : undefined, cache: "no-store" });
+async function call<T>(init?: RequestInit, query = ""): Promise<T> {
+  const res = await fetch(`/api/app/assistant${query}`, { ...init, headers: init?.body ? { "content-type": "application/json" } : undefined, cache: "no-store" });
   const data = (await res.json().catch(() => null)) as (T & { message?: string }) | null;
   if (!res.ok || !data) throw new Error(data?.message ?? "The assistant could not be reached. Check your connection and try again.");
   return data;
@@ -94,6 +95,12 @@ export function AssistantChat({ variant = "page", autoFocus = false, initialProm
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const prefsRef = useRef(prefs);
   const convRef = useRef<string | null>(null);
+  // Every message says which store is on screen: another tab or the Back button may have left a different one active.
+  const store = useStoreInView();
+  const storeRef = useRef(store?.id);
+  useEffect(() => {
+    storeRef.current = store?.id;
+  }, [store?.id]);
   const sentInitial = useRef(false);
 
   const savePrefs = useCallback((next: Partial<Prefs>) => {
@@ -112,7 +119,7 @@ export function AssistantChat({ variant = "page", autoFocus = false, initialProm
   const refresh = useCallback(async () => {
     setLoad("loading");
     try {
-      const h = await call<AssistantHistoryResponse>();
+      const h = await call<AssistantHistoryResponse>(undefined, storeRef.current ? `?storeId=${storeRef.current}` : "");
       setMessages(h.messages);
       setConversationId(h.conversationId);
       convRef.current = h.conversationId;
@@ -188,7 +195,7 @@ export function AssistantChat({ variant = "page", autoFocus = false, initialProm
         setFromVoice(false);
       }
       try {
-        applyTurn(await call<AssistantTurnResponse>({ method: "POST", body: JSON.stringify({ conversationId: convRef.current, text: clean, clientMessageId }) }), localId);
+        applyTurn(await call<AssistantTurnResponse>({ method: "POST", body: JSON.stringify({ conversationId: convRef.current, text: clean, clientMessageId, storeId: storeRef.current }) }), localId);
       } catch (e) {
         const error = e instanceof Error ? e.message : "The message was not sent.";
         setMessages((prev) => prev.map((m) => (m.id === localId ? { ...m, local: "failed", error } : m)));
@@ -213,7 +220,7 @@ export function AssistantChat({ variant = "page", autoFocus = false, initialProm
     if (!m.pending || confirming || busy) return;
     setConfirming(m.pending.id);
     try {
-      const res = await call<AssistantTurnResponse>({ method: "POST", body: JSON.stringify({ conversationId: convRef.current, confirm: { pendingId: m.pending.id, decision } }) });
+      const res = await call<AssistantTurnResponse>({ method: "POST", body: JSON.stringify({ conversationId: convRef.current, storeId: storeRef.current, confirm: { pendingId: m.pending.id, decision } }) });
       const outcome = res.messages.at(-1)?.status;
       const state = decision === "cancel" ? "cancelled" : outcome === "done" ? "executed" : "failed";
       setMessages((prev) => prev.map((x) => (x.id === m.id && x.pending ? { ...x, pending: { ...x.pending, state } } : x)));
@@ -257,6 +264,11 @@ export function AssistantChat({ variant = "page", autoFocus = false, initialProm
 
   return (
     <div className={cx("flex min-h-0 flex-col bg-white", page && "overflow-hidden shadow-e1", page ? "h-[calc(100dvh-17rem)] md:h-[calc(100dvh-17.5rem)] min-h-[22rem] rounded-[var(--radius-card)] border border-graphite-200" : "h-full")} data-testid="assistant-chat">
+      {store && (
+        <p className="shrink-0 truncate border-b border-graphite-200 px-4 py-2 text-xs text-graphite-700" data-testid="assistant-store">
+          Working on <strong className="font-semibold text-navy-900">{store.name}</strong>
+        </p>
+      )}
       <div role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversation with the assistant" className={cx(life.wallpaper, "min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 sm:px-5")} tabIndex={0}>
         {load === "loading" && (
           <div className="flex flex-col gap-3" aria-label="Loading the conversation">

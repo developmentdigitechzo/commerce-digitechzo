@@ -225,6 +225,22 @@ describe("bug-hunt regressions", () => {
     }
     expect(JSON.stringify(parseIntent("add product First Aid Kit price 300"))).toContain("First Aid Kit");
   });
+  it("reads the name whatever words lead up to it, in English, Tanglish and Tamil", () => {
+    for (const t of ["mudhal porul seru", "en mudhal product add pannu", "முதல் பொருள் சேர்", "add one more product", "add a brand new product", "add first product to my store"]) {
+      expect(JSON.stringify(parseIntent(t)), t).not.toMatch(/"name":"/);
+    }
+    expect(JSON.stringify(parseIntent("add my first product Blue Kurta at 499"))).toContain('"name":"Blue Kurta"');
+    expect(JSON.stringify(parseIntent("add product Next price 200"))).toContain('"name":"Next"');
+    expect(JSON.stringify(parseIntent("add product called First price 200"))).toContain('"name":"First"');
+  });
+  it("a dash between name and price is not a minus sign", () => {
+    for (const t of ["Kurta price - 500", "change price of Kurta - 500"]) expect(JSON.stringify(parseIntent(t)), t).toMatch(/"price":"500"/);
+    for (const t of ["change price of Kurta to ₹-50", "change price of Kurta to Rs.-50", "change price of Kurta to minus 50", "add product Kurta price -50"]) {
+      const turn = JSON.stringify(parseIntent(t));
+      expect(turn, t).not.toMatch(/"price":"50"/);
+      expect(turn, t).not.toMatch(/minus/);
+    }
+  });
   it("never turns a negative price into a positive one", () => {
     expect(JSON.stringify(parseIntent("change price of Kurta to -50"))).not.toMatch(/"price":"50"/);
     expect(JSON.stringify(parseIntent("change price of T-shirt to 50"))).toMatch(/"price":"50"/);

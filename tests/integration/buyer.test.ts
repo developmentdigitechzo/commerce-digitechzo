@@ -186,6 +186,20 @@ describe("buyer sign-up, confirmation and sign-in", () => {
     await expect(buyerVerifyEmail(db, s.store, "short", PW)).rejects.toMatchObject({ code: "validation" });
   });
 
+  it("signing in before confirming keeps the first link alive; confirming ends every link", async () => {
+    const s = await shop();
+    const email = uniq("early");
+    await buyerSignUp(db, s.store, { name: "Asha Buyer", email, password: PW }, BASE);
+    const first = await mailedToken(email, "buyer_email_verify", "verifyUrl");
+    await expect(buyerSignIn(db, s.store, { email, password: PW }, BASE)).rejects.toMatchObject({ code: "unauthenticated" });
+    expect(await mailCount(email, "buyer_email_verify")).toBe(2);
+    expect(await buyerTokenUsable(db, s.store, "email_verify", first)).toBe(true);
+    await buyerVerifyEmail(db, s.store, first, PW);
+    const rows = await db.select().from(buyerTokens).where(and(eq(buyerTokens.storeId, s.store.id), eq(buyerTokens.purpose, "email_verify")));
+    expect(rows).toHaveLength(2);
+    expect(rows.every((r) => r.usedAt !== null)).toBe(true);
+  });
+
   it("validates sign-up input", async () => {
     const s = await shop();
     await expect(buyerSignUp(db, s.store, { name: "A", email: "nope", password: "short" }, BASE)).rejects.toMatchObject({ code: "validation", fieldErrors: expect.objectContaining({ email: expect.any(String), password: expect.any(String) }) });

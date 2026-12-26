@@ -74,9 +74,10 @@ export default async function StockAuditPage({ params }: { params: Promise<{ sto
             <input type="hidden" name="storeId" value={store.id} />
             <input type="hidden" name="auditId" value={audit.id} />
             <CountBoard lines={lines.map((l) => ({ id: l.id, variantId: l.variantId, sku: l.sku, label: l.label, countedQty: l.countedQty }))} saved={totals.counted} />
+            {/* Same form as the counts: reviewing saves what is typed first, so nothing typed is lost. */}
+            <div><SubmitButton name="next" value="review" variant="secondary" pendingLabel="Saving…">Review differences</SubmitButton></div>
           </ActionForm>
           <div className="mt-6 flex flex-wrap gap-3">
-            <Step storeId={store.id} auditId={audit.id} step="review" label="Review differences" pending="Reviewing…" variant="secondary" />
             <Step storeId={store.id} auditId={audit.id} step="cancel" label="Cancel count" pending="Cancelling…" variant="secondary" />
           </div>
         </>

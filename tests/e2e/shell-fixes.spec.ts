@@ -86,3 +86,39 @@ test("a website address typo is explained; replacing the key asks first", async 
   await expect(page.getByText("New key issued")).toBeVisible();
   await expect(page.getByRole("dialog")).toBeHidden();
 });
+
+test("two tabs: the assistant works on the store shown in its own tab, and every menu names that store", async ({ page, context, isMobile }) => {
+  await signUp(page, `tw-${uid()}@example.test`);
+  const alpha = await createStore(page, "Alpha Shop");
+  await createStore(page, "Beta Shop");
+  const other = await context.newPage();
+  await page.goto(alpha);
+  await other.goto("/app/stores");
+  await other.locator("main").getByRole("link", { name: /Beta Shop/ }).first().click();
+  await expect(other.getByTestId("active-store")).toHaveText("Beta Shop"); // the shared session now points at Beta
+  if (isMobile) {
+    await page.getByRole("button", { name: /open (menu|navigation)/i }).click();
+    await expect(page.getByRole("dialog").getByText("Alpha Shop").first()).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByRole("navigation", { name: "Quick navigation" }).getByRole("link", { name: "Assistant" }).click();
+  } else await page.getByTestId("assistant-launcher").click();
+  await expect(page.getByTestId("assistant-store")).toContainText("Alpha Shop");
+  await expect(page.getByTestId("assistant-empty")).toBeVisible();
+  await page.getByTestId("assistant-input").fill("add product Zed Cap price 500");
+  await page.getByTestId("assistant-send").click();
+  await expect(page.getByTestId("msg-assistant").last()).toContainText("Alpha Shop");
+  const foreign = await page.evaluate(async () => (await fetch("/api/app/assistant", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "add product X price 5", storeId: crypto.randomUUID() }) })).status);
+  expect(foreign).toBe(404);
+});
+
+test("a tab left on the earlier workspace is stopped after a switch", async ({ page, context }) => {
+  await signUp(page, `wg-${uid()}@example.test`);
+  await expect(page.getByTestId("workspace-guard")).toBeHidden();
+  const other = await context.newPage();
+  await other.goto("/pricing"); // a public page: an app page would write its own workspace
+  await other.evaluate(() => localStorage.setItem("dtz_workspace", crypto.randomUUID())); // what the other tab writes when it opens another workspace
+  await expect(page.getByTestId("workspace-guard")).toBeVisible();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page).toHaveURL(/\/app(\/onboarding)?$/);
+  await expect(page.getByTestId("workspace-guard")).toBeHidden();
+});

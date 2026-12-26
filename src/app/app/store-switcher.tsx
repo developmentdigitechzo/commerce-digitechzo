@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { switchStoreAction } from "@/server/actions/stores";
 import { Icon } from "@/components/icons";
 import { cx } from "@/components/ui";
-import { useContextStore } from "./nav";
+import { useStoreInView } from "@/components/store-in-view";
 
 export interface SwitcherStore {
   id: string;
@@ -50,7 +50,8 @@ export function StoreSwitcher({ stores, activeId: savedId }: { stores: SwitcherS
   }, [open]);
 
   // The header names the store on screen, not the one saved when the shell was last rendered.
-  const active = useContextStore(stores, savedId);
+  const inView = useStoreInView();
+  const active = stores.find((s) => s.id === inView?.id) ?? stores.find((s) => s.id === savedId) ?? null;
   const activeId = active?.id ?? null;
 
   return (

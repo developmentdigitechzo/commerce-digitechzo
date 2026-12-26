@@ -6,6 +6,8 @@
  * are typed in major units and converted without floats), call the module. Every module function
  * authorizes and scopes by tenant; nothing here trusts an id from the browser beyond passing it on.
  */
+import { MAX_LINE_QUANTITY } from "@/server/modules/order-limits";
+import { CartNotOrderableError } from "@/server/modules/order-quote";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { parseMajorToMinor } from "@/lib/money";
@@ -436,6 +438,7 @@ export async function createManualOrderAction(_prev: FormState, fd: FormData): P
       if (!variantId) continue;
       const q = Number(values[`qty-${i}`] || "1");
       if (!Number.isInteger(q) || q < 1) return invalid({ [`qty-${i}`]: "Enter a whole quantity of at least 1." }, values);
+      if (q > MAX_LINE_QUANTITY) return invalid({ [`qty-${i}`]: `At most ${MAX_LINE_QUANTITY} of one item per order.` }, values);
       lines.push({ variantId, quantity: q });
     }
     if (lines.length === 0) return { ok: false, message: "Choose at least one item.", values };
@@ -459,7 +462,15 @@ export async function createManualOrderAction(_prev: FormState, fd: FormData): P
     orderId = placed.order.id;
     revalidatePath(`/app/stores/${values.storeId}/orders`);
   } catch (e) {
-    return toFormState(e, values);
+    const rowOf = (variantId: string) => Array.from({ length: 8 }, (_, i) => i).find((i) => values[`variant-${i}`] === variantId) ?? 0;
+    if (e instanceof CartNotOrderableError) {
+      // Say which item stops the order, at its row.
+      const bad = e.quote.lines.filter((l) => l.problem);
+      if (bad.length > 0) return { ok: false, message: "Some items cannot be ordered in this quantity. Nothing was created.", fieldErrors: Object.fromEntries(bad.map((l) => [`qty-${rowOf(l.variantId)}`, `${l.productName ?? "This item"}: ${l.problem!.message}`])), values };
+    }
+    const state = toFormState(e, values);
+    const total = Object.keys(state.fieldErrors ?? {}).find((k) => /^lines\.[0-9a-f-]{36}$/.test(k));
+    return total ? invalid({ [`qty-${rowOf(total.slice(6))}`]: `At most ${MAX_LINE_QUANTITY} of one item per order.` }, values) : state;
   }
   redirect(`/app/stores/${values.storeId}/orders/${orderId}`);
 }

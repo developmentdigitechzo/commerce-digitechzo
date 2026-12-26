@@ -1,4 +1,5 @@
 import "server-only";
+import { SavePendingWish } from "./wishlist-toggle";
 import Link from "@/components/link";
 import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
@@ -240,6 +241,7 @@ async function SignedIn({ ctx, store, buyer, view, arg, sp, timezone, country }:
 
   return (
     <div className="flex flex-col gap-6" data-testid="account-area">
+      <SavePendingWish slug={ctx.slug} />
       <div className="relative -mx-4 -mt-4 flex items-center gap-4 overflow-hidden bg-[linear-gradient(120deg,var(--sf-surface),color-mix(in_oklab,var(--sf-accent)_34%,var(--sf-bg)))] px-4 py-6 sm:mx-0 sm:mt-0 sm:rounded-[calc(var(--sf-radius)*1.5)] sm:px-8 sm:py-8">
         <span aria-hidden="true" className="relative size-16 shrink-0 animate-pop overflow-hidden rounded-[58%_42%_55%_45%/48%_56%_44%_52%] sm:size-20">
           <ProductArt name={buyer.name} className="absolute inset-0 h-full w-full" />
@@ -397,7 +399,10 @@ async function OrderDetail({ ctx, buyer, orderNumber, timezone }: { ctx: SfConte
         </ul>
         <dl className="ml-auto mt-4 flex max-w-xs flex-col gap-2 text-sm text-sf-text">
           <div className="flex justify-between"><dt className="text-sf-muted">Subtotal</dt><dd className="tabular-nums">{formatMinor(o.subtotalMinor, o.currency)}</dd></div>
-          <div className="flex justify-between"><dt className="text-sf-muted">Shipping</dt><dd className="tabular-nums">{o.shippingMinor === 0 ? "No charge" : formatMinor(o.shippingMinor, o.currency)}</dd></div>
+          {o.discountMinor > 0 && <div className="flex justify-between" data-testid="buyer-order-discount"><dt className="text-sf-muted">{o.discountCode ? `Discount (${o.discountCode})` : "Discount"}</dt><dd className="tabular-nums">− {formatMinor(o.discountMinor, o.currency)}</dd></div>}
+          <div className="flex justify-between"><dt className="text-sf-muted">Shipping</dt><dd className="tabular-nums">{o.shippingMinor - o.codFeeMinor === 0 ? "No charge" : formatMinor(o.shippingMinor - o.codFeeMinor, o.currency)}</dd></div>
+          {o.codFeeMinor > 0 && <div className="flex justify-between"><dt className="text-sf-muted">Cash on delivery fee</dt><dd className="tabular-nums">{formatMinor(o.codFeeMinor, o.currency)}</dd></div>}
+          {o.refundedMinor > 0 && <div className="flex justify-between"><dt className="text-sf-muted">Refund recorded by the store</dt><dd className="tabular-nums">{formatMinor(o.refundedMinor, o.currency)}</dd></div>}
           {o.taxMinor > 0 && <div className="flex justify-between"><dt className="text-sf-muted">{o.taxInclusive ? "Tax (included)" : "Tax"}</dt><dd className="tabular-nums">{formatMinor(o.taxMinor, o.currency)}</dd></div>}
           <div className="flex justify-between border-t border-sf-border pt-2 text-base font-semibold"><dt>Total</dt><dd className="tabular-nums" data-testid="buyer-order-total">{formatMinor(o.totalMinor, o.currency)}</dd></div>
         </dl>

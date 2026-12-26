@@ -21,7 +21,7 @@ function basicPath(raw: string, label: string): PathCheck {
   if (!v) return { ok: false, error: `Enter the ${label} path.` };
   if (v.length > MAX_PATH_LENGTH) return { ok: false, error: `The ${label} path is too long.` };
   if (/[\u0000-\u001f\u007f\s\\]/.test(v)) return { ok: false, error: `The ${label} path cannot contain spaces, backslashes or control characters.` };
-  if (/^[a-z][a-z0-9+.-]*:/i.test(v) || v.startsWith("//")) return { ok: false, error: `The ${label} must be a path on your own store such as /old-page. Other websites are not allowed.` };
+  if (/^[a-z][a-z0-9+.-]*:/i.test(v) || v.startsWith("//")) return { ok: false, error: `The ${label} path must be a page on your own store such as /old-page. Other websites are not allowed.` };
   if (!v.startsWith("/")) return { ok: false, error: `The ${label} path must start with “/”.` };
   if (v.includes("#")) return { ok: false, error: `Remove the “#” part from the ${label} path.` };
   return { ok: true, path: v };

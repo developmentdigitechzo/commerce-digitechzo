@@ -112,7 +112,9 @@ export default async function ProductPage({
             <Alert tone="success">
               {variants.length > 0 && product.status === "active"
                 ? "Product created and active."
-                : "Product created. Add at least one variant to track stock, and set the status to Active to complete the catalogue step."}
+                : variants.length > 0
+                  ? "Product created as a draft. Set the status to Active when shoppers should see it."
+                  : "Product created. Add at least one variant to track stock, and set the status to Active to complete the catalogue step."}
             </Alert>
           )}
           {!canWrite && <Alert tone="info">Your role can view the catalogue but not change it.</Alert>}

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "@/components/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Icon } from "@/components/icons";
 import { MAX_CART_QUANTITY, addToCart } from "@/lib/cart-storage";
 import { sfPrimary } from "../parts";
@@ -34,6 +34,7 @@ export function AddToCart({
   const [qty, setQty] = useState(1);
   /** Counts successful adds: replays the tick on the button. */
   const [added, setAdded] = useState(0);
+  const addedAt = useRef(-1000);
   const [message, setMessage] = useState<{ tone: "ok" | "warn"; text: string } | null>(null);
 
   if (mode === "preview") {
@@ -88,6 +89,9 @@ export function AddToCart({
           type="button"
           data-testid="add-to-cart"
           onClick={(e) => {
+            // The second tap of a double tap is not a second order. Keyboard presses (detail 0) always count.
+            if (e.detail > 0 && e.timeStamp - addedAt.current < 500) return;
+            addedAt.current = e.timeStamp;
             const r = addToCart(slug, variantId, qty);
             if (!r.ok) setMessage({ tone: "warn", text: r.message });
             else {

@@ -73,15 +73,15 @@ async function findAccount(db: Pick<Db, "select">, store: BuyerStore, email: str
 }
 
 /** Revokes older unused tokens of this kind; returns how many were created inside the window. */
-async function supersedeAndCount(tx: Tx, a: BuyerAccount, purpose: BuyerTokenPurpose, windowMs: number, now: Date): Promise<number> {
+async function supersedeAndCount(tx: Tx, a: BuyerAccount, purpose: BuyerTokenPurpose, windowMs: number, now: Date, keepOld = false): Promise<number> {
   const mine = and(eq(buyerTokens.tenantId, a.tenantId), eq(buyerTokens.storeId, a.storeId), eq(buyerTokens.accountId, a.id), eq(buyerTokens.purpose, purpose));
   const [c] = await tx.select({ n: sql<number>`count(*)::int` }).from(buyerTokens).where(and(mine, gt(buyerTokens.createdAt, new Date(now.getTime() - windowMs))));
-  await tx.update(buyerTokens).set({ usedAt: now }).where(and(mine, isNull(buyerTokens.usedAt)));
+  if (!keepOld) await tx.update(buyerTokens).set({ usedAt: now }).where(and(mine, isNull(buyerTokens.usedAt)));
   return c?.n ?? 0;
 }
 
-async function issueVerification(tx: Tx, store: BuyerStore, a: BuyerAccount, linkBase: string, now: Date): Promise<void> {
-  const recent = await supersedeAndCount(tx, a, "email_verify", 24 * 60 * 60 * 1000, now);
+async function issueVerification(tx: Tx, store: BuyerStore, a: BuyerAccount, linkBase: string, now: Date, keepOld = false): Promise<void> {
+  const recent = await supersedeAndCount(tx, a, "email_verify", 24 * 60 * 60 * 1000, now, keepOld);
   if (recent >= BUYER_VERIFY_MAX_PER_DAY) return; // silently bounded: same response, no new mail
   const token = randomToken(32);
   const [row] = await tx
@@ -213,6 +213,7 @@ export async function buyerVerifyEmail(db: Db, store: BuyerStore, token: string,
       .where(and(scopeOf(store), eq(buyerAccounts.id, account.id), eq(buyerAccounts.passwordHash, account.passwordHash)))
       .returning();
     if (!fresh) throw new DomainError("validation", INVALID_VERIFY);
+    await supersedeAndCount(tx, fresh, "email_verify", 0, now);
     await linkCustomer(tx, fresh);
     await recordAudit(asDb(tx), { tenantId: fresh.tenantId, storeId: fresh.storeId, actorType: "system", actorId: null, action: "buyer.email_verified", targetType: "buyer_account", targetId: fresh.id });
     return createBuyerSession(tx, fresh, now);
@@ -228,8 +229,9 @@ export async function buyerSignIn(db: Db, store: BuyerStore, input: { email: str
   }
   if (!(await verifyPassword(data.password, account.passwordHash))) throw new DomainError("unauthenticated", INVALID_BUYER_LOGIN);
   if (!account.emailVerifiedAt) {
-    // Right password, unconfirmed address: quietly send a fresh link (bounded). The answer stays generic.
-    await db.transaction((tx) => issueVerification(tx, store, account, linkBase, now));
+    // Right password, unconfirmed address: quietly send a fresh link (bounded). The answer stays generic, so the
+    // earlier link must keep working: nobody is told it was replaced. Confirming with any of them ends them all.
+    await db.transaction((tx) => issueVerification(tx, store, account, linkBase, now, true));
     throw new DomainError("unauthenticated", INVALID_BUYER_LOGIN);
   }
   return createBuyerSession(db, account, now);

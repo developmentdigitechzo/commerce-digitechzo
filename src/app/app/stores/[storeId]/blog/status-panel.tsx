@@ -20,6 +20,7 @@ const COPY: Record<Op, { label: string; ask: string; confirm: string; variant: "
 function OneOp({ storeId, postId, op }: { storeId: string; postId: string; op: Op }) {
   const [state, action] = useActionState(blogTransitionAction, initial);
   const [asking, setAsking] = useState(false);
+  const [unsaved, setUnsaved] = useState(false);
   const c = COPY[op];
   if (!asking) {
     return (
@@ -30,11 +31,19 @@ function OneOp({ storeId, postId, op }: { storeId: string; postId: string; op: O
     );
   }
   return (
-    <form action={action} className="flex flex-col gap-2 rounded-2xl bg-hue-soft p-4" data-testid={`blog-${op}-confirm`}>
+    <form
+      action={action}
+      onSubmit={(e) => {
+        const edited = op === "publish" && document.querySelector('[data-testid="blog-form"][data-unsaved]') !== null;
+        setUnsaved(edited);
+        if (edited) e.preventDefault();
+      }}
+      className="flex flex-col gap-2 rounded-2xl bg-hue-soft p-4" data-testid={`blog-${op}-confirm`}>
       <input type="hidden" name="storeId" value={storeId} />
       <input type="hidden" name="postId" value={postId} />
       <input type="hidden" name="op" value={op} />
       <p className="text-sm text-graphite-900">{c.ask}</p>
+      {unsaved && <Alert tone="warning">You have changes that are not saved. Press Save changes first, then publish.</Alert>}
       <div className="flex flex-wrap gap-2">
         <SubmitButton variant={c.variant} pendingLabel="Working…">{c.confirm}</SubmitButton>
         <Button type="button" variant="secondary" onClick={() => setAsking(false)}>Cancel</Button>

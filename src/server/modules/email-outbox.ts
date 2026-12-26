@@ -304,7 +304,7 @@ export async function latestDevMail(db: Db, to: string, templateId?: string): Pr
 
 /** Delivery label for the inviter's list. */
 export function deliveryLabel(status: EmailStatus | null, provider: string | null): { tone: "success" | "warning" | "danger" | "info"; text: string } {
-  if (!status) return { tone: "info", text: "No email recorded" };
+  if (!status) return { tone: "info", text: "Not emailed. Share the link yourself; Resend gives a fresh one" };
   if (status === "sent") return provider === "fake" ? { tone: "info", text: "Test mode: saved to the developer inbox, not delivered" } : { tone: "success", text: "Email accepted by the mail service" };
   if (status === "queued") return { tone: "warning", text: "Email waiting to be sent" };
   if (status === "needs_attention") return { tone: "danger", text: "Email could not be sent. Copy a fresh link with Resend" };

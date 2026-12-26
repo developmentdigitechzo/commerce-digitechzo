@@ -245,7 +245,7 @@ export async function StorefrontRoute({ target, segments, sp }: { target: Storef
       )}
       {!target.preview && view.kind === "cart" && <CartView ctx={clientCtx} />}
       {!target.preview && view.kind === "checkout" && <CheckoutView ctx={clientCtx} defaultCountry={target.store.country ?? "IN"} onlineIsTest={onlinePaymentProviderId() === "fake"} prefill={prefill} />}
-      {!target.preview && view.kind === "order" && <OrderView ctx={clientCtx} orderNumber={view.orderNumber} token={view.token} signedIn={Boolean(buyer)} />}
+      {!target.preview && view.kind === "order" && <OrderView ctx={clientCtx} orderNumber={view.orderNumber} token={view.token} signedIn={Boolean(buyer)} timezone={target.store.timezone} />}
     </StorefrontShell>
   );
 }

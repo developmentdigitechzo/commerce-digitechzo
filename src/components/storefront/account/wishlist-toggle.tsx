@@ -5,7 +5,8 @@
  * personal is rendered on the server); after it loads, one request per page asks the server which products the
  * signed-in buyer has saved. Not signed in: the button leads to sign-in. The server re-checks every change.
  */
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Icon } from "@/components/icons";
 import { buyerWishlistStateAction, buyerWishlistToggleAction } from "@/server/actions/buyer";
 
@@ -56,6 +57,42 @@ export function useWishlist(slug: string): WishState {
   return state;
 }
 
+/* The heart tapped before signing in. Kept in this browser for a day, because sign-up goes through an email link. */
+const wishKey = (slug: string) => `dtz_wish_${slug}`;
+const WISH_TTL_MS = 24 * 60 * 60 * 1000;
+function rememberWish(slug: string, productSlug: string) {
+  try {
+    localStorage.setItem(wishKey(slug), JSON.stringify({ p: productSlug, t: Date.now() }));
+  } catch {
+    // Storage is blocked: the shopper taps the heart again after signing in.
+  }
+}
+
+/** On the account pages (signed in): saves the product whose heart led to sign-in, once. */
+export function SavePendingWish({ slug }: { slug: string }) {
+  const router = useRouter();
+  const ran = useRef(false);
+  useEffect(() => {
+    if (ran.current) return;
+    ran.current = true;
+    const read = (): { p?: unknown; t?: unknown } | null => {
+      try {
+        const raw = localStorage.getItem(wishKey(slug)) ?? "null";
+        localStorage.removeItem(wishKey(slug));
+        return JSON.parse(raw) as { p?: unknown; t?: unknown } | null;
+      } catch {
+        return null;
+      }
+    };
+    const wish = read();
+    if (typeof wish?.p !== "string" || typeof wish.t !== "number" || Date.now() - wish.t > WISH_TTL_MS) return;
+    void buyerWishlistToggleAction({ slug, productSlug: wish.p, on: true })
+      .then((r) => r.ok && router.refresh())
+      .catch(() => undefined);
+  }, [slug, router]);
+  return null;
+}
+
 export function WishlistToggle({ slug, productSlug, productName, loginHref, variant = "card" }: { slug: string; productSlug: string; productName: string; loginHref: string; variant?: "card" | "page" }) {
   const state = useWishlist(slug);
   const [busy, setBusy] = useState(false);
@@ -65,6 +102,7 @@ export function WishlistToggle({ slug, productSlug, productName, loginHref, vari
   async function toggle() {
     if (busy) return;
     if (state.loaded && !state.signedIn) {
+      rememberWish(slug, productSlug);
       window.location.assign(loginHref);
       return;
     }
@@ -77,7 +115,10 @@ export function WishlistToggle({ slug, productSlug, productName, loginHref, vari
         if (res.data.on) next.add(productSlug);
         else next.delete(productSlug);
         publish(slug, { loaded: true, signedIn: true, slugs: next });
-      } else if (res.code === "unauthenticated") window.location.assign(loginHref);
+      } else if (res.code === "unauthenticated") {
+        rememberWish(slug, productSlug);
+        window.location.assign(loginHref);
+      }
       else setError(res.message);
     } catch {
       setError("Could not update your wishlist. Try again.");

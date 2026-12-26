@@ -6,6 +6,7 @@ import { useState, useTransition } from "react";
 import { Alert, Button, Select, cx, inputClass } from "@/components/ui";
 import { attachProductImageAction, changeProductImageAction, saveSizeGuideAction } from "@/server/actions/studio";
 import type { ProductImageChange, ProductImageView } from "@/server/modules/media";
+import { prepareFile, UPLOAD_LIMIT } from "@/lib/prepare-photo";
 import { MEDIA_KIND_LABEL } from "@/lib/media-labels";
 import { Icon } from "@/components/icons";
 import { Fold } from "@/components/commerce/pieces";
@@ -25,12 +26,19 @@ export function ProductPhotos({ storeId, productId, images, variants, canEdit, m
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [saved, setSaved] = useState<string | null>(null);
   const change = (imageId: string, c: ProductImageChange) =>
     start(async () => {
       setError(null);
-      const r = await changeProductImageAction(storeId, productId, imageId, c);
-      if (!r.ok) setError(r.message);
-      router.refresh();
+      setSaved(null);
+      try {
+        const r = await changeProductImageAction(storeId, productId, imageId, c);
+        if (!r.ok) setError(r.message);
+        else if (c.op === "alt") setSaved(imageId);
+        router.refresh();
+      } catch {
+        setError("The change was not saved. Check your connection and try again.");
+      }
     });
 
   async function onFile(file: File | undefined) {
@@ -38,7 +46,9 @@ export function ProductPhotos({ storeId, productId, images, variants, canEdit, m
     setError(null);
     setBusy(true);
     try {
-      const res = await fetch(`/api/app/stores/${storeId}/media`, { method: "POST", headers: { "content-type": "application/octet-stream" }, body: file });
+      const photo = await prepareFile(file);
+      if (photo.size > UPLOAD_LIMIT) return setError("That photo is too large. The limit is 8 MB.");
+      const res = await fetch(`/api/app/stores/${storeId}/media`, { method: "POST", headers: { "content-type": "application/octet-stream" }, body: photo });
       const json = (await res.json().catch(() => null)) as { ok: boolean; message?: string; media?: { id: string } } | null;
       if (!res.ok || !json?.ok || !json.media) return setError(json?.message ?? "The photo could not be uploaded.");
       const r = await attachProductImageAction(storeId, productId, json.media.id);
@@ -80,6 +90,7 @@ export function ProductPhotos({ storeId, productId, images, variants, canEdit, m
                   >
                     <input name="alt" defaultValue={img.altText} maxLength={160} aria-label={`Description of photo ${i + 1}`} placeholder="Describe the photo" className={cx(inputClass(), "min-w-24 flex-1")} />
                     <Button type="submit" variant="secondary" size="sm" disabled={disabled}>Save</Button>
+                    {saved === img.id && <p role="status" className="w-full text-xs font-medium text-success-700">Description saved.</p>}
                   </form>
                   {variants.length > 0 && (
                     <Select name={`variant-${img.id}`} aria-label={`Variant shown in photo ${i + 1}`} value={img.variantId ?? ""} disabled={disabled} onChange={(e) => change(img.id, { op: "variant", variantId: e.target.value || null })}>
@@ -123,7 +134,11 @@ export function ProductPhotos({ storeId, productId, images, variants, canEdit, m
             >
               <Icon name={o.icon} size="lg" className={busy && o.camera ? "animate-spin" : undefined} />
               {o.label}
-              <input type="file" accept={o.camera ? "image/*" : "image/jpeg,image/png,image/webp"} capture={o.camera ? "environment" : undefined} className="absolute inset-0 cursor-pointer opacity-0" disabled={disabled} onChange={(e) => void onFile(e.target.files?.[0])} data-testid={o.camera ? undefined : "product-photo-input"} />
+              <input type="file" accept={o.camera ? "image/*" : "image/jpeg,image/png,image/webp"} capture={o.camera ? "environment" : undefined} className="absolute inset-0 cursor-pointer opacity-0" disabled={disabled} onChange={(e) => {
+                const input = e.currentTarget;
+                // Emptied, so the same photo can be chosen again after a failed upload.
+                void onFile(input.files?.[0]).finally(() => (input.value = ""));
+              }} data-testid={o.camera ? undefined : "product-photo-input"} />
             </label>
           ))}
         </div>
@@ -155,7 +170,7 @@ export function SizeGuideForm({ storeId, productId, canEdit, guide }: GuideProps
       const input = clear
         ? null
         : { unit, measures: split(measures).filter(Boolean), rows: rows.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => { const [size = "", ...values] = split(l); return { size, values }; }) };
-      const r = await saveSizeGuideAction(storeId, productId, input);
+      const r = await saveSizeGuideAction(storeId, productId, input).catch(() => ({ ok: false as const, message: "Not saved. Check your connection and try again." }));
       if (!r.ok) return setMsg({ tone: "danger", text: r.message });
       setMsg(clear ? { tone: "success", text: "Size guide removed." } : r.data.missing.length ? { tone: "warning", text: `Saved. Still empty: ${r.data.missing.slice(0, 8).join(", ")}.` } : { tone: "success", text: "Size guide saved. It now shows on the product page." });
       router.refresh();

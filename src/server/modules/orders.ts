@@ -58,6 +58,7 @@ import { enqueueEmail } from "./email-outbox";
 import { DomainError } from "./errors";
 import { listOrderNotes } from "./order-notes";
 import { listRefundsForOrder, recordRefundInTx, storeMailInfo } from "./order-refunds";
+import { phoneForms } from "@/lib/phone";
 import { summarizeTax } from "./pricing-engine";
 import {
   MAX_MINOR,
@@ -1100,6 +1101,8 @@ export async function getOrderForBuyer(db: Db, storeId: string, orderNumber: num
   if (!Number.isSafeInteger(num) || num < 1 || num > MAX_MINOR) throw notFound();
   const p = typeof proof === "string" ? proof.trim() : "";
   if (!p || p.length > 254) throw notFound();
+  const store = await nativeStoreRow(db, storeId);
+  if (!store) throw notFound();
   let proofCond;
   if (p.includes("@")) {
     const email = emailSchema.safeParse(p);
@@ -1108,12 +1111,9 @@ export async function getOrderForBuyer(db: Db, storeId: string, orderNumber: num
   } else {
     const phone = phoneSchema.safeParse(p);
     if (!phone.success) throw notFound();
-    // A buyer may type the number with or without the leading "+"; match either stored form.
-    const bare = phone.data.replace(/^\+/, "");
-    proofCond = inArray(orders.contactPhone, [bare, `+${bare}`]);
+    // The same number may be typed with or without the country code; other people's numbers never match.
+    proofCond = inArray(orders.contactPhone, phoneForms(phone.data, store.country));
   }
-  const store = await nativeStoreRow(db, storeId);
-  if (!store) throw notFound();
   const [o] = await db
     .select()
     .from(orders)

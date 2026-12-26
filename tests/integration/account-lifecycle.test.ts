@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { and, desc, eq } from "drizzle-orm";
 import type { Db } from "@/server/db/factory";
 import { auditLogs, authTokens, emailOutbox, memberships, sessions, teamInvitations, tenants, users } from "@/server/db/schema";
+import { createNativeStore } from "@/server/modules/stores";
 import { listWorkspaces, resolveSession, signIn, signUp, switchWorkspace } from "@/server/modules/accounts";
 import {
   VERIFY_MAX_PER_DAY,
@@ -380,6 +381,10 @@ describe("team invitations", () => {
     try {
       expect((await listTeam(db, o)).inviterVerified).toBe(true);
       await expect(createInvitation(db, o, { email: addr("x"), role: "staff" })).resolves.toMatchObject({ role: "staff" });
+      // Nothing waits in the queue to be mailed to a stranger once a service is connected.
+      const [inv] = (await listTeam(db, o)).invitations;
+      await resendInvitation(db, o, inv!.id);
+      expect(await db.select().from(emailOutbox).where(and(eq(emailOutbox.tenantId, o.tenantId), eq(emailOutbox.templateId, "team_invite")))).toHaveLength(0);
     } finally {
       vi.unstubAllEnvs();
     }
@@ -397,6 +402,13 @@ describe("team invitations", () => {
     expect((await resolveSession(db, s.token))!.context).toMatchObject({ tenantId: owner.tenantId, role: "staff" });
     for (const id of [stranger.tenantId, "", "not-a-uuid"]) await expect(switchWorkspace(db, session, id)).rejects.toMatchObject({ code: "not_found" });
     expect((await resolveSession(db, s.token))!.context!.tenantId).toBe(owner.tenantId);
+    // Signing in again on a store page opens the workspace that store is in, never one the person is not in.
+    const profile = { name: "Aurora Goods", country: "IN", currency: "INR", timezone: "Asia/Kolkata" };
+    const mine = await createNativeStore(db, owner, profile);
+    const foreign = await createNativeStore(db, stranger, profile);
+    const back = async (id: string) => (await resolveSession(db, (await signIn(db, { email: member.email, password: "correct-horse-battery" }, `/app/stores/${id}/orders?q=a`)).token))!.context!.tenantId;
+    expect(await back(mine.id)).toBe(owner.tenantId);
+    expect(await back(foreign.id)).toBe(member.tenantId);
   });
 
   it("invite -> accept creates the member in THAT workspace only, with the stored role", async () => {
@@ -417,7 +429,7 @@ describe("team invitations", () => {
     expect(acc.tenantId).toBe(owner.tenantId);
     const info = await resolveSession(db, acc.token);
     expect(info!.context).toMatchObject({ tenantId: owner.tenantId, role: "manager" });
-    expect(info!.user.emailVerified).toBe(true);
+    expect(info!.user.emailVerified).toBe(false); // the inviter saw the link too, so it proves nothing about the address
     const mem = await db.select().from(memberships).where(eq(memberships.userId, acc.userId));
     expect(mem).toHaveLength(1);
     expect(await db.select().from(memberships).where(eq(memberships.tenantId, other.tenantId))).toHaveLength(1);

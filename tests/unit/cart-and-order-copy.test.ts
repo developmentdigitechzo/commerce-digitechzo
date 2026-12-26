@@ -46,6 +46,15 @@ describe("order confirmation wording comes from persisted state", () => {
     expect(h("delivered", "cod", "paid").title).toBe("Cash received");
   });
 
+  it("cash on delivery: delivered and refunded orders never say nothing has been charged", () => {
+    expect(h("delivered", "cod", "pay_on_delivery").title).toBe("Order delivered");
+    for (const m of ["cod", "online"] as const) {
+      const r = h("delivered", m, "refunded");
+      expect(r.title).toBe("Refund recorded");
+      expect(r.body).not.toMatch(/nothing has been charged|pay on delivery/i);
+    }
+  });
+
   it("online: awaiting payment until confirmed; failed and cancelled are explicit", () => {
     const pending = h("placed", "online", "awaiting_payment");
     expect(pending.title).toBe("Awaiting payment");

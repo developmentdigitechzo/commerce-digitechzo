@@ -179,8 +179,14 @@ export async function saveCountsAction(_prev: FormState, fd: FormData): Promise<
       counts.push({ variantId, countedQty: Number(text) });
     }
     if (Object.keys(errors).length > 0) return { ok: false, message: "Some counts are not whole numbers. Fix the highlighted boxes.", fieldErrors: errors };
-    if (counts.length === 0) return { ok: false, message: "Enter at least one count first." };
-    const r = await saveCounts(await getDb(), ctx, storeId, auditId, counts);
+    const review = fd.get("next") === "review";
+    if (counts.length === 0 && !review) return { ok: false, message: "Enter at least one count first." };
+    const db = await getDb();
+    const r = counts.length > 0 ? await saveCounts(db, ctx, storeId, auditId, counts) : { saved: 0 };
+    if (review) {
+      await reviewStockAudit(db, ctx, storeId, auditId);
+      revalidatePath(`${base(storeId)}/stock-audit`);
+    }
     revalidatePath(`${base(storeId)}/stock-audit/${auditId}`);
     return { ok: true, message: `Saved ${r.saved} count${r.saved === 1 ? "" : "s"}.` };
   } catch (e) {

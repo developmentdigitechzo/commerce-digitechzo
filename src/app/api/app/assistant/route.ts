@@ -5,7 +5,10 @@ import { getHistory, runTurn } from "@/server/assistant/orchestrator";
 import { getSession } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { setActiveStore } from "@/server/modules/accounts";
-import { isDomainError, type DomainErrorCode } from "@/server/modules/errors";
+import { getStore } from "@/server/modules/stores";
+import type { Db } from "@/server/db/factory";
+import type { TenantContext } from "@/server/tenancy/permissions";
+import { DomainError, isDomainError, type DomainErrorCode } from "@/server/modules/errors";
 import { newTraceId } from "@/server/security/crypto";
 import { RateLimiter } from "@/server/security/rate-limit";
 
@@ -19,6 +22,8 @@ const noStore = { "Cache-Control": "no-store" };
 const bodySchema = z
   .object({
     conversationId: z.uuid().nullish(),
+    /** The store on screen. Only a request: it must belong to the session's workspace. */
+    storeId: z.uuid().nullish(),
     text: z.string().max(MAX_MESSAGE_CHARS).optional(),
     clientMessageId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/).optional(),
     confirm: z.object({ pendingId: z.uuid(), decision: z.enum(["confirm", "cancel"]) }).optional(),
@@ -61,12 +66,25 @@ function fail(e: unknown, what: string) {
   return json({ error: "internal", message: `Something went wrong on our side. Nothing was changed. Reference ${traceId}.` }, 500);
 }
 
+/** The store this turn is about: the one on screen when given (a foreign id reads as missing), else the session's. */
+async function storeForTurn(db: Db, ctx: TenantContext, asked: string | null | undefined, active: string | null): Promise<string | null> {
+  if (!asked) return active;
+  try {
+    return (await getStore(db, ctx, asked)).id;
+  } catch (e) {
+    if (isDomainError(e) && e.code === "not_found") throw new DomainError("not_found", "The store on this page is not open any more. Reload the page and try again. Nothing was changed.");
+    throw e;
+  }
+}
+
 /** Conversation history (last messages), prompt chips and the engine that answers. */
-export async function GET() {
+export async function GET(req: Request) {
   const session = await getSession();
   if (!session?.context) return json({ error: "unauthenticated", message: "Please sign in again." }, 401);
   try {
-    return json(await getHistory(await getDb(), session.context, session.activeStoreId));
+    const db = await getDb();
+    const asked = z.uuid().safeParse(new URL(req.url).searchParams.get("storeId"));
+    return json(await getHistory(db, session.context, await storeForTurn(db, session.context, asked.data, session.activeStoreId)));
   } catch (e) {
     return fail(e, "history");
   }
@@ -100,7 +118,7 @@ export async function POST(req: Request) {
     const res = await runTurn(
       db,
       session.context,
-      { activeStoreId: session.activeStoreId, onStoreCreated: (storeId) => setActiveStore(db, sessionId, storeId) },
+      { activeStoreId: await storeForTurn(db, session.context, parsed.data.storeId, session.activeStoreId), onStoreCreated: (storeId) => setActiveStore(db, sessionId, storeId) },
       { conversationId: parsed.data.conversationId ?? null, text: parsed.data.text, clientMessageId: parsed.data.clientMessageId, confirm: parsed.data.confirm },
     );
     return json(res);

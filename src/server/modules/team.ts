@@ -6,8 +6,8 @@
  *    and an admin can neither change nor remove an owner or another admin.
  *  - Invitations: unguessable single-use token (only its sha256 is stored), 7-day expiry, one open invitation per address,
  *    resend replaces the token (the old link dies), revoke kills it. The role comes from the stored row, never from the link.
- *  - Accepting links a person to THAT workspace only. A new person gets an account with a verified address (they received the
- *    link); an existing person must prove the password. The claim of the token and the membership are one transaction.
+ *  - Accepting links a person to THAT workspace only. A new person gets an account whose address is NOT
+ *    confirmed (the inviter also sees the link, so holding it proves nothing); an existing person must prove the password. The claim of the token and the membership are one transaction.
  *  - The last active owner can never be demoted or removed (rows are locked while counting, so two owners cannot both leave).
  *  - Inviting needs a verified email on the inviter's account (we send mail in our name: an unverified sign-up must not
  *    be able to use us to mail strangers). When this server cannot send email at all, nobody could ever confirm an address
@@ -148,6 +148,9 @@ async function requireVerifiedInviter(db: Pick<Db, "select">, userId: string): P
   return { name: u.name };
 }
 
+/** Without an email service the link is shared by hand. Queuing it would mail strangers later, once a service is connected. */
+const inviteMail = (tx: Tx, input: Parameters<typeof enqueueEmail>[1], now: Date) => (confirmationPossible() ? enqueueEmail(tx, input, now) : Promise.resolve(null));
+
 function acceptUrl(token: string): string {
   return `${appBaseUrl()}/invite/${token}`;
 }
@@ -219,7 +222,7 @@ export async function createInvitation(db: Db, ctx: TenantContext, input: { emai
         .insert(teamInvitations)
         .values({ tenantId: ctx.tenantId, email, role, tokenHash: sha256(token), invitedByUserId: ctx.userId, expiresAt })
         .returning({ id: teamInvitations.id });
-      const mail = await enqueueEmail(tx, {
+      const mail = await inviteMail(tx, {
         idempotencyKey: `team_invite:${inv!.id}:0`,
         templateId: "team_invite",
         to: email,
@@ -232,7 +235,7 @@ export async function createInvitation(db: Db, ctx: TenantContext, input: { emai
           expiresOn: expiryText(expiresAt),
         },
       }, now);
-      await tx.update(teamInvitations).set({ emailOutboxId: mail.id }).where(eq(teamInvitations.id, inv!.id));
+      await tx.update(teamInvitations).set({ emailOutboxId: mail?.id ?? null }).where(eq(teamInvitations.id, inv!.id));
       await recordAudit(asDb(tx), {
         tenantId: ctx.tenantId,
         actorType: "user",
@@ -282,7 +285,7 @@ export async function resendInvitation(db: Db, ctx: TenantContext, invitationId:
       .where(and(eq(teamInvitations.id, inv.id), eq(teamInvitations.tenantId, ctx.tenantId), eq(teamInvitations.status, "pending"), eq(teamInvitations.resendCount, inv.resendCount)))
       .returning({ id: teamInvitations.id });
     if (updated.length === 0) throw new DomainError("conflict", "This invitation changed. Refresh and try again.");
-    const mail = await enqueueEmail(tx, {
+    const mail = await inviteMail(tx, {
       idempotencyKey: `team_invite:${inv.id}:${count}`,
       templateId: "team_invite",
       to: inv.email,
@@ -295,7 +298,7 @@ export async function resendInvitation(db: Db, ctx: TenantContext, invitationId:
         expiresOn: expiryText(expiresAt),
       },
     }, now);
-    await tx.update(teamInvitations).set({ emailOutboxId: mail.id }).where(eq(teamInvitations.id, inv.id));
+    await tx.update(teamInvitations).set({ emailOutboxId: mail?.id ?? null }).where(eq(teamInvitations.id, inv.id));
     await recordAudit(asDb(tx), { tenantId: ctx.tenantId, actorType: "user", actorId: ctx.userId, action: "team.invite_resent", targetType: "invitation", targetId: inv.id, summary: { role: inv.role } });
     return { id: inv.id, email: inv.email, role: inv.role, expiresAt, acceptUrl: acceptUrl(token) };
   });
@@ -475,8 +478,8 @@ export async function acceptInvitationAsNewUser(db: Db, token: string, input: { 
       if (taken) throw new DomainError("conflict", "An account with this email already exists. Sign in to accept the invitation.");
       const [user] = await tx
         .insert(users)
-        // They received the link at this address, so it counts as verified.
-        .values({ email: inv.email, name: parsed.data.name, passwordHash, emailVerifiedAt: now })
+        // Not marked as confirmed: the inviter is shown the same link, so it does not prove who owns the address.
+        .values({ email: inv.email, name: parsed.data.name, passwordHash })
         .returning({ id: users.id });
       await joinTenant(tx, inv, user!.id, now);
       const session = await createSession(tx, user!.id, inv.tenantId);

@@ -8,9 +8,10 @@ import { listWorkspaces } from "@/server/modules/accounts";
 import { emailDeliveryState } from "@/server/email/provider";
 import { Logo, LogoMark, cx } from "@/components/ui";
 import { Icon } from "@/components/icons";
-import { BottomNav, MobileNav, NavLinks, SidebarToggle, TopBarTitle, type NavStore } from "./nav";
+import { BottomNav, MobileNav, NavLinks, SidebarToggle, StoreContextProvider, TopBarTitle, type NavStore } from "./nav";
 import { SignOutForm, WorkspaceSwitcher } from "./shell-forms";
 import { StoreSwitcher } from "./store-switcher";
+import { WorkspaceGuard } from "./workspace-guard";
 import { VerifyBanner } from "./verify-banner";
 import { AssistantLauncher } from "@/components/assistant/launcher";
 
@@ -44,7 +45,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </Link>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto pb-4">
-        <NavLinks stores={navStores} activeStoreId={active?.id ?? null} collapsed={rail} showUsage={showUsage} showTeam={showTeam} showActivity={showActivity} showReports={showReports} />
+        <NavLinks stores={navStores} collapsed={rail} showUsage={showUsage} showTeam={showTeam} showActivity={showActivity} showReports={showReports} />
       </div>
       <div className="border-t border-graphite-200 p-3">
         {workspaces.length > 1 && !rail && <WorkspaceSwitcher workspaces={workspaces} activeId={ctx.tenantId} />}
@@ -67,6 +68,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   );
 
   return (
+    <StoreContextProvider stores={navStores} activeStoreId={active?.id ?? null}>
+    <WorkspaceGuard tenantId={ctx.tenantId} />
     <div className={cx("min-h-dvh lg:grid", collapsed ? "lg:grid-cols-[4.5rem_1fr]" : "lg:grid-cols-[16rem_1fr]")}>
       <a
         href="#main"
@@ -108,7 +111,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {children}
         </main>
       </div>
-      <BottomNav stores={navStores} activeStoreId={active?.id ?? null} showUsage={showUsage} showTeam={showTeam} showActivity={showActivity} showReports={showReports} />
+      <BottomNav stores={navStores} showUsage={showUsage} showTeam={showTeam} showActivity={showActivity} showReports={showReports} />
     </div>
+    </StoreContextProvider>
   );
 }
