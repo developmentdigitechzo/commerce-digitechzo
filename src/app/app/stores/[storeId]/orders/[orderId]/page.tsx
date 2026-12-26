@@ -20,7 +20,7 @@ import { addOrderNoteAction, partialRefundAction, setOrderTagsAction, updateTrac
 import { orderTaxSummary } from "@/server/modules/orders";
 import { REFUND_RECORDED_NOTE } from "@/server/modules/order-refunds";
 import { AField, ATextarea, ActionForm } from "@/components/commerce/action-form";
-import { PICKUP_STATUS_TEXT } from "@/lib/pickup-words";
+import { PICKUP_ADDRESS_LINE, PICKUP_STATUS_TEXT, isPickup, orderBadge } from "@/lib/pickup-words";
 import { SubmitButton } from "@/components/submit-button";
 import { ReturnCard } from "../../returns/return-card";
 
@@ -47,10 +47,13 @@ const EVENT_ICON: Record<string, IconName> = {
   tracking_updated: "globe",
 };
 
-const eventText = (e: { type: string; fromStatus: string | null; toStatus: string | null; paymentFrom: string | null; paymentTo: string | null }) => {
+const eventText = (pickup: boolean, e: { type: string; fromStatus: string | null; toStatus: string | null; paymentFrom: string | null; paymentTo: string | null }) => {
   if (e.type === "placed") return "Order placed";
   if (e.type === "cancelled") return "Order cancelled";
-  if (e.type === "status_changed") return `Status: ${e.fromStatus ?? "?"} → ${e.toStatus ?? "?"}`;
+  if (e.type === "status_changed") {
+    const word = (s: string | null) => (s && pickup ? PICKUP_STATUS_TEXT[s]?.toLowerCase() : undefined) ?? s ?? "?";
+    return `Status: ${word(e.fromStatus)} → ${word(e.toStatus)}`;
+  }
   if (e.type === "payment_changed") return `Payment: ${e.paymentFrom ?? "?"} → ${e.paymentTo ?? "?"}`;
   if (e.type === "payment_rejected") return "A payment confirmation was rejected";
   if (e.type === "refund_recorded") return "Refund recorded (no money moved by DigiTechzo)";
@@ -96,7 +99,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ st
   const writable = can(ctx.role, "orders.write");
   const next = NEXT[order.status as keyof typeof NEXT] ?? null;
   const unpaidOnline = order.paymentMethod === "online" && order.paymentStatus !== "paid";
-  const pickup = order.shippingMethod?.kind === "pickup" && order.source !== "counter";
+  const pickup = isPickup(order);
   const flags: OrderActionFlags = {
     pickup,
     next: next && !unpaidOnline ? { to: next.to, label: (pickup ? PICKUP_NEXT[next.to] : undefined) ?? next.label } : null,
@@ -116,7 +119,9 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ st
     canRefund: order.paymentStatus === "paid" && canRefundRole,
   };
   const a = order.shippingAddress;
-  const statusMeta = pickup && PICKUP_STATUS_TEXT[order.status] ? { ...orderStatusMeta[order.status], label: PICKUP_STATUS_TEXT[order.status]! } : orderStatusMeta[order.status];
+  const statusMeta = orderBadge(order, orderStatusMeta);
+  // Older orders and phone orders can be pickups that still carry a real address: never hide it from staff.
+  const showAddress = !pickup || a.line1 !== PICKUP_ADDRESS_LINE;
 
   return (
     <>
@@ -158,7 +163,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ st
         <section aria-labelledby="road-title" className="grid overflow-hidden rounded-[var(--radius-panel)] bg-navy-900 lg:grid-cols-[1fr_22rem]">
           <div className="flex flex-col justify-center gap-5 px-2 pb-5 pt-5 sm:px-6">
             <h2 id="road-title" className="px-2 text-lg font-bold tracking-tight text-white sm:px-0">Where it is now</h2>
-            <OrderRoad status={order.status} source={order.source} size="lg" />
+            <OrderRoad status={order.status} source={order.source} pickup={pickup} size="lg" />
           </div>
           <div className="m-2 rounded-[1.5rem] bg-white p-4 shadow-e1 sm:p-5">
             <h2 className="mb-3 flex items-center gap-2 font-bold text-navy-900"><Icon name="bolt" className="text-hue-ink" /> Actions</h2>
@@ -222,7 +227,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ st
                   <li key={e.id} className="relative flex gap-3 text-sm">
                     <span className="z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-hue-soft text-hue-ink ring-4 ring-white"><Icon name={EVENT_ICON[e.type] ?? "info"} size="sm" /></span>
                     <span className="min-w-0 flex-1 pt-0.5">
-                      <span className="block break-words font-semibold text-navy-900">{eventText(e)}</span>
+                      <span className="block break-words font-semibold text-navy-900">{eventText(pickup, e)}</span>
                       {e.note && <span className="block break-words text-xs text-graphite-700">{e.note}</span>}
                       <span className="block text-xs text-graphite-600">
                         {e.actorType === "user" ? "Team member" : e.actorType === "buyer" ? "Customer" : "System"} · {formatDateTime(e.createdAt, store.timezone)}
@@ -281,7 +286,8 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ st
                 <KeyValue label="Email"><span className="break-all">{order.contactEmail ?? "—"}</span></KeyValue>
                 <KeyValue label="Phone">{order.contactPhone ?? "—"}</KeyValue>
                 <KeyValue label={pickup ? "Pickup" : "Ship to"}>
-                  {pickup ? "The customer collects this order from the store." : (
+                  {pickup && <p>The customer collects this order from the store.</p>}
+                  {showAddress && (
                   <address className="not-italic">
                     {a.line1}{a.line2 ? `, ${a.line2}` : ""}<br />
                     {a.city}{a.state ? `, ${a.state}` : ""} {a.postalCode}<br />

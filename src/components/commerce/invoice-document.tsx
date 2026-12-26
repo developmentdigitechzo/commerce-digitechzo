@@ -44,7 +44,7 @@ export function InvoiceDocument({ invoice: v, backHref }: { invoice: InvoiceView
           {v.invoiceNumber !== null ? (
             <p data-testid="invoice-number">Invoice no. {v.invoiceNumber}</p>
           ) : (
-            <p data-testid="invoice-pending">No invoice number yet. The store issues it when the order is shipped.</p>
+            <p data-testid="invoice-pending">No invoice number yet. The store issues it when the order is {v.pickup ? "ready to collect" : "shipped"}.</p>
           )}
           {v.invoicedAt && <p>Invoice date: {formatDateTime(v.invoicedAt, v.timezone)}</p>}
           <p>Order #{v.orderNumber}, placed {formatDateTime(v.placedAt, v.timezone)}</p>
@@ -61,8 +61,8 @@ export function InvoiceDocument({ invoice: v, backHref }: { invoice: InvoiceView
       </header>
 
       <section className="mt-4">
-        <h2 className="font-semibold">{counter || v.pickup ? "Customer" : "Bill to / ship to"}</h2>
-        {counter || v.pickup ? (
+        <h2 className="font-semibold">{counter || v.pickup || !v.hasAddress ? "Customer" : "Bill to / ship to"}</h2>
+        {counter || !v.hasAddress ? (
           <p>{v.buyer.name}</p>
         ) : (
         <address className="not-italic">
@@ -130,7 +130,7 @@ export function InvoiceDocument({ invoice: v, backHref }: { invoice: InvoiceView
         {v.refundedMinor > 0 && <Row label="Refund recorded" value={formatMinor(v.refundedMinor, c)} testId="invoice-refunded" />}
       </dl>
       <p className="mt-4" data-testid="invoice-payment">
-        Payment: {counter && v.counterTender && v.paymentStatus === "paid" ? `Received at the counter by the seller (${TENDER[v.counterTender]})` : (PAYMENT[v.paymentStatus] ?? v.paymentStatus)}
+        Payment: {counter && v.counterTender && v.paymentStatus === "paid" ? `Received at the counter by the seller (${TENDER[v.counterTender]})` : v.pickup && v.paymentStatus === "pay_on_delivery" ? "Pay at the store, not collected yet" : (PAYMENT[v.paymentStatus] ?? v.paymentStatus)}
       </p>
       {v.kind !== "tax_invoice" && (
         <p className="mt-4 text-xs text-neutral-600" data-testid="invoice-not-tax">

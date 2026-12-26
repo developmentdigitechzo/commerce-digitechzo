@@ -447,7 +447,7 @@ export async function createManualOrderAction(_prev: FormState, fd: FormData): P
       idempotencyKey: values.idempotencyKey!,
       lines,
       customer: { name: values.name!, email: values.email, phone: values.phone, marketingConsent: false },
-      shippingAddress: {
+      ...(values.shippingOptionId === "pickup" ? {} : { shippingAddress: {
         line1: values.line1!,
         line2: values.line2,
         city: values.city!,
@@ -455,7 +455,7 @@ export async function createManualOrderAction(_prev: FormState, fd: FormData): P
         stateCode: country === "IN" ? values.stateCode : undefined,
         postalCode: values.postalCode!,
         country,
-      },
+      } }),
       couponCode: values.couponCode,
       shippingOptionId: values.shippingOptionId,
     });
@@ -465,6 +465,7 @@ export async function createManualOrderAction(_prev: FormState, fd: FormData): P
     const rowOf = (variantId: string) => Array.from({ length: 8 }, (_, i) => i).find((i) => values[`variant-${i}`] === variantId) ?? 0;
     if (e instanceof CartNotOrderableError) {
       // Say which item stops the order, at its row.
+      if (values.shippingOptionId === "pickup" && e.quote.shipping.selectedId !== "pickup") return { ok: false, message: e.message, values };
       const bad = e.quote.lines.filter((l) => l.problem);
       if (bad.length > 0) return { ok: false, message: "Some items cannot be ordered in this quantity. Nothing was created.", fieldErrors: Object.fromEntries(bad.map((l) => [`qty-${rowOf(l.variantId)}`, `${l.productName ?? "This item"}: ${l.problem!.message}`])), values };
     }

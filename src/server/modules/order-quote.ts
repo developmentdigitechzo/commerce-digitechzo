@@ -376,7 +376,8 @@ export async function priceCart(
   }
   if (settings.pickupEnabled) options.push({ id: PICKUP_OPTION_ID, kind: "pickup", name: "Store pickup", priceMinor: 0, codFeeMinor: 0, etaText: settings.pickupInstructions ?? null });
   const wanted = opts.shippingOptionId ? options.find((o) => o.id === opts.shippingOptionId) : undefined;
-  const selected = wanted ?? (mode === "flat" || dest ? options[0] : undefined) ?? null;
+  // Pickup is only ever the buyer's (or staff's) own choice: an address that cannot be served must not turn into one.
+  const selected = wanted ?? (mode === "flat" || dest ? options.find((o) => o.kind !== "pickup") : undefined) ?? null;
   const shipping: QuoteShipping = {
     mode,
     status: selected ? "ok" : mode === "zones" && (!dest || needsMoreAddress(zones, dest)) ? "address_needed" : "undeliverable",

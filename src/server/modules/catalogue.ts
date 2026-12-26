@@ -103,7 +103,8 @@ const variantInput = z.object({
   sku: skuSchema,
   title: visibleText(1, 120, "Variant title is required."),
   optionValues: optionValuesSchema.default({}),
-  priceOverrideMinor: minorAmount.nullable().optional(),
+  /** A price of its own must be above 0: at 0 the variant would silently vanish from the shop. */
+  priceOverrideMinor: minorAmount.min(1, "Enter a price above 0, or leave it empty to use the base price.").nullable().optional(),
   trackStock: z.boolean().default(true),
   /** Shipping weight of one unit, grams. Null = not entered. */
   weightGrams: z.number().int("Use whole grams.").min(1, "Weight must be above zero.").max(1_000_000, "Weight is too large.").nullable().optional(),
@@ -204,7 +205,7 @@ async function assertCategory(db: Db, ctx: TenantContext, storeId: string, categ
 }
 
 /** The same choice twice ("Size: M" and "size: m") would leave shoppers with two identical buttons. */
-const optionKey = (o: Record<string, string>) => JSON.stringify(Object.entries(o).map(([k, v]) => [k.trim().toLowerCase(), v.trim().toLowerCase()]).sort((a, b) => (a[0]! < b[0]! ? -1 : 1)));
+export const optionKey = (o: Record<string, string>) => JSON.stringify(Object.entries(o).map(([k, v]) => [k.trim().toLowerCase(), v.trim().toLowerCase()]).sort((a, b) => (a[0]! < b[0]! ? -1 : 1)));
 
 /** Locks the product row, so two saves at the same moment cannot both add the same choice. */
 async function assertOptionsFree(tx: Db, ctx: TenantContext, storeId: string, productId: string, options: Record<string, string>, exceptId?: string): Promise<void> {
@@ -232,14 +233,30 @@ const audit = (tx: unknown, ctx: TenantContext, storeId: string, action: string,
 
 /* ------------------------------------------------------------ categories */
 
+/** Two shelves with one name cannot be told apart by the merchant or the shopper. */
+async function assertCategoryNameFree(tx: Db, ctx: TenantContext, storeId: string, name: string, exceptId?: string): Promise<void> {
+  const [twin] = await tx
+    .select({ id: categories.id })
+    .from(categories)
+    .where(and(eq(categories.tenantId, ctx.tenantId), eq(categories.storeId, storeId), isNull(categories.archivedAt), sql`lower(${categories.name}) = lower(${name})`, exceptId ? ne(categories.id, exceptId) : undefined))
+    .limit(1);
+  if (twin) throw new DomainError("conflict", "A category with this name already exists.", { name: "Already used in this store." });
+}
+
 export async function createCategory(db: Db, ctx: TenantContext, storeId: string, input: CategoryInput): Promise<Category> {
   authorize(ctx, "catalogue.write");
   await nativeStore(db, ctx, storeId);
   const data = parse(categoryInput, input);
   // Names with no Latin letters (e.g. Tamil, Hindi) get a generated handle the merchant can edit later.
-  const slug = data.slug ?? (slugify(data.name) || `category-${randomBytes(3).toString("hex")}`);
+  let slug = data.slug ?? (slugify(data.name) || `category-${randomBytes(3).toString("hex")}`);
   try {
     return await db.transaction(async (tx) => {
+      await assertCategoryNameFree(tx as unknown as Db, ctx, storeId, data.name);
+      if (!data.slug) {
+        // The merchant never sees the handle, so one still held by a renamed category must not block a new name.
+        const [held] = await tx.select({ id: categories.id }).from(categories).where(and(eq(categories.tenantId, ctx.tenantId), eq(categories.storeId, storeId), eq(categories.slug, slug), isNull(categories.archivedAt))).limit(1);
+        if (held) slug = `${slug.slice(0, 50)}-${randomBytes(3).toString("hex")}`;
+      }
       // A removed category still holds its handle. Adding it again brings that one back, with the details typed now.
       const [back] = await tx
         .update(categories)
@@ -276,6 +293,7 @@ export async function updateCategory(
   const data = parse(categoryInput.partial(), patch);
   try {
     return await db.transaction(async (tx) => {
+      if (data.name !== undefined) await assertCategoryNameFree(tx as unknown as Db, ctx, storeId, data.name, categoryId);
       const [row] = await tx
         .update(categories)
         .set({
@@ -285,7 +303,7 @@ export async function updateCategory(
           ...(data.taxRateBp !== undefined && { taxRateBp: data.taxRateBp }),
           updatedAt: new Date(),
         })
-        .where(and(eq(categories.tenantId, ctx.tenantId), eq(categories.storeId, storeId), eq(categories.id, categoryId)))
+        .where(and(eq(categories.tenantId, ctx.tenantId), eq(categories.storeId, storeId), eq(categories.id, categoryId), isNull(categories.archivedAt)))
         .returning();
       if (!row) throw new DomainError("not_found", "Category not found.");
       await audit(tx, ctx, storeId, "category.updated", "category", row.id, { fields: Object.keys(data) });

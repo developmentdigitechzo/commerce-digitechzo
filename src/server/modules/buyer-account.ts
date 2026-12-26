@@ -159,6 +159,7 @@ export async function claimGuestOrders(db: Db, ctx: BuyerContext): Promise<numbe
 export interface BuyerOrderRow {
   orderNumber: number;
   status: Order["status"];
+  shippingMethod: Order["shippingMethod"];
   paymentStatus: Order["paymentStatus"];
   totalMinor: number;
   currency: string;
@@ -171,7 +172,7 @@ export async function listBuyerOrders(db: Db, ctx: BuyerContext, pageInput = 1):
   const totalPages = Math.max(1, Math.ceil(total / ORDERS_PAGE_SIZE));
   const page = Math.min(Math.max(1, Math.trunc(Number(pageInput)) || 1), totalPages);
   const rows = await db
-    .select({ id: orders.id, orderNumber: orders.orderNumber, status: orders.status, paymentStatus: orders.paymentStatus, totalMinor: orders.totalMinor, currency: orders.currency, placedAt: orders.placedAt })
+    .select({ id: orders.id, orderNumber: orders.orderNumber, status: orders.status, shippingMethod: orders.shippingMethod, paymentStatus: orders.paymentStatus, totalMinor: orders.totalMinor, currency: orders.currency, placedAt: orders.placedAt })
     .from(buyerOrderLinks)
     .innerJoin(orders, and(eq(orders.tenantId, buyerOrderLinks.tenantId), eq(orders.storeId, buyerOrderLinks.storeId), eq(orders.id, buyerOrderLinks.orderId)))
     .where(linkScope(ctx))

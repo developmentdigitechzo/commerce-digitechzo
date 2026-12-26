@@ -258,7 +258,7 @@ async function nativeParts(db: Db, ctx: TenantContext, store: Store, range: Rang
       : Promise.resolve(null),
     db
       .select({
-        id: orders.id, orderNumber: orders.orderNumber, status: orders.status, paymentStatus: orders.paymentStatus,
+        id: orders.id, orderNumber: orders.orderNumber, status: orders.status, shippingMethod: orders.shippingMethod, source: orders.source, paymentStatus: orders.paymentStatus,
         currency: orders.currency, totalMinor: orders.totalMinor, contactName: orders.contactName, placedAt: orders.placedAt,
       })
       .from(orders)

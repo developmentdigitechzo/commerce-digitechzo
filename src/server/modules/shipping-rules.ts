@@ -45,9 +45,10 @@ export function needsMoreAddress(zones: readonly ZoneLike[], dest: Destination):
   return zones.some((z) => {
     if (!z.enabled || !z.countries.includes(dest.country.toUpperCase())) return false;
     const stateOpen = z.states.length > 0 && !dest.stateCode;
-    const postalOpen = z.postalPrefixes.length > 0 && !compactPostal(dest.postalCode);
     const stateOk = z.states.length === 0 || stateOpen || z.states.includes(dest.stateCode!.toUpperCase());
     const postal = compactPostal(dest.postalCode);
+    // Nothing typed yet, or only the first digits of a code this zone serves.
+    const postalOpen = z.postalPrefixes.some((p) => compactPostal(p).length > postal.length && compactPostal(p).startsWith(postal)) && !z.postalPrefixes.some((p) => postal.startsWith(compactPostal(p)));
     const postalOk = z.postalPrefixes.length === 0 || postalOpen || z.postalPrefixes.some((p) => postal.startsWith(compactPostal(p)));
     return (stateOpen || postalOpen) && stateOk && postalOk;
   });

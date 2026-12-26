@@ -121,18 +121,19 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
   if (chosen && chosen !== method) setMethod(chosen);
   const ship = quote.shipping;
   // Collecting it from the store: no address is asked for, sent or stored.
-  // The shopper's click shows at once; the new total follows from the server.
-  const selectedId = ship.options.some((o) => o.id === shippingChoice) ? shippingChoice : ship.selectedId;
+  // The shopper's click shows at once; the new total follows from the server. Pickup counts only when it was clicked.
+  const offered = ship.options.some((o) => o.id === shippingChoice);
+  const selectedId = offered ? shippingChoice : (ship.options.find((o) => o.id === ship.selectedId && o.kind !== "pickup") ?? ship.options.find((o) => o.kind !== "pickup"))?.id ?? null;
+  // Collecting it from the store: no address is asked for, sent or stored.
   const collecting = ship.options.find((o) => o.id === selectedId)?.kind === "pickup";
-  const hideAddress = collecting && shippingChoice === "pickup";
   const undeliverable = ship.status === "undeliverable";
   const quoting = state.status === "loading";
   const blocked = noMethods(quote) || !quote.orderable || ship.status !== "ok" || Boolean(coupon && !quote.coupon && quote.couponError)
-    // A new delivery choice is priced first, so the order never goes in with the old total.
-    || (quoting && selectedId !== ship.selectedId);
+    // A new delivery choice or postal code is priced first, so the order never goes in with the old one.
+    || (state.status !== "error" && (selectedId !== ship.selectedId || (!collecting && postal.trim() !== postalForQuote)));
   const badCoupon = Boolean(coupon && !quote.coupon && quote.couponError);
   /** Said right above the button: a grey button without a reason looks broken. */
-  const why = noMethods(quote) ? null : !quote.orderable ? "Some items in your cart cannot be ordered as they are. Fix your cart to continue." : badCoupon ? `The code ${coupon} was not applied: ${quote.couponError}` : undeliverable ? "We do not deliver to this address yet." : ship.status === "address_needed" ? "Enter your address to see the delivery charge." : null;
+  const why = noMethods(quote) ? null : !quote.orderable ? "Some items in your cart cannot be ordered as they are. Fix your cart to continue." : badCoupon ? `The code ${coupon} was not applied: ${quote.couponError}` : undeliverable ? (ship.options.length > 0 ? "We do not deliver to this address yet. You can collect the order from the store instead." : "We do not deliver to this address yet.") : ship.status === "address_needed" ? "Enter your address to see the delivery charge." : null;
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -175,6 +176,8 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
       if (res.quote) {
         const old = quote.totalMinor;
         replace(res.quote);
+        // The method they chose is gone: fall back and price the address on the page.
+        if (shippingChoice && !res.quote.shipping.options.some((o) => o.id === shippingChoice)) setShippingChoice("");
         setNotice(
           res.quote.orderable
             ? `${res.message} The total is now ${formatMinor(res.quote.totalMinor, res.quote.currency)} (it was ${formatMinor(old, res.quote.currency)}). Nothing has been charged or ordered.`
@@ -234,7 +237,7 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
             </label>
           </fieldset>
 
-          {hideAddress && (
+          {collecting && (
             <fieldset className="rounded-[calc(var(--sf-radius)*1.2)] border border-sf-border bg-sf-bg p-4 sm:p-6 min-w-0 flex flex-col items-start gap-3" data-testid="pickup-note">
               <StepLegend n={2} done>Collect from the store</StepLegend>
               <p className="text-sm text-sf-text">You collect this order from {ctx.storeName}, so no address is needed.</p>
@@ -242,9 +245,8 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
             </fieldset>
           )}
           {/* Hidden, not removed: what was typed is still there if the shopper switches back to delivery. */}
-          <fieldset key={addressId} hidden={hideAddress} className="rounded-[calc(var(--sf-radius)*1.2)] border border-sf-border bg-sf-bg p-4 sm:p-6 min-w-0 grid gap-4 sm:grid-cols-2">
+          <fieldset key={addressId} hidden={collecting} className="rounded-[calc(var(--sf-radius)*1.2)] border border-sf-border bg-sf-bg p-4 sm:p-6 min-w-0 grid gap-4 sm:grid-cols-2">
             <StepLegend n={2} done={filled.address}>Shipping address</StepLegend>
-            {collecting && <p className="text-sm text-sf-muted sm:col-span-2" data-testid="pickup-hint">Store pickup is chosen below. You need an address only if you want this order delivered.</p>}
             {saved.length > 0 && (
               <div className="sm:col-span-2">
                 <SfField label="Use a saved address" name="savedAddress">
@@ -339,8 +341,8 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
               </p>
             ) : ship.status === "address_needed" ? (
               <p className="text-sm text-sf-muted">Enter your address to see delivery options.</p>
-            ) : (
-              ship.options.map((o) => (
+            ) : null}
+            {ship.options.map((o) => (
                 <PayOption
                   key={o.id}
                   id={`ship-${o.id}`}
@@ -350,8 +352,7 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
                   title={`${o.name} · ${o.priceMinor === 0 ? "No charge" : formatMinor(o.priceMinor, quote.currency)}`}
                   body={[o.etaText, o.kind === "pickup" ? "Collect it from the store." : null, o.codFeeMinor > 0 ? `Cash on delivery adds ${formatMinor(o.codFeeMinor, quote.currency)}.` : null].filter(Boolean).join(" ")}
                 />
-              ))
-            )}
+            ))}
           </fieldset>
 
           <fieldset className="rounded-[calc(var(--sf-radius)*1.2)] border border-sf-border bg-sf-bg p-4 sm:p-6 min-w-0 flex flex-col gap-3">

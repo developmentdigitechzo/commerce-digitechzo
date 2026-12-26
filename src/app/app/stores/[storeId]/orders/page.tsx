@@ -13,6 +13,7 @@ import { ChipRow, Face, Pager, SearchField, ViewSwitch } from "@/components/comm
 import { StatusBadge } from "@/components/status-badge";
 import { formatDateTime } from "@/lib/format";
 import { formatMinor } from "@/lib/money";
+import { isPickup, orderBadge } from "@/lib/pickup-words";
 import { orderStatusMeta, paymentMethodLabel, paymentStatusMeta } from "@/lib/status";
 
 export const metadata = { title: "Orders" };
@@ -150,7 +151,7 @@ export default async function OrdersPage({
                         <span className="text-xs text-graphite-600">{o.itemCount} item{o.itemCount === 1 ? "" : "s"}</span>
                       </span>
                     </span>
-                    <span className="my-3 block rounded-2xl bg-graphite-50 px-1 py-2.5"><OrderRoad status={o.status} source={o.source} /></span>
+                    <span className="my-3 block rounded-2xl bg-graphite-50 px-1 py-2.5"><OrderRoad status={o.status} source={o.source} pickup={isPickup(o)} /></span>
                     <span className="flex flex-wrap items-center gap-1.5">
                       <StatusBadge meta={paymentStatusMeta[o.paymentStatus]} />
                       {o.attentionReason && <Attention />}
@@ -190,7 +191,7 @@ export default async function OrdersPage({
                             {o.attentionReason && <Attention />}
                           </span>
                         </td>
-                        <td className={TD}><StatusBadge meta={orderStatusMeta[o.status]} /></td>
+                        <td className={TD}><StatusBadge meta={orderBadge(o, orderStatusMeta)} /></td>
                         <td className={cx(TD, "text-right font-bold tabular")}>{formatMinor(o.totalMinor, o.currency)}</td>
                       </tr>
                     ))}

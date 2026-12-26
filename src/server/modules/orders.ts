@@ -12,6 +12,7 @@
  * taken atomically through the shared ledger path, so the last unit can be sold only once.
  */
 import { createHash } from "node:crypto";
+import { PICKUP_ADDRESS_LINE, isPickup } from "@/lib/pickup-words";
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import { indiaStateName, isIndiaStateCode } from "@/lib/india-states";
 import { formatMinor } from "@/lib/money";
@@ -386,6 +387,9 @@ async function placeOrderFrom(db: Db, input: PlaceOrderInput, origin: Origin): P
         const message = quote.couponError ?? "This code is not valid.";
         throw new DomainError("validation", message, { couponCode: message });
       }
+      if (pickup && quote.shipping.selectedId !== PICKUP_OPTION_ID) {
+        throw new CartNotOrderableError(quote, "Store pickup is no longer offered. Enter an address or choose a delivery method.");
+      }
       if (quote.shipping.status !== "ok") {
         const message = "We do not deliver to this address yet.";
         throw new DomainError("validation", message, { "shippingAddress.postalCode": message });
@@ -443,7 +447,7 @@ async function placeOrderFrom(db: Db, input: PlaceOrderInput, origin: Origin): P
             postalCode: to.postalCode,
             country: to.country,
           }
-        : { line1: "Collected from the store", city: "In store", postalCode: "-", country: store.country ?? "IN" };
+        : { line1: PICKUP_ADDRESS_LINE, city: "In store", postalCode: "-", country: store.country ?? "IN" };
       const [order] = await t
         .insert(orders)
         .values({
@@ -577,7 +581,7 @@ async function placeOrderFrom(db: Db, input: PlaceOrderInput, origin: Origin): P
               recipientName: oneLine(data.customer.name),
               orderNumber: String(orderNumber),
               totalText: formatMinor(quote.totalMinor, quote.currency),
-              paymentText: data.paymentMethod === "cod" ? "Pay on delivery. Nothing has been charged." : "Online. The order is not paid until the payment is confirmed.",
+              paymentText: data.paymentMethod === "cod" ? (pickup ? "Pay at the store when you collect. Nothing has been charged." : "Pay on delivery. Nothing has been charged.") : "Online. The order is not paid until the payment is confirmed.",
               orderUrl: `${appBaseUrl()}/s/${store.slug}/order/${accessToken}`,
             },
           },
@@ -852,13 +856,14 @@ export async function advanceOrderStatus(
     if (row.contactEmail && (target === "shipped" || target === "delivered")) {
       const store = await storeMailInfo(t, ctx.tenantId, storeId);
       const common = { storeName: oneLine(store.name, "The store"), recipientName: oneLine(row.contactName), orderNumber: String(row.orderNumber) };
+      const how = isPickup(row) ? { pickup: "yes" as const } : {};
       if (target === "shipped") {
-        const carrierText = [row.carrier ? `Carrier: ${row.carrier}.` : null, row.trackingNumber ? `Tracking number: ${row.trackingNumber}.` : null].filter(Boolean).join(" ") || "The store did not add tracking details.";
-        await enqueueEmail(t, { tenantId: ctx.tenantId, idempotencyKey: `order-shipped:${row.id}`, templateId: "order_shipped", to: row.contactEmail, variables: { ...common, carrierText: oneLine(carrierText, "Shipped.", 200), ...(row.trackingUrl ? { trackingUrl: row.trackingUrl } : {}) } }, now);
+        const carrierText = isPickup(row) ? oneLine(row.shippingMethod?.etaText ?? "", "Collect it from the store.", 200) : [row.carrier ? `Carrier: ${row.carrier}.` : null, row.trackingNumber ? `Tracking number: ${row.trackingNumber}.` : null].filter(Boolean).join(" ") || "The store did not add tracking details.";
+        await enqueueEmail(t, { tenantId: ctx.tenantId, idempotencyKey: `order-shipped:${row.id}`, templateId: "order_shipped", to: row.contactEmail, variables: { ...common, ...how, carrierText: oneLine(carrierText, "Shipped.", 200), ...(row.trackingUrl ? { trackingUrl: row.trackingUrl } : {}) } }, now);
       } else {
         const [st] = await t.select({ days: storeCommerceSettings.returnWindowDays }).from(storeCommerceSettings).where(and(eq(storeCommerceSettings.tenantId, ctx.tenantId), eq(storeCommerceSettings.storeId, storeId))).limit(1);
         const returnsText = st?.days ? `You can request a return from your private order page within ${st.days} days.` : "If something is wrong with your order, contact the store.";
-        await enqueueEmail(t, { tenantId: ctx.tenantId, idempotencyKey: `order-delivered:${row.id}`, templateId: "order_delivered", to: row.contactEmail, variables: { ...common, returnsText } }, now);
+        await enqueueEmail(t, { tenantId: ctx.tenantId, idempotencyKey: `order-delivered:${row.id}`, templateId: "order_delivered", to: row.contactEmail, variables: { ...common, ...how, returnsText } }, now);
       }
     }
     return row;

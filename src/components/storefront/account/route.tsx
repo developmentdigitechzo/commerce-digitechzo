@@ -19,7 +19,7 @@ import { loadCardQuick, type SearchParams } from "../load";
 import { EmptyState, makeHref, monogram, PageTitle, ProductGrid, SfButtonLink, Squiggle, type SfContext } from "../parts";
 import { ProductArt } from "../product-art";
 import { ShyBag, type SceneKind } from "../scenes";
-import { PICKUP_STATUS_TEXT } from "@/lib/pickup-words";
+import { PICKUP_STATUS_TEXT, isPickup } from "@/lib/pickup-words";
 import { BuyerReturns } from "../commerce/order-returns";
 import { OrderJourney } from "../commerce/journey";
 import type { StorefrontTarget } from "../render";
@@ -285,7 +285,7 @@ function OrderRows({ ctx, rows, timezone }: { ctx: SfContext; rows: Awaited<Retu
             <span className="min-w-0 flex-1">
               <span className="block font-bold text-sf-text">Order #{o.orderNumber}</span>
               <span className="block text-sm text-sf-muted">{formatDateTime(o.placedAt, timezone)} · {o.itemCount} {o.itemCount === 1 ? "item" : "items"}</span>
-              <span className="block text-sm text-sf-text">{ORDER_STATUS[o.status] ?? o.status}</span>
+              <span className="block text-sm text-sf-text">{(isPickup(o) ? PICKUP_STATUS_TEXT[o.status] : undefined) ?? ORDER_STATUS[o.status] ?? o.status}</span>
             </span>
             <span className="flex shrink-0 items-center gap-1 font-bold tabular-nums text-sf-text">
               {formatMinor(o.totalMinor, o.currency)} <Icon name="next" size="sm" />
@@ -374,7 +374,7 @@ async function OrderDetail({ ctx, buyer, orderNumber, timezone }: { ctx: SfConte
       <Panel id="od-title" title={`Order #${o.orderNumber}`}>
         <dl className="grid gap-4 text-sm sm:grid-cols-3">
           <div><dt className="text-sf-muted">Status</dt><dd className="font-medium text-sf-text" data-testid="buyer-order-status">{statusText[o.status] ?? o.status}</dd></div>
-          <div><dt className="text-sf-muted">Payment</dt><dd className="font-medium text-sf-text">{o.paymentMethod === "cod" ? (pickup ? "Pay at the store" : "Cash on delivery") : "Online"}: {PAYMENT_STATUS[o.paymentStatus] ?? o.paymentStatus}</dd></div>
+          <div><dt className="text-sf-muted">Payment</dt><dd className="font-medium text-sf-text">{o.paymentMethod === "cod" ? (pickup ? "Pay at the store" : "Cash on delivery") : "Online"}: {(pickup && o.paymentStatus === "pay_on_delivery" ? "nothing paid yet" : undefined) ?? PAYMENT_STATUS[o.paymentStatus] ?? o.paymentStatus}</dd></div>
           <div><dt className="text-sf-muted">Placed</dt><dd className="font-medium text-sf-text">{formatDateTime(o.placedAt, timezone)}</dd></div>
         </dl>
         {o.status !== "cancelled" && (

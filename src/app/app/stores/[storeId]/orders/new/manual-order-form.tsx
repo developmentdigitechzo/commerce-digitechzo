@@ -32,8 +32,10 @@ export function ManualOrderForm({
   currency,
   defaultCountry,
   items,
+  pickupEnabled,
   idempotencyKey,
 }: {
+  pickupEnabled: boolean;
   storeId: string;
   currency: string;
   defaultCountry: string;
@@ -45,6 +47,7 @@ export function ManualOrderForm({
   const v = state.values ?? {};
   const fe = state.fieldErrors ?? {};
   const [country, setCountry] = useState(v.country || defaultCountry);
+  const [pickup, setPickup] = useState(pickupEnabled && v.shippingOptionId === "pickup");
   const [rows, setRows] = useState(() => Math.max(1, Array.from({ length: ROWS }, (_, i) => (v[`variant-${i}`] ? i + 1 : 0)).reduce((a, b) => Math.max(a, b), 0)));
   // What was picked, for the slip only. The server prices the order; this is the plain item sum.
   const [picked, setPicked] = useState<Record<number, { id: string; qty: string }>>(() =>
@@ -112,7 +115,13 @@ export function ManualOrderForm({
         </div>
       </fieldset>
 
-      <fieldset className={BOX}>
+      {pickupEnabled && (
+        <label className={cx(BOX, "flex min-h-11 cursor-pointer items-center gap-3 text-sm font-semibold text-navy-900")}>
+          <input type="checkbox" name="shippingOptionId" value="pickup" checked={pickup} onChange={(e) => setPickup(e.target.checked)} className="h-5 w-5 accent-accent-700" />
+          The customer collects it from the store (no address needed)
+        </label>
+      )}
+      <fieldset className={BOX} hidden={pickup}>
         <Legend icon="address">Delivery address</Legend>
         <div className="clear-both grid gap-4 sm:grid-cols-2">
         <div className="sm:col-span-2">
@@ -162,7 +171,7 @@ export function ManualOrderForm({
           <Input name="couponCode" defaultValue={v.couponCode} maxLength={32} autoCapitalize="characters" invalid={!!fe.couponCode} />
         </Field>
         <p className="self-end text-sm text-graphite-700">
-          Delivery uses the lowest-priced method your settings allow for this address. Payment is recorded as &quot;to be collected&quot;: mark the cash as collected on the order when you receive it.
+          {pickup ? "No delivery charge is added." : "Delivery uses the lowest-priced method your settings allow for this address."} Payment is recorded as &quot;to be collected&quot;: mark the cash as collected on the order when you receive it.
         </p>
         </div>
       </fieldset>

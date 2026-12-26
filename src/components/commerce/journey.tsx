@@ -1,5 +1,6 @@
 import { Icon, type IconName } from "@/components/icons";
 import { cx } from "@/components/ui";
+import { PICKUP_STATUS_TEXT } from "@/lib/pickup-words";
 import css from "./commerce.module.css";
 
 export interface Stop {
@@ -15,6 +16,8 @@ export const ORDER_STOPS: Stop[] = [
   { key: "shipped", label: "Shipped", icon: "shipping" },
   { key: "delivered", label: "Delivered", icon: "home" },
 ];
+
+const PICKUP_STOPS: Stop[] = ORDER_STOPS.map((s) => ({ ...s, label: PICKUP_STATUS_TEXT[s.key] ?? s.label, icon: s.key === "shipped" ? "stores" : s.key === "delivered" ? "check" : s.icon }));
 
 /**
  * A road with stops. It only draws the saved status: `current` is looked up in `stops`, and a status that is not
@@ -59,7 +62,7 @@ export function Journey({ stops, current, size = "sm", label }: { stops: Stop[];
 }
 
 /** The road of one order. A counter sale has no road: it was handed over at the counter. */
-export function OrderRoad({ status, source, size = "sm" }: { status: string; source: string; size?: "sm" | "lg" }) {
+export function OrderRoad({ status, source, pickup = false, size = "sm" }: { status: string; source: string; pickup?: boolean; size?: "sm" | "lg" }) {
   if (status === "cancelled") {
     return (
       <span className={cx("flex items-center justify-center gap-2 font-semibold", size === "lg" ? "min-h-20 text-xl text-white" : "min-h-[3.375rem] text-sm text-graphite-700")}>
@@ -75,5 +78,5 @@ export function OrderRoad({ status, source, size = "sm" }: { status: string; sou
       </span>
     );
   }
-  return <Journey stops={ORDER_STOPS} current={status} size={size} label="Order progress" />;
+  return <Journey stops={pickup ? PICKUP_STOPS : ORDER_STOPS} current={status} size={size} label="Order progress" />;
 }

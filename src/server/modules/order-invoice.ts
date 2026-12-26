@@ -7,6 +7,7 @@
  * file when it was issued; otherwise it is an "Invoice" (number, no tax id) or an "Order summary".
  * Everything shown comes from data frozen on the order: lines, coupon shares, tax lines, seller snapshot.
  */
+import { PICKUP_ADDRESS_LINE, isPickup } from "@/lib/pickup-words";
 import { and, asc, eq } from "drizzle-orm";
 import type { Db } from "@/server/db/factory";
 import { counterSales, orderItems, orderTaxLines, storeCommerceSettings, type InvoiceSeller, type Order, type ShippingAddress } from "@/server/db/schema";
@@ -64,8 +65,9 @@ export interface InvoiceView {
   paymentStatus: Order["paymentStatus"];
   /** "counter" = billed at the shop counter: shown as a receipt without a delivery address. */
   source: Order["source"];
-  /** True when the buyer collects the order: there is no delivery address to print. */
   pickup: boolean;
+  /** False when there is no real address to print (collected from the store). */
+  hasAddress: boolean;
   /** How staff recorded the money for a counter bill. */
   counterTender: "cash" | "card" | "upi" | null;
 }
@@ -118,7 +120,8 @@ async function build(db: Db, o: Order, store: { name: string; timezone: string |
     paymentMethod: o.paymentMethod,
     paymentStatus: o.paymentStatus,
     source: o.source,
-    pickup: o.shippingMethod?.kind === "pickup",
+    pickup: isPickup(o),
+    hasAddress: o.source !== "counter" && o.shippingAddress?.line1 !== PICKUP_ADDRESS_LINE,
     counterTender: (counterRow?.tender as "cash" | "card" | "upi" | undefined) ?? null,
   };
 }

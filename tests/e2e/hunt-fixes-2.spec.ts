@@ -44,6 +44,19 @@ test.describe.serial("second bug hunt regressions", () => {
     await context.close();
   });
 
+  test("text left in a chip box is saved with the brand page, on the first click", async () => {
+    await page.goto(`${storeUrl}/brand`);
+    const box = page.locator('[data-testid^="chips-"]').first();
+    await box.scrollIntoViewIfNeeded();
+    await box.getByRole("textbox").fill("Hand finished");
+    const save = page.getByRole("button", { name: /Save brand profile/ }).first();
+    await save.click();
+    await expect(box.getByText("Hand finished")).toBeVisible();
+    await expect(page.getByText(/unsaved changes/i)).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator('[data-testid^="chips-"]').first().getByText("Hand finished")).toBeVisible();
+  });
+
   const row = () => page.getByTestId("variant-row").first();
   const openEdit = async () => {
     const summary = row().locator("summary", { hasText: "Edit variant" });
@@ -91,6 +104,8 @@ test.describe.serial("second bug hunt regressions", () => {
   test("a shopper who collects the order is never asked for an address", async () => {
     await page.goto(`${storeUrl}/shipping`);
     await page.getByTestId("zone-form").getByLabel("Zone name").fill("India");
+    await page.getByTestId("zone-form").locator("details", { has: page.getByLabel("Postal code beginnings") }).locator("summary").first().click();
+    await page.getByTestId("zone-form").getByLabel("Postal code beginnings").fill("600");
     await page.getByTestId("zone-form").getByRole("button", { name: "Add zone" }).click();
     const rate = page.getByTestId("rate-form");
     await rate.getByLabel("Name shoppers see").fill("Standard delivery");
@@ -127,7 +142,17 @@ test.describe.serial("second bug hunt regressions", () => {
     await page.goto(`/s/${slug}/checkout`);
     await page.getByLabel("Full name").fill("Asha Buyer");
     await page.getByLabel("Email").fill("asha.pickup@example.test");
+    // A typed address is never quietly swapped for a pickup, whether it is outside the zone or still being priced.
     await page.getByLabel("Address line 1").fill("12 Test Street");
+    await page.getByLabel("City").fill("Chennai");
+    await page.getByLabel("State").selectOption("TN");
+    await page.getByLabel("Postal code").fill("560001");
+    await expect(page.getByTestId("undeliverable-note")).toBeVisible();
+    await expect(page.getByTestId("place-order")).toBeDisabled();
+    await page.getByLabel("Postal code").fill("600001");
+    await page.getByLabel("Postal code").press("Enter");
+    await expect(page.getByRole("radio", { name: /Standard delivery/ })).toBeChecked();
+    await expect(page).toHaveURL(/\/checkout$/);
     await page.getByRole("radio", { name: /Store pickup/ }).check();
     await expect(page.getByTestId("pickup-note")).toBeVisible();
     await expect(page.getByLabel("Address line 1")).toBeHidden();

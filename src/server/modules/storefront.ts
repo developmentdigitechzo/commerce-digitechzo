@@ -109,7 +109,7 @@ function availabilityOf(anyAvailable: boolean, unboundedAny: boolean, trackedOnH
 }
 
 /** Joins that define a "sellable variant" for a product: non-archived, priced above zero, same tenant+store. */
-function sellableVariantJoin() {
+export function sellableVariantJoin() {
   return and(
     eq(variants.tenantId, products.tenantId),
     eq(variants.storeId, products.storeId),

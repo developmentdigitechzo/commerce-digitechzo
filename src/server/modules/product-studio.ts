@@ -12,7 +12,7 @@ import { parseMajorToMinor } from "@/lib/money";
 import type { Db } from "@/server/db/factory";
 import { mediaAssets, productExtras, productStudioDrafts, products, variants, type ProductExtras, type ProductStudioDraft, type SizeGuide, type Store } from "@/server/db/schema";
 import { authorize, can, type TenantContext } from "@/server/tenancy/permissions";
-import { createProduct, createVariant, slugify } from "./catalogue";
+import { createProduct, createVariant, slugify, optionKey } from "./catalogue";
 import { DomainError } from "./errors";
 import { resolveIndustryAi } from "./industry-ai";
 import { attachProductImages, deleteMedia, discardUnkeptCandidates, MAX_PRODUCT_IMAGES } from "./media";
@@ -309,12 +309,15 @@ export async function completeStudioDraft(db: Db, ctx: TenantContext, storeId: s
     ? d.variants.map((v, i) => {
         const p = v.price.trim() ? parseMajorToMinor(v.price, currency) : null;
         if (v.price.trim() && p === null) throw fieldError("variants", `Option ${i + 1}: enter a price like 499.00 or leave it empty.`);
+        if (p === 0) throw fieldError("variants", `Option ${i + 1}: enter a price above 0, or leave it empty to use the product price.`);
         if (!v.sku.trim()) throw fieldError("variants", `Option ${i + 1}: enter a SKU.`);
         return { title: v.title.trim() || `Option ${i + 1}`, sku: v.sku.trim(), optionValues: parseOptions(v.options), priceOverrideMinor: p, initialStock: stockOf(v.stock, "variants") };
       })
     : [{ title: "Default", sku: d.sku.trim() || `${(slugify(title) || "item").slice(0, 40)}-${draft.id.slice(0, 6)}`.toUpperCase(), optionValues: {}, priceOverrideMinor: null, initialStock: stockOf(d.stock, "stock") }];
   const skus = wanted.map((v) => v.sku.toUpperCase());
   if (new Set(skus).size !== skus.length) throw fieldError("variants", "Each option needs its own SKU.");
+  const choices = wanted.filter((v) => Object.keys(v.optionValues).length > 0).map((v) => optionKey(v.optionValues));
+  if (new Set(choices).size !== choices.length) throw fieldError("variants", "Two options are the same. Change or remove one of them.");
   if (d.status === "active" && priceMinor === 0 && wanted.every((v) => !v.priceOverrideMinor)) throw fieldError("price", "Set a price above zero to make the product active.");
   if (d.selected.length && !can(ctx.role, "media.manage")) throw new DomainError("forbidden", "Your role cannot add photos to products.");
   if (d.selected.length) {

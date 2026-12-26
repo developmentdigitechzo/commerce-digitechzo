@@ -1,15 +1,17 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { and, desc, eq } from "drizzle-orm";
 import type { Db } from "@/server/db/factory";
-import { emailOutbox, mediaAssets, mediaRenditions, productMedia, products, stores } from "@/server/db/schema";
+import { emailOutbox, mediaAssets, mediaRenditions, productMedia, productStudioDrafts, products, stores } from "@/server/db/schema";
 import { archiveCategory, archiveVariant, createCategory, createProduct, createVariant, getProduct, restoreVariant, updateCategory, updateProduct, updateVariant } from "@/server/modules/catalogue";
 import { claimGuestOrders, getBuyerOrder, requestBuyerReturn } from "@/server/modules/buyer-account";
 import { BUYER_RESET_MAX_PER_HOUR, buyerSignUp, buyerTokenUsable, buyerVerifyEmail, requestBuyerPasswordReset, resolveBuyerSession } from "@/server/modules/buyer-auth";
+import { emailTemplates } from "@/server/email/templates";
 import { publicImagesByProduct } from "@/server/modules/media";
 import { addOrderNote, listOrderNotes } from "@/server/modules/order-notes";
 import { quoteCart } from "@/server/modules/order-quote";
 import { updateCommerceSettings } from "@/server/modules/order-settings";
-import { advanceOrderStatus, placeOrder } from "@/server/modules/orders";
+import { advanceOrderStatus, createManualOrder, placeOrder } from "@/server/modules/orders";
+import { completeStudioDraft } from "@/server/modules/product-studio";
 import { createRedirect, redirectNotes } from "@/server/modules/seo";
 import { createShippingRate, createShippingZone } from "@/server/modules/shipping";
 import { createNativeStore } from "@/server/modules/stores";
@@ -119,6 +121,38 @@ describe("categories", () => {
   });
 });
 
+describe("category names and studio options", () => {
+  it("a renamed category does not block its old name, two active ones cannot share a name, a removed one cannot be edited", async () => {
+    const s = await shop();
+    const a = await createCategory(db, s.ctx, s.store.id, { name: "Shirts" });
+    await updateCategory(db, s.ctx, s.store.id, a.id, { name: "Tops" });
+    const b = await createCategory(db, s.ctx, s.store.id, { name: "Shirts" });
+    expect(b.slug).not.toBe(a.slug);
+    await expect(createCategory(db, s.ctx, s.store.id, { name: "tops" })).rejects.toMatchObject({ code: "conflict" });
+    await expect(updateCategory(db, s.ctx, s.store.id, b.id, { name: "Tops" })).rejects.toMatchObject({ code: "conflict" });
+    await archiveCategory(db, s.ctx, s.store.id, b.id);
+    await expect(updateCategory(db, s.ctx, s.store.id, b.id, { name: "Gone" })).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it("a variant price of 0 is refused by the catalogue itself", async () => {
+    const s = await shop();
+    await expect(updateVariant(db, s.ctx, s.store.id, s.variant.id, { priceOverrideMinor: 0 })).rejects.toMatchObject({ code: "validation" });
+  });
+
+  it("a studio draft with the same option twice, or an option priced 0, creates nothing", async () => {
+    const s = await shop();
+    const base = { title: "", price: "", stock: "1" };
+    for (const options of [
+      [{ ...base, sku: "ST-A", options: "Size: M" }, { ...base, sku: "ST-B", options: "size: m" }],
+      [{ ...base, sku: "ST-A", options: "Size: M", price: "0" }],
+    ]) {
+      const [draft] = await db.insert(productStudioDrafts).values({ tenantId: s.ctx.tenantId, storeId: s.store.id, data: { name: "Tee", title: "Studio Tee", price: "100", variants: options } } as never).returning();
+      await expect(completeStudioDraft(db, s.ctx, s.store.id, draft!.id)).rejects.toMatchObject({ code: "validation" });
+    }
+    expect(await db.select().from(products).where(and(eq(products.storeId, s.store.id), eq(products.name, "Studio Tee")))).toHaveLength(0);
+  });
+});
+
 describe("text with line breaks typed on a web form", () => {
   it("is accepted, while other control characters are still refused", async () => {
     const s = await shop();
@@ -141,6 +175,7 @@ describe("delivery and pickup", () => {
     expect(await status({ country: "IN", stateCode: "TN" })).toBe("address_needed");
     expect(await status({ country: "IN", stateCode: "MH" })).toBe("undeliverable");
     expect(await status({ country: "IN", stateCode: "TN", postalCode: "641001" })).toBe("undeliverable");
+    expect(await status({ country: "IN", stateCode: "TN", postalCode: "60" })).toBe("address_needed"); // still typing
     expect(await status({ country: "US" })).toBe("undeliverable");
     expect(await status({ country: "IN", stateCode: "TN", postalCode: "600001" })).not.toBe("undeliverable");
   });
@@ -153,6 +188,48 @@ describe("delivery and pickup", () => {
     await expect(placeOrder(db, order(s, { shippingAddress: undefined }))).rejects.toMatchObject({ code: "validation", fieldErrors: { "shippingAddress.line1": "Enter the street address." } });
     const closed = await shop();
     await expect(placeOrder(db, order(closed, { shippingAddress: undefined, shippingOptionId: "pickup" }))).rejects.toMatchObject({ code: "conflict" });
+  });
+});
+
+describe("pickup is always somebody's own choice", () => {
+  async function zoned() {
+    const s = await shop({ pickupEnabled: true, pickupInstructions: "Counter 2" });
+    const zone = await createShippingZone(db, s.ctx, s.store.id, { name: "TN", countries: ["IN"], states: ["TN"] });
+    await createShippingRate(db, s.ctx, s.store.id, zone.id, { name: "City", type: "flat", priceMinor: 5000 });
+    return s;
+  }
+  const far = { line1: "9 Lake Road", city: "Bengaluru", state: "KA", stateCode: "KA", postalCode: "560001", country: "IN" };
+
+  it("an address outside every zone is refused, never turned into a pickup", async () => {
+    const s = await zoned();
+    const q = await quoteCart(db, s.store.id, [{ variantId: s.variant.id, quantity: 1 }], { destination: { country: "IN", stateCode: "KA", postalCode: "560001" } });
+    expect(q.shipping).toMatchObject({ status: "undeliverable", selectedId: null });
+    expect(q.shipping.options.map((o) => o.id)).toEqual(["pickup"]);
+    await expect(placeOrder(db, order(s, { shippingAddress: far }))).rejects.toMatchObject({ code: "validation" });
+    const manual = { idempotencyKey: `man-${++n}-abcdefgh`, lines: [{ variantId: s.variant.id, quantity: 1 }], customer: { name: "Ravi", phone: "9000000001", marketingConsent: false } };
+    await expect(createManualOrder(db, s.ctx, s.store.id, { ...manual, shippingAddress: far })).rejects.toMatchObject({ code: "validation" });
+    const picked = await createManualOrder(db, s.ctx, s.store.id, { ...manual, shippingOptionId: "pickup" });
+    expect(picked.order.shippingMethod).toMatchObject({ kind: "pickup" });
+  });
+
+  it("pickup switched off during checkout is a changed cart, not a wrong postal code", async () => {
+    const s = await zoned();
+    await updateCommerceSettings(db, s.ctx, s.store.id, { pickupEnabled: false });
+    await expect(placeOrder(db, order(s, { shippingAddress: undefined, shippingOptionId: "pickup" }))).rejects.toMatchObject({ code: "conflict" });
+  });
+
+  it("emails say ready to collect and collected", async () => {
+    const s = await zoned();
+    const placed = await placeOrder(db, order(s, { shippingAddress: undefined, shippingOptionId: "pickup" }));
+    for (const to of ["confirmed", "packed", "shipped", "delivered"] as const) await advanceOrderStatus(db, s.ctx, s.store.id, placed.order.id, to);
+    const mails = await db.select().from(emailOutbox).where(eq(emailOutbox.toEmail, placed.order.contactEmail!));
+    const vars = (id: string) => mails.find((m) => m.templateId === id)!.variables as never;
+    expect((vars("order_placed") as { paymentText: string }).paymentText).toMatch(/at the store/);
+    const ready = emailTemplates.order_shipped.render(vars("order_shipped"));
+    expect(ready.subject).toMatch(/ready to collect/);
+    expect(ready.text).toMatch(/Counter 2/);
+    expect(ready.text).not.toMatch(/shipped|tracking details/);
+    expect(emailTemplates.order_delivered.render(vars("order_delivered")).text).toMatch(/as collected/);
   });
 });
 

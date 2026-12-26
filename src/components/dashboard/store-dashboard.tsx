@@ -7,6 +7,7 @@ import { Scene } from "@/components/art";
 import { BlockTitle, Face, HuePanel, RankBars } from "@/components/living/pieces";
 import { JourneyStrip } from "@/components/living/journey";
 import s from "@/components/living/living.module.css";
+import { orderBadge } from "@/lib/pickup-words";
 import { orderStatusMeta, paymentStatusMeta } from "@/lib/order-status";
 import { formatDateTime, formatRelative } from "@/lib/format";
 import { formatMinor } from "@/lib/money";
@@ -305,7 +306,7 @@ function Receipts({ d }: { d: StoreDashboard }) {
                 </span>
                 <span className="mb-1.5 block text-xs text-graphite-600" title={formatDateTime(o.placedAt, tz)}>#{o.orderNumber} · {formatRelative(o.placedAt, d.now)}</span>
                 <span className="flex flex-wrap gap-1">
-                  <StatusBadge meta={orderStatusMeta[o.status]} />
+                  <StatusBadge meta={orderBadge(o, orderStatusMeta)} />
                   <StatusBadge meta={paymentStatusMeta[o.paymentStatus]} />
                 </span>
               </span>

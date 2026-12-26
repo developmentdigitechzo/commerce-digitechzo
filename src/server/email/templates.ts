@@ -195,15 +195,15 @@ export const emailTemplates = {
     }),
   }),
   order_shipped: def({
-    vars: z.object({ storeName: line(120), recipientName: line(120), orderNumber: line(12), carrierText: line(200), trackingUrl: link.optional() }).strict(),
+    vars: z.object({ storeName: line(120), recipientName: line(120), orderNumber: line(12), carrierText: line(200), trackingUrl: link.optional(), pickup: z.literal("yes").optional() }).strict(),
     secretVariables: [],
     ttlMs: 72 * HOUR,
     render: (v) => ({
-      subject: `${v.storeName}: order #${v.orderNumber} has shipped`,
+      subject: `${v.storeName}: order #${v.orderNumber} ${v.pickup ? "is ready to collect" : "has shipped"}`,
       text: [
         `Hi ${v.recipientName},`,
         "",
-        `${v.storeName} has shipped your order #${v.orderNumber}.`,
+        v.pickup ? `Your order #${v.orderNumber} at ${v.storeName} is ready to collect.` : `${v.storeName} has shipped your order #${v.orderNumber}.`,
         v.carrierText,
         ...(v.trackingUrl ? ["Track it here:", v.trackingUrl] : []),
         "",
@@ -212,12 +212,12 @@ export const emailTemplates = {
     }),
   }),
   order_delivered: def({
-    vars: z.object({ storeName: line(120), recipientName: line(120), orderNumber: line(12), returnsText: line(200) }).strict(),
+    vars: z.object({ storeName: line(120), recipientName: line(120), orderNumber: line(12), returnsText: line(200), pickup: z.literal("yes").optional() }).strict(),
     secretVariables: [],
     ttlMs: 72 * HOUR,
     render: (v) => ({
-      subject: `${v.storeName}: order #${v.orderNumber} was delivered`,
-      text: [`Hi ${v.recipientName},`, "", `${v.storeName} marked your order #${v.orderNumber} as delivered.`, v.returnsText].join("\n"),
+      subject: `${v.storeName}: order #${v.orderNumber} was ${v.pickup ? "collected" : "delivered"}`,
+      text: [`Hi ${v.recipientName},`, "", `${v.storeName} marked your order #${v.orderNumber} as ${v.pickup ? "collected" : "delivered"}.`, v.returnsText].join("\n"),
     }),
   }),
   order_refunded: def({

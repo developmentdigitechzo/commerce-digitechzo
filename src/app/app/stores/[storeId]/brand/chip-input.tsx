@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
 import { buttonClass, inputClass } from "@/components/ui";
 import { S } from "./strings";
@@ -39,6 +39,21 @@ export function ChipInput({
     onChange([...values, v]);
     setDraft("");
   };
+  // Text left in the box counts when the form is saved: it goes along as a hidden value, and becomes a chip right after.
+  // Not on blur: the page would move under the Save button in the middle of the click.
+  const pending = draft.replace(/\s+/g, " ").trim();
+  const waiting = pending !== "" && !full && !values.some((x) => x.toLowerCase() === pending.toLowerCase());
+  const box = useRef<HTMLInputElement>(null);
+  const addNow = useRef(add);
+  useEffect(() => {
+    addNow.current = add;
+  });
+  useEffect(() => {
+    const form = box.current?.form;
+    const onSubmit = () => addNow.current();
+    form?.addEventListener("submit", onSubmit);
+    return () => form?.removeEventListener("submit", onSubmit);
+  }, []);
   return (
     <div className="flex flex-col gap-1.5" data-testid={`chips-${name}`}>
       <label htmlFor={`${id}-draft`} className="text-sm font-medium text-graphite-900">
@@ -65,8 +80,10 @@ export function ChipInput({
           </li>
         ))}
       </ul>
+      {waiting && <input type="hidden" name={name} value={pending} />}
       <div className="flex gap-2">
         <input
+          ref={box}
           id={`${id}-draft`}
           type="text"
           value={draft}
@@ -76,7 +93,6 @@ export function ChipInput({
           aria-describedby={`${id}-hint`}
           className={inputClass(!!error)}
           onChange={(e) => setDraft(e.target.value)}
-          onBlur={add} // text left in the box counts: pressing Save must not lose it
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();

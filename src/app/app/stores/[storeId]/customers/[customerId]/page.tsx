@@ -11,6 +11,7 @@ import { Face, Panel, Stars } from "@/components/commerce/pieces";
 import { StatusBadge } from "@/components/status-badge";
 import { formatDateTime } from "@/lib/format";
 import { formatMinor } from "@/lib/money";
+import { orderBadge } from "@/lib/pickup-words";
 import { orderStatusMeta, paymentStatusMeta } from "@/lib/status";
 
 export const metadata = { title: "Customer" };
@@ -109,7 +110,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ store
                     )}
                     <span className="text-xs text-graphite-700">{formatDateTime(o.placedAt, store.timezone)}</span>
                     <span className="flex flex-wrap items-center gap-1.5 sm:ml-auto">
-                      <StatusBadge meta={orderStatusMeta[o.status]} />
+                      <StatusBadge meta={orderBadge(o, orderStatusMeta)} />
                       <StatusBadge meta={paymentStatusMeta[o.paymentStatus]} />
                       {d.totals !== null && <span className="ml-1 font-bold text-navy-900 tabular">{formatMinor(o.totalMinor, o.currency)}</span>}
                     </span>

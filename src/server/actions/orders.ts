@@ -4,6 +4,7 @@
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/server/db/client";
 import { requireContext } from "@/server/auth/session";
+import { PICKUP_STATUS_TEXT, isPickup } from "@/lib/pickup-words";
 import { parseMajorToMinor } from "@/lib/money";
 import { confirmShippingTaxReview } from "@/server/modules/commerce-review";
 import { advanceOrderStatus, cancelOrder, markCashCollected, recordRefund } from "@/server/modules/orders";
@@ -25,9 +26,9 @@ export async function advanceOrderAction(_prev: FormState, fd: FormData): Promis
     const to = NEXT_STATUS.find((s) => s === values.to);
     if (!to) throw new DomainError("validation", "Choose a valid next step.");
     const { ctx } = await requireContext();
-    await advanceOrderStatus(await getDb(), ctx, values.storeId!, values.orderId!, to);
+    const order = await advanceOrderStatus(await getDb(), ctx, values.storeId!, values.orderId!, to);
     refresh(values.storeId!, values.orderId);
-    return { ok: true, message: `Order marked as ${to}.` };
+    return { ok: true, message: `Order marked as ${(isPickup(order) ? PICKUP_STATUS_TEXT[to]?.toLowerCase() : undefined) ?? to}.` };
   } catch (e) {
     return toFormState(e, values);
   }

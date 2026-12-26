@@ -65,7 +65,7 @@ export interface CustomerDetail {
   orderCount: number;
   /** Value of non-cancelled orders per currency. Null when the viewer's role may not see amounts. */
   totals: { currency: string; totalMinor: number; orders: number }[] | null;
-  recentOrders: Pick<Order, "id" | "orderNumber" | "status" | "paymentStatus" | "totalMinor" | "currency" | "placedAt">[];
+  recentOrders: Pick<Order, "id" | "orderNumber" | "status" | "shippingMethod" | "source" | "paymentStatus" | "totalMinor" | "currency" | "placedAt">[];
   account: { createdAt: Date; emailVerified: boolean; deletionRequestedAt: Date | null } | null;
   reviews: { id: string; productName: string; rating: number; status: ReviewStatus; createdAt: Date }[];
 }
@@ -91,7 +91,7 @@ export async function getCustomerDetail(db: Db, ctx: TenantContext, storeId: str
       .groupBy(orders.currency)
       .limit(10),
     db
-      .select({ id: orders.id, orderNumber: orders.orderNumber, status: orders.status, paymentStatus: orders.paymentStatus, totalMinor: orders.totalMinor, currency: orders.currency, placedAt: orders.placedAt })
+      .select({ id: orders.id, orderNumber: orders.orderNumber, status: orders.status, shippingMethod: orders.shippingMethod, source: orders.source, paymentStatus: orders.paymentStatus, totalMinor: orders.totalMinor, currency: orders.currency, placedAt: orders.placedAt })
       .from(orders)
       .where(orderScope)
       .orderBy(desc(orders.placedAt))

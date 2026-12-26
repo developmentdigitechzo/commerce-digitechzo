@@ -18,6 +18,7 @@ import { hostOfUrl, validateHostname } from "@/lib/hostname";
 import { recordAudit } from "./audit";
 import { DomainError } from "./errors";
 import { platformHostOf } from "./domains";
+import { sellableVariantJoin } from "./storefront";
 import { getStore } from "./stores";
 import { zodFieldErrors } from "./validation";
 import type { PublicStoreRef } from "./storefront";
@@ -426,7 +427,7 @@ export async function redirectNotes(db: Db, store: PublicStoreRef, r: Pick<Store
     if (!second) return ["shop", "cart", "checkout", "order", "blog", "account"].includes(first);
     if (first === "account" || first === "order") return true;
     const of = <T extends { slug: string }>(rows: T[]) => rows.length > 0;
-    if (first === "products") return of(await db.select({ slug: products.slug }).from(products).where(and(eq(products.tenantId, store.tenantId), eq(products.storeId, store.id), eq(products.slug, second), eq(products.status, "active"))).limit(1));
+    if (first === "products") return of(await db.select({ slug: products.slug }).from(products).innerJoin(variants, sellableVariantJoin()).where(and(eq(products.tenantId, store.tenantId), eq(products.storeId, store.id), eq(products.slug, second), eq(products.status, "active"))).limit(1));
     if (first === "pages") return of(await db.select({ slug: storePages.slug }).from(storePages).where(and(eq(storePages.tenantId, store.tenantId), eq(storePages.storeId, store.id), eq(storePages.slug, second), eq(storePages.published, true))).limit(1));
     if (first === "blog") return of(await db.select({ slug: blogPosts.slug }).from(blogPosts).where(and(eq(blogPosts.tenantId, store.tenantId), eq(blogPosts.storeId, store.id), eq(blogPosts.slug, second), eq(blogPosts.status, "published"))).limit(1));
     return false;
