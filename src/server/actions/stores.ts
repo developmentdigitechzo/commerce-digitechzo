@@ -32,6 +32,7 @@ export async function createNativeStoreAction(_prev: FormState, fd: FormData): P
   } catch (e) {
     return toFormState(e, values);
   }
+  revalidatePath("/app", "layout");
   redirect(`/app/stores/${storeId}`);
 }
 
@@ -124,5 +125,6 @@ export async function switchStoreAction(fd: FormData): Promise<void> {
     throw e;
   }
   await setActiveStore(db, session.sessionId, storeId);
+  revalidatePath("/app", "layout");
   redirect(`/app/stores/${storeId}`);
 }

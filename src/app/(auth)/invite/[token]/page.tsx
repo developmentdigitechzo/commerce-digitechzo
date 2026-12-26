@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { getSession } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { describeInvitation } from "@/server/modules/team";

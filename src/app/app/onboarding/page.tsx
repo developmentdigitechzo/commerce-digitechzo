@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { requireContext } from "@/server/auth/session";
 import { PageHeader, cx } from "@/components/ui";
 import { Icon } from "@/components/icons";

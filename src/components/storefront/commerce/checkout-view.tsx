@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { clearCart, getCheckoutKey, useCart, useCouponCode, useHydrated } from "@/lib/cart-storage";

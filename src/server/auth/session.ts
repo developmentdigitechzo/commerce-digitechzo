@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { parseNext } from "@/lib/start-path";
 import { redirect } from "next/navigation";
 import { getDb } from "@/server/db/client";
 import { resolveSession, type SessionInfo, SESSION_TTL_MS } from "@/server/modules/accounts";
@@ -39,7 +40,10 @@ export const getSession = cache(async (): Promise<SessionInfo | null> => {
 
 export async function requireSession(): Promise<SessionInfo> {
   const s = await getSession();
-  if (!s) redirect("/login");
+  if (!s) {
+    const next = parseNext((await headers()).get("x-dtz-path"));
+    redirect(next && next !== "/app" ? `/login?next=${encodeURIComponent(next)}` : "/login");
+  }
   return s;
 }
 

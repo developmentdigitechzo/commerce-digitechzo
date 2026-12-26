@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Icon } from "@/components/icons";
 import { formatMinor, minorToMajorString } from "@/lib/money";
 import { SECTION_LABELS, type SectionConfig } from "@/lib/storefront-themes";

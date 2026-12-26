@@ -337,7 +337,10 @@ export async function runTurn(db: Db, ctx: TenantContext, env: TurnEnv, input: T
 
       const outcome = await runAction(action, aenv, parsed.data);
       if (action.risk !== "read") onlyReads = false;
-      step(outcome.status, outcome.summary);
+      // With several stores the reply says which one was changed.
+      const wrote = outcome.status === "done" && action.risk !== "read" && !action.name.startsWith("store.create");
+      const where = wrote && stores.length > 1 && activeStore && !(parsed.data as { store?: string }).store && !outcome.summary.includes(activeStore.name) ? ` Store: ${activeStore.name}.` : "";
+      step(outcome.status, outcome.summary + where);
       if (outcome.suggestions) c.suggestions.push(...outcome.suggestions);
       if (outcome.status === "done") {
         if (outcome.cards) c.cards.push(...outcome.cards);

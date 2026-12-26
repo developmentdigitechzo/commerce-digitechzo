@@ -196,3 +196,26 @@ export async function setActiveStore(db: Db, sessionId: string, storeId: string 
   }
   await db.update(sessions).set({ activeStoreId: storeId }).where(eq(sessions.id, sessionId));
 }
+
+export interface Workspace {
+  id: string;
+  name: string;
+}
+
+/** Every workspace this person can open now (active membership in an active workspace). */
+export async function listWorkspaces(db: Db, userId: string): Promise<Workspace[]> {
+  return db
+    .select({ id: tenants.id, name: tenants.name })
+    .from(memberships)
+    .innerJoin(tenants, eq(tenants.id, memberships.tenantId))
+    .where(and(eq(memberships.userId, userId), eq(memberships.status, "active"), eq(tenants.status, "active")))
+    .orderBy(asc(memberships.createdAt))
+    .limit(50);
+}
+
+/** Moves this session to another of the person's own workspaces. Any other id reads as missing. */
+export async function switchWorkspace(db: Db, session: SessionInfo, tenantId: string): Promise<void> {
+  const allowed = await listWorkspaces(db, session.user.id);
+  if (!allowed.some((w) => w.id === tenantId)) throw new DomainError("not_found", "Workspace not found.");
+  await db.update(sessions).set({ activeTenantId: tenantId, activeStoreId: null }).where(eq(sessions.id, session.sessionId));
+}

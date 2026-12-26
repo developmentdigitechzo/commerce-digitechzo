@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { completeExchangeAction, decideReturnAction, receiveReturnAction, refundReturnAction } from "@/server/actions/commerce";
 import type { ReturnWithItems } from "@/server/modules/order-returns";
 import { AField, ActionForm } from "@/components/commerce/action-form";

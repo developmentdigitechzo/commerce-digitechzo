@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/link";
 import { MarketingShell } from "@/components/marketing/marketing-shell";
 import { Scene } from "@/components/art";
 import { Awning } from "@/components/marketing/stage";

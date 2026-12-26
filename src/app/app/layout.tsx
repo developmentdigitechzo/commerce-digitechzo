@@ -1,14 +1,15 @@
 import { cookies, headers } from "next/headers";
-import Link from "next/link";
+import Link from "@/components/link";
 import { requireContext } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { can } from "@/server/tenancy/permissions";
 import { listStores } from "@/server/modules/stores";
-import { signOutAction } from "@/server/actions/auth";
+import { listWorkspaces } from "@/server/modules/accounts";
 import { emailDeliveryState } from "@/server/email/provider";
 import { Logo, LogoMark, cx } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { BottomNav, MobileNav, NavLinks, SidebarToggle, TopBarTitle, type NavStore } from "./nav";
+import { SignOutForm, WorkspaceSwitcher } from "./shell-forms";
 import { StoreSwitcher } from "./store-switcher";
 import { VerifyBanner } from "./verify-banner";
 import { AssistantLauncher } from "@/components/assistant/launcher";
@@ -24,7 +25,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const { session, ctx } = await requireContext();
   // The storefront preview renders full-bleed (header set by src/proxy.ts; clients cannot set it).
   if ((await headers()).get("x-sf-chrome") === "none") return <>{children}</>;
-  const stores = await listStores(await getDb(), ctx);
+  const db = await getDb();
+  const [stores, workspaces] = await Promise.all([listStores(db, ctx), listWorkspaces(db, ctx.userId)]);
   const active = stores.find((s) => s.id === session.activeStoreId) ?? null;
   // UI-only preference (desktop rail collapsed); never used for identity or authorization.
   const collapsed = (await cookies()).get("dtz_sidebar")?.value === "collapsed";
@@ -45,6 +47,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <NavLinks stores={navStores} activeStoreId={active?.id ?? null} collapsed={rail} showUsage={showUsage} showTeam={showTeam} showActivity={showActivity} showReports={showReports} />
       </div>
       <div className="border-t border-graphite-200 p-3">
+        {workspaces.length > 1 && !rail && <WorkspaceSwitcher workspaces={workspaces} activeId={ctx.tenantId} />}
         <div className={cx("flex items-center gap-3 rounded-lg px-2 py-2", rail && "lg:justify-center lg:px-0")}>
           <span
             aria-hidden="true"
@@ -58,19 +61,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <div className="truncate text-xs text-graphite-500">{session.user.email}</div>
           </div>
         </div>
-        <form action={signOutAction} className="mt-1">
-          <button
-            type="submit"
-            title={rail ? "Sign out" : undefined}
-            className={cx(
-              "flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-graphite-600 transition-colors duration-150 hover:bg-graphite-100 hover:text-graphite-900 lg:min-h-9",
-              rail && "lg:justify-center lg:px-0",
-            )}
-          >
-            <Icon name="signOut" className="text-graphite-500" />
-            <span className={cx(rail && "lg:sr-only")}>Sign out</span>
-          </button>
-        </form>
+        <SignOutForm rail={rail} />
       </div>
     </div>
   );

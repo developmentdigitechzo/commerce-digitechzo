@@ -15,3 +15,8 @@ export function startDestination(path: StartPath | null, fallback: "/app" | "/ap
 export function withStartPath(href: "/login" | "/signup", path: StartPath | null): string {
   return path ? `${href}?path=${path}` : href;
 }
+
+/** A page inside the merchant app to return to after sign-in. Any other value (another site, "//host", odd characters) is dropped. */
+export function parseNext(value: unknown): string | null {
+  return typeof value === "string" && value.length <= 500 && /^\/app(?:\/[\w-]+)*(?:\?[\w\-.=&%]*)?$/.test(value) ? value : null;
+}

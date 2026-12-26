@@ -165,7 +165,7 @@ export function MemberRow(p: {
               <label className="sr-only" htmlFor={`role-${p.userId}`}>
                 Role for {p.name}
               </label>
-              <Select name={`role`} id={`role-${p.userId}`} defaultValue={p.role}>
+              <Select key={p.role} name="role" id={`role-${p.userId}`} defaultValue={p.role}>
                 {p.roles.map((r) => (
                   <option key={r.value} value={r.value}>
                     {r.label}

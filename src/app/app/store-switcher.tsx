@@ -1,11 +1,12 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { switchStoreAction } from "@/server/actions/stores";
 import { Icon } from "@/components/icons";
 import { cx } from "@/components/ui";
+import { useContextStore } from "./nav";
 
 export interface SwitcherStore {
   id: string;
@@ -17,7 +18,7 @@ export interface SwitcherStore {
  * Store switcher (disclosure popover). Closes on selection, route change, Escape (focus returns
  * to the button), outside click and when focus leaves it.
  */
-export function StoreSwitcher({ stores, activeId }: { stores: SwitcherStore[]; activeId: string | null }) {
+export function StoreSwitcher({ stores, activeId: savedId }: { stores: SwitcherStore[]; activeId: string | null }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -48,7 +49,9 @@ export function StoreSwitcher({ stores, activeId }: { stores: SwitcherStore[]; a
     };
   }, [open]);
 
-  const active = stores.find((s) => s.id === activeId) ?? null;
+  // The header names the store on screen, not the one saved when the shell was last rendered.
+  const active = useContextStore(stores, savedId);
+  const activeId = active?.id ?? null;
 
   return (
     <div

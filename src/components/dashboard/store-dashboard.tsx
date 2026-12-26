@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import type { StoreDashboard } from "@/server/modules/dashboard";
 import { ButtonLink, Card, EmptyState, cx } from "@/components/ui";
 import { StatusBadge } from "@/components/status-badge";

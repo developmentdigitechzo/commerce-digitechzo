@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { disconnectAction, reconnectAction, rotateKeyAction, type CredentialsState } from "@/server/actions/stores";
 import { Alert, Button, Field, Input } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CredentialsPanel } from "@/components/credentials-panel";
 import type { IntegrationStatus } from "@/server/db/schema";
 
@@ -48,18 +49,27 @@ export function IntegrationActions({ storeId, status, baseUrl }: { storeId: stri
 
       <div className="flex flex-wrap gap-2">
         {status === "disconnected" ? (
-          <form action={reconnect}>
+          <form action={reconnect} onSubmit={() => setConfirming(false)}>
             <input type="hidden" name="storeId" value={storeId} />
             <SubmitButton pendingLabel="Reconnecting…">Reconnect</SubmitButton>
           </form>
         ) : (
           <>
-            <form action={rotate}>
-              <input type="hidden" name="storeId" value={storeId} />
-              <SubmitButton variant="secondary" pendingLabel="Issuing key…">
-                Rotate server key
-              </SubmitButton>
-            </form>
+            {/* A new key closes the dialog (the key changes the element), so the one-time secret behind it is visible. */}
+            <ConfirmDialog
+              key={rotateState.at ?? 0}
+              triggerLabel="Rotate server key"
+              triggerVariant="secondary"
+              title="Replace the server key?"
+              description="The key your website uses now stops working at once, and its events are refused until you paste the new key."
+            >
+              <form action={rotate}>
+                <input type="hidden" name="storeId" value={storeId} />
+                <SubmitButton variant="danger" pendingLabel="Issuing key…" className="w-full">
+                  Replace key
+                </SubmitButton>
+              </form>
+            </ConfirmDialog>
             {!confirming && (
               <Button type="button" variant="danger" onClick={() => setConfirming(true)}>
                 Disconnect

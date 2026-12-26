@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/icons";
 import { useCart, type CartLine } from "@/lib/cart-storage";

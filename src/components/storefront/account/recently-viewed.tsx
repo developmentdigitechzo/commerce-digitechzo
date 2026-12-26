@@ -4,7 +4,7 @@
  * Recently viewed products. The list of slugs lives ONLY in this browser (localStorage, per store, max 8);
  * nothing is tracked on the server. Names, prices and stock are fetched fresh, so they are never stale.
  */
-import Link from "next/link";
+import Link from "@/components/link";
 import { useEffect, useState } from "react";
 import { formatMinor } from "@/lib/money";
 import { buyerProductCardsAction } from "@/server/actions/buyer";

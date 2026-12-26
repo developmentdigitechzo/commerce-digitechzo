@@ -64,6 +64,7 @@ import { assertTransition, canTransition, integrationTransitions, operationTrans
 import { getStore } from "./stores";
 import { bumpCounter } from "./usage";
 import { visibleText, zodFieldErrors } from "./validation";
+import { parseSiteUrl, withScheme } from "./website-url";
 
 export const WOO_IMPORT_KIND = "woocommerce.import";
 export const PROVIDER = "woocommerce" as const;
@@ -102,9 +103,11 @@ const siteUrlSchema = z
   .string()
   .trim()
   .max(2048)
-  .pipe(z.url({ message: "Enter your store's full address, e.g. https://shop.example.com" }))
+  .transform(withScheme)
+  .refine((v) => parseSiteUrl(v) !== null, { message: "Enter your store's full address, e.g. https://shop.example.com", abort: true })
   .refine((v) => {
-    const u = new URL(v);
+    const u = parseSiteUrl(v);
+    if (!u) return false;
     if (u.username || u.password) return false;
     if (u.protocol === "https:") return true;
     const exempt = insecureTestHostFromEnv();

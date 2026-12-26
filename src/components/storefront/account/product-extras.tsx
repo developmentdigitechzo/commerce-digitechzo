@@ -1,5 +1,5 @@
 import "server-only";
-import Link from "next/link";
+import Link from "@/components/link";
 import { formatDateTime } from "@/lib/format";
 import { getBuyer } from "@/server/auth/buyer-session";
 import { getDb } from "@/server/db/client";

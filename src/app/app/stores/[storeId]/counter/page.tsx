@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import Link from "next/link";
+import Link from "@/components/link";
 import { formatDateTime } from "@/lib/format";
 import { formatMinor } from "@/lib/money";
 import { ButtonLink, EmptyState, PageHeader, cx } from "@/components/ui";

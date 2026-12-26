@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Logo } from "@/components/ui";
 import { HEADER_ACTIONS, HEADER_NAV } from "@/content/marketing/site";
 import { MobileMenu } from "./mobile-menu";

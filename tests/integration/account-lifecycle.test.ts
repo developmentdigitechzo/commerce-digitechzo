@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { and, desc, eq } from "drizzle-orm";
 import type { Db } from "@/server/db/factory";
 import { auditLogs, authTokens, emailOutbox, memberships, sessions, teamInvitations, tenants, users } from "@/server/db/schema";
-import { resolveSession, signIn, signUp } from "@/server/modules/accounts";
+import { listWorkspaces, resolveSession, signIn, signUp, switchWorkspace } from "@/server/modules/accounts";
 import {
   VERIFY_MAX_PER_DAY,
   checkTokenUsable,
@@ -370,6 +370,33 @@ describe("team invitations", () => {
     const o = await makeTenant(db, "unv");
     await expect(createInvitation(db, o, { email: addr("x"), role: "staff" })).rejects.toMatchObject({ code: "forbidden", message: expect.stringMatching(/Verify your email/) });
     expect((await listTeam(db, o)).inviterVerified).toBe(false);
+  });
+
+  it("without any email service nobody can confirm an address, so inviting by shared link is allowed", async () => {
+    const o = await makeTenant(db, "unv2");
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("EMAIL_PROVIDER", "");
+    vi.stubEnv("APP_URL", "https://app.example.test");
+    try {
+      expect((await listTeam(db, o)).inviterVerified).toBe(true);
+      await expect(createInvitation(db, o, { email: addr("x"), role: "staff" })).resolves.toMatchObject({ role: "staff" });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("a person in two workspaces can open either, and nobody can open a workspace they are not in", async () => {
+    const owner = await ownerOf("ws1");
+    const stranger = await ownerOf("ws2");
+    const member = await ownerOf("ws3");
+    await db.insert(memberships).values({ tenantId: owner.tenantId, userId: member.userId, role: "staff" });
+    expect((await listWorkspaces(db, member.userId)).map((w) => w.id)).toEqual([member.tenantId, owner.tenantId]);
+    const s = await signIn(db, { email: member.email, password: "correct-horse-battery" });
+    const session = (await resolveSession(db, s.token))!;
+    await switchWorkspace(db, session, owner.tenantId);
+    expect((await resolveSession(db, s.token))!.context).toMatchObject({ tenantId: owner.tenantId, role: "staff" });
+    for (const id of [stranger.tenantId, "", "not-a-uuid"]) await expect(switchWorkspace(db, session, id)).rejects.toMatchObject({ code: "not_found" });
+    expect((await resolveSession(db, s.token))!.context!.tenantId).toBe(owner.tenantId);
   });
 
   it("invite -> accept creates the member in THAT workspace only, with the stored role", async () => {

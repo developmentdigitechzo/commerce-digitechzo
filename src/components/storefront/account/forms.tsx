@@ -5,7 +5,7 @@
  * and the buyer from the cookie. Inputs are 16px (no zoom on phones) and at least 48px tall; errors are tied to
  * their field and announced.
  */
-import Link from "next/link";
+import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useState, type ComponentProps, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
-import { ButtonLink, EmptyState, Select, Button, Alert } from "@/components/ui";
+import { ButtonLink, EmptyState, Select, Alert } from "@/components/ui";
+import { SubmitButton } from "@/components/submit-button";
 import { Scene } from "@/components/art";
 import { MarketingShell } from "@/components/marketing";
 import { tileHue } from "@/components/marketing/look";
@@ -10,7 +11,7 @@ import { getDb } from "@/server/db/client";
 import { getPricingView } from "@/server/modules/pricing";
 import { setCurrencyAction } from "./actions";
 
-export const metadata: Metadata = { title: "Pricing · DigiTechzo Commerce" };
+export const metadata: Metadata = { title: "Pricing" };
 export const dynamic = "force-dynamic";
 
 const SOURCE_NOTE: Record<string, string> = {
@@ -54,9 +55,9 @@ export default async function PricingPage() {
                   ))}
                 </Select>
               </div>
-              <Button type="submit" variant="secondary">
+              <SubmitButton variant="secondary" pendingLabel="Applying…">
                 Apply
-              </Button>
+              </SubmitButton>
             </form>
            </div>
            <Scene name="money" className="mx-auto h-48 animate-pop sm:h-72 lg:h-[22rem]" />

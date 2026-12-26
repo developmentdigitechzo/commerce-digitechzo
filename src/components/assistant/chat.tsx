@@ -201,11 +201,13 @@ export function AssistantChat({ variant = "page", autoFocus = false, initialProm
   );
 
   useEffect(() => {
-    if (load === "ready" && initialPrompt && !sentInitial.current && messages.length === 0) {
+    if (load === "ready" && initialPrompt && !sentInitial.current) {
       sentInitial.current = true;
+      // Sent once per click: without this a reload or Back would send it again.
+      window.history.replaceState(window.history.state, "", window.location.pathname);
       void send(initialPrompt);
     }
-  }, [load, initialPrompt, messages.length, send]);
+  }, [load, initialPrompt, send]);
 
   const decide = async (m: Local, decision: "confirm" | "cancel") => {
     if (!m.pending || confirming || busy) return;
@@ -313,6 +315,11 @@ export function AssistantChat({ variant = "page", autoFocus = false, initialProm
                 {m.local === "failed" && (
                   <div className="mt-1 flex items-center gap-2 text-xs text-danger-700" role="alert">
                     <span>{m.error ?? "Not sent."}</span>
+                    {/sign in/i.test(m.error ?? "") && (
+                      <a href="/login?next=/app/assistant" className="inline-flex min-h-11 items-center font-medium underline">
+                        Sign in
+                      </a>
+                    )}
                     <button type="button" className="inline-flex min-h-11 items-center gap-1 font-medium underline" onClick={() => void send(m.text, m)}>
                       <Icon name="retry" size="sm" /> Retry
                     </button>

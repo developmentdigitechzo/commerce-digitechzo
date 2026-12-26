@@ -46,6 +46,8 @@ export function proxy(request: NextRequest) {
   // Next.js reads the nonce from the request's CSP header and stamps it on its own scripts.
   headers.set("content-security-policy", csp);
   headers.set("x-nonce", nonce);
+  // Lets the sign-in redirect remember the page (server/auth/session.ts). Always overwritten, so clients cannot set it.
+  headers.set("x-dtz-path", request.nextUrl.pathname + request.nextUrl.search.replace(/[?&]_rsc=[^&]*/, ""));
   headers.delete("x-sf-mode");
   headers.delete("x-sf-chrome");
 

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import type { ReactNode } from "react";
 import { parseBlogBody, readingMinutes, type Inline } from "@/lib/blog-body";
 import type { PublicPostCard, PublicPostFull } from "@/server/modules/blog";

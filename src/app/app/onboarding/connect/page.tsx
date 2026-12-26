@@ -7,7 +7,8 @@ import { Scene } from "@/components/art";
 import { BlockTitle } from "@/components/living/pieces";
 import { hueClass, type Hue } from "@/lib/page-look";
 import { getAppUrl } from "@/lib/app-url";
-import Link from "next/link";
+import Link from "@/components/link";
+import { canStoreCredentials } from "@/server/security/secret-box";
 import { ConnectStoreForm } from "./connect-store-form";
 import { WooConnectForm } from "./woo-connect-form";
 
@@ -87,6 +88,10 @@ export default async function ConnectStorePage({ searchParams }: { searchParams:
           <Card className="p-5 sm:p-6">
             {!allowed ? (
               <Alert tone="warning">Your role cannot connect stores. Ask the workspace owner.</Alert>
+            ) : selected === "woocommerce" && !canStoreCredentials() ? (
+              <Alert tone="warning" title="WooCommerce cannot be connected on this server yet">
+                Your WooCommerce keys must be stored encrypted, and this server has no encryption key set up. Nothing is wrong with your store. You can connect it as a custom website meanwhile.
+              </Alert>
             ) : selected === "woocommerce" ? (
               <WooConnectForm baseUrl={getAppUrl()} />
             ) : (

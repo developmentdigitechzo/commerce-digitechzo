@@ -1,5 +1,5 @@
 import { isUuid } from "@/lib/ids";
-import Link from "next/link";
+import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { requireContext } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";

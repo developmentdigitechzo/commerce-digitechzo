@@ -215,3 +215,18 @@ describe("rules parser: quoted text is data, never a command (prompt injection)"
     for (const [text] of CASES) for (const c of parseIntent(text).toolCalls) expect(names.has(c.name), c.name).toBe(true);
   });
 });
+
+describe("bug-hunt regressions", () => {
+  it("asks for a name when the message names no product", () => {
+    for (const t of ["Add my first product", "add a new product", "add another product"]) {
+      const turn = JSON.stringify(parseIntent(t));
+      expect(turn, t).not.toMatch(/"name":"(first|new|another)"/);
+      expect(turn, t).toMatch(/name/i);
+    }
+    expect(JSON.stringify(parseIntent("add product First Aid Kit price 300"))).toContain("First Aid Kit");
+  });
+  it("never turns a negative price into a positive one", () => {
+    expect(JSON.stringify(parseIntent("change price of Kurta to -50"))).not.toMatch(/"price":"50"/);
+    expect(JSON.stringify(parseIntent("change price of T-shirt to 50"))).toMatch(/"price":"50"/);
+  });
+});

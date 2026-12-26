@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { requirePlatformAdmin } from "@/server/auth/platform-session";
 import { getDb } from "@/server/db/client";
 import { listPlatformTenants, TENANT_SORTS, type TenantListRow, type TenantSort } from "@/server/modules/platform-admin";

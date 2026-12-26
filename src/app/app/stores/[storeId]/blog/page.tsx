@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { listPosts } from "@/server/modules/blog";
 import { can } from "@/server/tenancy/permissions";
 import { BLOG_STATUSES, type BlogStatus } from "@/server/db/schema-blog";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { RANGE_OPTIONS } from "@/lib/dashboard-range";
 import { T } from "@/lib/dashboard-copy";
 import { cx } from "@/components/ui";

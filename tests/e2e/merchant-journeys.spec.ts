@@ -129,5 +129,5 @@ test("event API rejects unauthenticated and malformed requests", async ({ reques
 
 test("unauthenticated users are sent to sign-in", async ({ page }) => {
   await page.goto("/app/stores");
-  await expect(page).toHaveURL(/\/login$/);
+  await expect(page).toHaveURL(/\/login\?next=%2Fapp%2Fstores$/);
 });

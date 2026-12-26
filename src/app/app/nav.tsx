@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cx } from "@/components/ui";
 import { Icon, type IconName } from "@/components/icons";
@@ -41,10 +41,14 @@ interface NavItem {
 const STORE_PATH = /^\/app\/stores\/([0-9a-f-]{36})(?:\/|$)/;
 
 /** The store the current page is about (from the URL), else the active store from the session. */
-function useContextStore(stores: NavStore[], activeStoreId: string | null): NavStore | null {
+export function useContextStore<S extends { id: string }>(stores: S[], activeStoreId: string | null): S | null {
   const pathname = usePathname();
-  const fromPath = STORE_PATH.exec(pathname)?.[1];
-  return stores.find((s) => s.id === fromPath) ?? stores.find((s) => s.id === activeStoreId) ?? null;
+  const fromPath = STORE_PATH.exec(pathname)?.[1] ?? null;
+  // The shell is not rendered again on every page, so it remembers the last store opened; a new active store from the server wins.
+  const [last, setLast] = useState<{ id: string | null; active: string | null }>({ id: fromPath, active: activeStoreId });
+  if (activeStoreId !== last.active) setLast({ id: fromPath, active: activeStoreId });
+  else if (fromPath && fromPath !== last.id) setLast({ ...last, id: fromPath });
+  return stores.find((s) => s.id === (fromPath ?? last.id)) ?? stores.find((s) => s.id === activeStoreId) ?? null;
 }
 
 /**
@@ -173,17 +177,20 @@ const COLLAPSE_COOKIE = "dtz_sidebar";
 /** Desktop rail toggle. Stores a UI-only preference cookie (no identity) read by the layout on the server. */
 export function SidebarToggle({ collapsed }: { collapsed: boolean }) {
   const router = useRouter();
+  const [pending, start] = useTransition();
   return (
     <button
       type="button"
+      disabled={pending}
+      aria-busy={pending}
       aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
       title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
       aria-pressed={collapsed}
       onClick={() => {
         document.cookie = `${COLLAPSE_COOKIE}=${collapsed ? "expanded" : "collapsed"}; path=/app; max-age=31536000; samesite=lax`;
-        router.refresh();
+        start(() => router.refresh());
       }}
-      className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg text-graphite-500 transition-colors duration-150 hover:bg-graphite-100 hover:text-graphite-900 lg:flex"
+      className="hidden disabled:animate-pulse h-9 w-9 shrink-0 items-center justify-center rounded-lg text-graphite-500 transition-colors duration-150 hover:bg-graphite-100 hover:text-graphite-900 lg:flex"
     >
       <Icon name={collapsed ? "uncollapse" : "collapse"} />
     </button>
@@ -351,7 +358,8 @@ function MoreSheet({
           <Icon name="close" />
         </button>
       </div>
-      <div className="space-y-5 px-4 pb-6 pt-1">
+      {/* Close on the tap itself, also when the tapped page is already open. */}
+      <div className="space-y-5 px-4 pb-6 pt-1" onClick={(e) => (e.target as Element).closest("a[href]") && onClose()}>
         {groups.map((g, gi) => {
           const items = g.items.filter((i) => !exclude.includes(i.href));
           if (items.length === 0) return null;
@@ -485,6 +493,7 @@ export function MobileNav({ children }: { children: ReactNode }) {
             <div aria-hidden="true" className="absolute inset-0 animate-fade-in bg-navy-950/40 backdrop-blur-[2px]" onClick={() => setOpen(false)} />
             <div
               ref={panel}
+              onClick={(e) => (e.target as Element).closest("a[href]") && setOpen(false)}
               className="relative flex h-full w-80 max-w-[86vw] animate-slide-in flex-col overflow-y-auto rounded-r-[var(--radius-dialog)] bg-white shadow-e4"
             >
               <button

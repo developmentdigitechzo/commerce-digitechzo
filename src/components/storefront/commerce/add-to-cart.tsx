@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useState } from "react";
 import { Icon } from "@/components/icons";
 import { MAX_CART_QUANTITY, addToCart } from "@/lib/cart-storage";

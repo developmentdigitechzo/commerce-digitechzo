@@ -476,7 +476,9 @@ function fresh(m: Masked): ModelTurn {
     return call("categories.list");
   }
   if (has(L.add) && has(L.product) && !has(L.section)) {
-    const name = nameFrom(m, L.add, L.product, L.price, L.stock, L.live, L.draft, /in stock|pieces|pcs|units/gi);
+    const found = nameFrom(m, L.add, L.product, L.price, L.stock, L.live, L.draft, /in stock|pieces|pcs|units/gi);
+    // "Add my first product" / "add a new product" names nothing: ask for the name.
+    const name = m.quoted.length === 0 && /^(?:first|1st|new|another|one|more|some|next|second|test one)$/i.test(found) ? "" : found;
     const stock = stockIn(t);
     return finish("products.create", { name: name || undefined, price: priceIn(t), stock, status: /(?<![a-z])(live|active)(?![a-z])/.test(t) ? "active" : undefined });
   }
@@ -485,7 +487,8 @@ function fresh(m: Masked): ModelTurn {
   }
   if (has(L.price) && !has(L.shipping)) {
     const nums = numbers(t);
-    const price = priceIn(t) ?? nums[nums.length - 1]?.text;
+    // "-50" is not a price: ask again instead of quietly dropping the minus.
+    const price = /(?:^|\s)[-−]\s*[₹$€£]?\s*\d/.test(t) ? undefined : (priceIn(t) ?? nums[nums.length - 1]?.text);
     const product = m.quoted[0] ?? (leftover(m, L.price, L.change, L.product) || undefined);
     if (price || has(L.change)) return finish("products.update_price", { product, price });
     if (product) return call("products.search", { query: product });

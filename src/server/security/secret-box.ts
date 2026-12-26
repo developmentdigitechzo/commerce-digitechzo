@@ -63,6 +63,15 @@ export function credentialsKey(env: Record<string, string | undefined> = process
   return DEV_KEY;
 }
 
+/** True when this server can store connector credentials (pages say so before asking for keys). */
+export function canStoreCredentials(): boolean {
+  try {
+    return credentialsKey().length === 32;
+  } catch {
+    return false;
+  }
+}
+
 export function encryptSecret(plaintext: string, aad: string, key: Buffer = credentialsKey()): string {
   if (typeof plaintext !== "string" || plaintext.length === 0 || plaintext.length > MAX_SECRET_CHARS) {
     throw new SecretBoxError("Secret is empty or too long.");

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { getDb } from "@/server/db/client";
 import { checkTokenUsable } from "@/server/modules/account-recovery";
 import { Alert, ButtonLink, Card } from "@/components/ui";

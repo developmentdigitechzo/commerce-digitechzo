@@ -10,7 +10,8 @@
  *    link); an existing person must prove the password. The claim of the token and the membership are one transaction.
  *  - The last active owner can never be demoted or removed (rows are locked while counting, so two owners cannot both leave).
  *  - Inviting needs a verified email on the inviter's account (we send mail in our name: an unverified sign-up must not
- *    be able to use us to mail strangers).
+ *    be able to use us to mail strangers). When this server cannot send email at all, nobody could ever confirm an address
+ *    and no mail leaves in our name, so the rule is off: the link is shared by hand (ADR-ACC-3).
  *  - Every service function takes a server-resolved TenantContext; another workspace's ids read as not_found.
  */
 import { and, asc, desc, eq, gt, sql } from "drizzle-orm";
@@ -18,6 +19,7 @@ import { z } from "zod";
 import type { Db } from "@/server/db/factory";
 import { emailOutbox, memberships, sessions, teamInvitations, tenants, users, type EmailStatus, type InvitationStatus, type Role } from "@/server/db/schema";
 import { appBaseUrl } from "@/server/email/links";
+import { emailDeliveryState } from "@/server/email/provider";
 import { oneLine } from "@/server/email/templates";
 import { hashPassword, randomToken, sha256, verifyPassword } from "@/server/security/crypto";
 import { authorize, type TenantContext } from "@/server/tenancy/permissions";
@@ -131,16 +133,18 @@ export async function listTeam(db: Db, ctx: TenantContext, now = new Date()): Pr
     members,
     invitations: inviteRows.map((i) => ({ ...i, expired: i.expiresAt.getTime() <= now.getTime() })),
     assignable: assignableRoles(ctx.role),
-    inviterVerified: Boolean(me?.v),
+    inviterVerified: Boolean(me?.v) || !confirmationPossible(),
   };
 }
 
 /* --------------------------------------------------------------- invitations */
 
+const confirmationPossible = () => emailDeliveryState() !== "not_configured";
+
 async function requireVerifiedInviter(db: Pick<Db, "select">, userId: string): Promise<{ name: string }> {
   const [u] = await db.select({ name: users.name, v: users.emailVerifiedAt }).from(users).where(eq(users.id, userId)).limit(1);
   if (!u) throw new DomainError("not_found", "Account not found.");
-  if (!u.v) throw new DomainError("forbidden", "Verify your email address before inviting teammates. We sent you a link when you signed up; you can ask for a new one from the banner at the top.");
+  if (!u.v && confirmationPossible()) throw new DomainError("forbidden", "Verify your email address before inviting teammates. We sent you a link when you signed up; you can ask for a new one from the banner at the top.");
   return { name: u.name };
 }
 

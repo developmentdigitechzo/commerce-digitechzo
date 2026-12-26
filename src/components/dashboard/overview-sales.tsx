@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import type { TenantOverview } from "@/server/modules/dashboard";
 import { Icon } from "@/components/icons";
 import { StreetShop, Street, streetHue } from "@/components/living/shop";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Icon } from "@/components/icons";
 
 /** Header links to the wishlist and the account (desktop; phones use the bottom bar, but the links stay reachable). */

@@ -75,7 +75,7 @@ export async function resendVerificationAction(_prev: FormState): Promise<FormSt
     const r = await issueEmailVerification(db, session.user.id);
     if (r.alreadyVerified) return { ok: true, message: "Your email address is already confirmed. Refresh the page." };
     await kickEmailOutbox(db);
-    return { ok: true, message: "A new confirmation link is queued. See the note below about delivery." };
+    return { ok: true, message: "A new confirmation link is queued. The banner above says whether it can be delivered." };
   } catch (e) {
     return toFormState(e);
   }

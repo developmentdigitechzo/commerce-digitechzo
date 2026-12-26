@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { listCategories, listProducts } from "@/server/modules/catalogue";
 import { listDiscounts } from "@/server/modules/discounts";
 import type { Discount } from "@/server/db/schema";

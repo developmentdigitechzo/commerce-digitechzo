@@ -1,5 +1,5 @@
 /* eslint-disable @next/next/no-img-element -- stored renditions are already sized; the image optimizer is not used */
-import Link from "next/link";
+import Link from "@/components/link";
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "@/components/icons";
 import { buttonClass, cx } from "@/components/ui";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Badge, ButtonLink, cx } from "@/components/ui";
 import { Icon, type IconName } from "@/components/icons";
 import { Scene } from "@/components/art";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { requirePlatformAdmin } from "@/server/auth/platform-session";
 import { platformSignOutAction } from "@/server/actions/platform";
 import { LogoMark } from "@/components/ui";

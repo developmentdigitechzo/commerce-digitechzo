@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { formatDateTime } from "@/lib/format";
 import { AUDIT_STATUS_LABEL } from "@/lib/ops-labels";
 import { ActionForm, AField } from "@/components/commerce/action-form";

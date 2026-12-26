@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Logo } from "@/components/ui";
 import { COMPANY } from "@/content/marketing/company";
 import { BRAND, FOOTER, FOOTER_GROUPS } from "@/content/marketing/site";

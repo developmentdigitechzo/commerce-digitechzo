@@ -156,8 +156,8 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
                         <Icon name={look.icon} size="sm" />
                       </span>
                       <div className="min-w-0 flex-1 rounded-2xl border border-graphite-200 bg-white px-4 py-2.5 shadow-e1">
-                        <p className={r.known ? "break-words text-sm font-semibold leading-6 text-navy-900" : "break-words font-mono text-xs leading-6 text-navy-900"}>{r.text}</p>
-                        <p className="text-xs leading-5 text-graphite-600">
+                        <p className={r.known ? "[overflow-wrap:anywhere] text-sm font-semibold leading-6 text-navy-900" : "break-words font-mono text-xs leading-6 text-navy-900"}>{r.text}</p>
+                        <p className="text-xs leading-5 text-graphite-600 [overflow-wrap:anywhere]">
                           {r.actorLabel} · {r.storeName ?? "Whole workspace"} · <time dateTime={r.at.toISOString()} title={formatDateTime(r.at)}>{r.at.toISOString().slice(11, 16)} UTC</time>
                         </p>
                       </div>

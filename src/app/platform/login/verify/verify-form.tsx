@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useActionState, useState } from "react";
 import { platformVerifyAction } from "@/server/actions/platform";
 import { Alert, Field, Input } from "@/components/ui";

@@ -9,6 +9,7 @@ import { DomainError } from "./errors";
 import { assertTransition, integrationTransitions } from "./state-machines";
 import { getStore } from "./stores";
 import { visibleText, zodFieldErrors } from "./validation";
+import { parseSiteUrl, withScheme } from "./website-url";
 
 /** Honest availability list (UI spec §6.3: display only integrations actually available). */
 export const platformCatalog = [
@@ -38,9 +39,11 @@ const websiteUrl = z
   .string()
   .trim()
   .max(2048)
-  .pipe(z.url({ message: "Enter the full website address, e.g. https://example.com" }))
+  .transform(withScheme)
+  .refine((value) => parseSiteUrl(value) !== null, { message: "Enter the full website address, e.g. https://example.com", abort: true })
   .refine((value) => {
-    const u = new URL(value);
+    const u = parseSiteUrl(value);
+    if (!u) return false;
     if (u.protocol === "https:") return true;
     // Plain http only for local development, never in production.
     return (

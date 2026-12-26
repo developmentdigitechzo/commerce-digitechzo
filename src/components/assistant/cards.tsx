@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import type { AssistantCard } from "@/lib/assistant-types";
 import { Icon } from "@/components/icons";
 import { cx } from "@/components/ui";

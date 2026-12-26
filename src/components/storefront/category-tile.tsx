@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import type { PublicCategory, PublicProductCard } from "@/server/modules/storefront";
 import { SfImage, type SfImageData } from "./parts";
 import { ProductArt } from "./product-art";
