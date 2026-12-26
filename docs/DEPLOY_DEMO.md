@@ -1,6 +1,6 @@
 # Demo deploy checklist (Vercel + external Postgres)
 
-Status: **deployed as a demo** at https://commerce-digitechzo.vercel.app (Vercel Hobby + Neon Free, founder-created database). Current version: commit `6783d8e`, deployed 2026-12-25 (deployment `dpl_5CHR2gmzySZ1r1FRBQZe4ub1f5ok`). Vercel Authentication is ON.
+Status: **deployed as a demo** at https://commerce-digitechzo.vercel.app (Vercel Hobby + Neon Free, founder-created database). Current version: commit `90f0d63`, deployed 2026-12-26 (deployment `dpl_5MWwL4qZakJDYh43pSHaotx8krF3`). Vercel Authentication is ON.
 
 Verified on the live host: `/api/health` ok with database ok (start-up migrations ran), `/login` and `/signup` render the new version, no runtime errors. The upgrade was rehearsed first on a throwaway PostgreSQL holding data made by the old version (`a99146b`): the old account signed in, its store pages opened, a new sign-up worked.
 NOT VERIFIED on the live host: submitting sign-up, creating a store, checkout, photo upload, mobile view, speed (functions in iad1).
