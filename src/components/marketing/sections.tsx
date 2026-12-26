@@ -206,16 +206,18 @@ export function FeatureGrid({ items, headingLevel = "h3" }: { items: FeatureItem
             className={cx(
               industries ? industryHue(it.title) : tileHue(i),
               span,
-              "reveal group/tile relative flex min-h-64 flex-col overflow-hidden rounded-[var(--radius-panel)] bg-hue-soft p-6 transition-transform duration-300 ease-spring hover:-translate-y-1",
+              "reveal group/tile relative isolate flex min-h-64 flex-col overflow-hidden rounded-[var(--radius-panel)] bg-hue-soft p-6",
+              // Only a card that goes somewhere lifts; its link then covers the whole card.
+              it.href && it.linkLabel && "transition-transform duration-300 ease-spring hover:-translate-y-1",
             )}
           >
-            <span aria-hidden="true" className="absolute -bottom-16 -right-12 h-52 w-52 rounded-full bg-hue opacity-25 transition-transform duration-500 ease-spring group-hover/tile:scale-125" />
-            <div className="relative">
+            <span aria-hidden="true" className="absolute -bottom-16 -right-12 -z-10 h-52 w-52 rounded-full bg-hue opacity-25 transition-transform duration-500 ease-spring group-hover/tile:scale-125" />
+            <div>
               {it.status ? <StatusChip status={it.status} className="mb-3" /> : null}
               <H className={cx("font-bold leading-tight tracking-[-0.02em] text-navy-900", wide ? "text-2xl sm:text-[1.75rem]" : "text-xl")}>{it.title}</H>
               <p className={cx("mt-2 text-[0.9375rem] leading-6 text-graphite-700", wide && "lg:max-w-[60%]")}>{it.body}</p>
               {it.href && it.linkLabel ? (
-                <Link href={it.href} aria-label={`${it.linkLabel}: ${it.title}`} className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-hue-ink underline-offset-4 hover:underline">
+                <Link href={it.href} aria-label={`${it.linkLabel}: ${it.title}`} className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-hue-ink underline-offset-4 after:absolute after:inset-0 after:z-10 after:content-[''] hover:underline">
                   {it.linkLabel}
                   <Icon name="next" size="sm" className="transition-transform duration-200 group-hover/tile:translate-x-1" />
                 </Link>

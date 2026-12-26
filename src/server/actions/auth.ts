@@ -10,6 +10,7 @@ import { logger } from "@/server/logging";
 import { DomainError } from "@/server/modules/errors";
 import { authLimiters, clientIp } from "@/server/security/rate-limit";
 import { clearSessionCookie, readSessionToken, setSessionCookie } from "@/server/auth/session";
+import { parseStartPath, startDestination } from "@/lib/start-path";
 import { formValues, toFormState, type FormState } from "./result";
 
 /**
@@ -50,7 +51,7 @@ export async function signUpAction(_prev: FormState, fd: FormData): Promise<Form
   } catch (e) {
     return toFormState(e, values);
   }
-  redirect("/app/onboarding");
+  redirect(startDestination(parseStartPath(fd.get("path")), "/app/onboarding"));
 }
 
 export async function signInAction(_prev: FormState, fd: FormData): Promise<FormState> {
@@ -66,7 +67,7 @@ export async function signInAction(_prev: FormState, fd: FormData): Promise<Form
   } catch (e) {
     return toFormState(e, values);
   }
-  redirect("/app");
+  redirect(startDestination(parseStartPath(fd.get("path")), "/app"));
 }
 
 export async function signOutAction(): Promise<void> {

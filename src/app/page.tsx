@@ -22,9 +22,10 @@ const availability: Record<Availability, { label: string; tone: "success" | "inf
 };
 
 /** Only what is implemented and tested is "Available" (same facts as content/marketing/status.ts). Everything else says so. */
-const capabilities: { title: string; body: string; scene: SceneName; span: string; wide?: boolean; state: Availability; note?: string }[] = [
+const capabilities: { title: string; href: string; body: string; scene: SceneName; span: string; wide?: boolean; state: Availability; note?: string }[] = [
   {
     title: "Store and catalogue",
+    href: "/create-store",
     body: "Products with photos, variants, stock levels, categories, a homepage designer, a blog and an industry template.",
     scene: "products",
     span: "lg:col-span-4",
@@ -33,6 +34,7 @@ const capabilities: { title: string; body: string; scene: SceneName; span: strin
   },
   {
     title: "Online orders and counter bills",
+    href: "/operations",
     body: "Cash on delivery checkout, counter billing, coupons, delivery zones, invoices and returns.",
     scene: "orders",
     span: "lg:col-span-2",
@@ -41,6 +43,7 @@ const capabilities: { title: string; body: string; scene: SceneName; span: strin
   },
   {
     title: "Connect an existing website",
+    href: "/connect-store",
     body: "Keep your custom website. Send events with a key that is shown once; the store shows Connected only after a real event arrives.",
     scene: "connect",
     span: "lg:col-span-2",
@@ -49,6 +52,7 @@ const capabilities: { title: string; body: string; scene: SceneName; span: strin
   },
   {
     title: "Search settings and domains",
+    href: "/features",
     body: "Set page titles and descriptions, publish a sitemap, and add your own domain with DNS checks.",
     scene: "globe",
     span: "lg:col-span-4",
@@ -58,6 +62,7 @@ const capabilities: { title: string; body: string; scene: SceneName; span: strin
   },
   {
     title: "Intelligent automation",
+    href: "/roadmap",
     body: "Trigger, condition, delay and action rules that are consent-aware and traceable.",
     scene: "delivery",
     span: "lg:col-span-3",
@@ -66,6 +71,7 @@ const capabilities: { title: string; body: string; scene: SceneName; span: strin
   },
   {
     title: "Commerce intelligence",
+    href: "/operations",
     body: "A dashboard and reports built from saved orders only, with CSV download.",
     scene: "money",
     span: "lg:col-span-3",
@@ -73,6 +79,9 @@ const capabilities: { title: string; body: string; scene: SceneName; span: strin
     note: "Forecasts are planned.",
   },
 ];
+
+/** Makes the whole card clickable through its title link (the card is `relative`). */
+const stretched = "after:absolute after:inset-0 after:z-10 after:rounded-[inherit] after:content-['']";
 
 /** The two journeys carry equal weight: same size, same structure, their own hue. */
 const worlds: {
@@ -243,13 +252,15 @@ export default function Home() {
                 className={cx(
                   tileHue(i),
                   c.span,
-                  "reveal group/tile relative flex min-h-80 flex-col overflow-hidden rounded-[2.25rem] bg-white p-6 shadow-e2 transition-transform duration-300 ease-spring hover:-translate-y-1.5 sm:p-7",
+                  "reveal group/tile relative isolate flex min-h-80 flex-col overflow-hidden rounded-[2.25rem] bg-white p-6 shadow-e2 transition-transform duration-300 ease-spring hover:-translate-y-1.5 sm:p-7",
                 )}
               >
-                <span aria-hidden="true" className={cx("absolute rounded-full bg-hue transition-transform duration-500 ease-spring group-hover/tile:scale-110", c.wide ? "-bottom-28 -right-14 h-60 w-60 lg:-bottom-32 lg:-right-16 lg:h-[26rem] lg:w-[26rem]" : "-bottom-28 -right-14 h-60 w-60")} />
-                <div className={cx("relative", c.wide && "lg:max-w-[52%]")}>
+                <span aria-hidden="true" className={cx("absolute -z-10 rounded-full bg-hue transition-transform duration-500 ease-spring group-hover/tile:scale-110", c.wide ? "-bottom-28 -right-14 h-60 w-60 lg:-bottom-32 lg:-right-16 lg:h-[26rem] lg:w-[26rem]" : "-bottom-28 -right-14 h-60 w-60")} />
+                <div className={cx(c.wide && "lg:max-w-[52%]")}>
                   <Badge tone={availability[c.state].tone}>{availability[c.state].label}</Badge>
-                  <h3 className={cx("mt-3 font-bold leading-[1.05] tracking-[-0.03em] text-navy-900", c.wide ? "text-[1.75rem] sm:text-4xl" : "text-[1.625rem]")}>{c.title}</h3>
+                  <h3 className={cx("mt-3 font-bold leading-[1.05] tracking-[-0.03em] text-navy-900", c.wide ? "text-[1.75rem] sm:text-4xl" : "text-[1.625rem]")}>
+                    <Link href={c.href} className={stretched}>{c.title}</Link>
+                  </h3>
                   <p className="mt-2 text-[0.9375rem] leading-6 text-graphite-700">{c.body}</p>
                   {c.note && <p className="mt-2 text-[0.8125rem] font-medium leading-5 text-graphite-600">{c.note}</p>}
                 </div>
@@ -297,11 +308,11 @@ export default function Home() {
             <p className="mt-5 max-w-xl text-lg leading-8 text-graphite-700">{industries.hero.note}</p>
             <ul className="mt-10 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-6">
               {templates.items.map((it) => (
-                <li key={it.title} className={cx(industryHue(it.title), "reveal flex flex-col items-center rounded-[1.75rem] bg-white px-3 pb-5 pt-3 text-center shadow-e1 transition-transform duration-300 ease-spring hover:-translate-y-1.5 hover:rotate-1")}>
+                <li key={it.title} className={cx(industryHue(it.title), "reveal relative flex flex-col items-center rounded-[1.75rem] bg-white px-3 pb-5 pt-3 text-center shadow-e1 transition-transform duration-300 ease-spring hover:-translate-y-1.5 hover:rotate-1")}>
                   <span className="flex w-full items-center justify-center rounded-[1.35rem] bg-hue-soft py-4">
                     <IndustryArt name={it.title} className="h-20 sm:h-24" />
                   </span>
-                  <span className="mb-3 mt-3 text-[0.9375rem] font-bold leading-5 text-navy-900">{it.title}</span>
+                  <Link href={it.href ?? "/industries"} className={cx(stretched, "mb-3 mt-3 text-[0.9375rem] font-bold leading-5 text-navy-900")}>{it.title}</Link>
                   {it.status && <StatusChip status={it.status} className="mt-auto" />}
                 </li>
               ))}

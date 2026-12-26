@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "./schema";
@@ -15,6 +15,15 @@ function acceptDates(client: { options: { serializers: Record<number, unknown> }
 export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 
 const migrationsFolder = path.join(process.cwd(), "drizzle");
+
+/** Longest a starting process waits for another one that is migrating; it then fails and the next request tries again. */
+const LOCK_WAIT = "20s";
+
+/** Time stamp of the newest migration shipped with this build (the value drizzle records when it applies one). */
+function newestMigration(): number {
+  const journal = JSON.parse(readFileSync(path.join(migrationsFolder, "meta", "_journal.json"), "utf8")) as { entries: { when: number }[] };
+  return Math.max(...journal.entries.map((e) => e.when));
+}
 
 export interface CreateDbOptions {
   /** postgres:// connection string. When absent, an embedded PGlite database is used. */
@@ -38,6 +47,12 @@ export async function createDb(opts: CreateDbOptions = {}): Promise<Db> {
     const client = postgres(opts.databaseUrl, { max: 5, idle_timeout: 30, prepare: false });
     const db = drizzle(client, { schema });
     acceptDates(client);
+    // Hosted functions start often: one cheap read replaces the lock and the migration run when nothing is pending.
+    const applied = await client`select max(created_at)::text as at from drizzle.__drizzle_migrations`.then(
+      (rows) => Number(rows[0]?.at ?? 0),
+      () => 0, // no table yet (new database) or no answer: take the full path, which reports real errors
+    );
+    if (applied >= newestMigration()) return db as unknown as Db;
     // Migrations use a direct connection when one is given (a pooler can drop session state between statements).
     const separate = Boolean(opts.migrationUrl && opts.migrationUrl !== opts.databaseUrl);
     const mClient = separate ? postgres(opts.migrationUrl!, { max: 2, idle_timeout: 5, prepare: false }) : client;
@@ -47,11 +62,13 @@ export async function createDb(opts: CreateDbOptions = {}): Promise<Db> {
     let lock: Awaited<ReturnType<typeof mClient.reserve>> | null = null;
     try {
       lock = await mClient.reserve();
+      await lock`select set_config('lock_timeout', ${LOCK_WAIT}, false)`;
       await lock`select pg_advisory_lock(727274001)`;
       await migrate(mDb, { migrationsFolder });
     } finally {
       if (lock) {
         await lock`select pg_advisory_unlock(727274001)`.catch(() => undefined);
+        await lock`select set_config('lock_timeout', '0', false)`.catch(() => undefined);
         lock.release();
       }
       if (separate) await mClient.end({ timeout: 5 }).catch(() => undefined);

@@ -5,7 +5,7 @@
   "description": "DigiTechzo Commerce — Commerce, Connected.",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": "22.x"
   },
   "scripts": {
     "dev": "next dev",

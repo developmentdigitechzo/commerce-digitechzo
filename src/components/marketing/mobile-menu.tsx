@@ -27,8 +27,17 @@ export function MobileMenu() {
         el.querySelector("summary")?.focus();
       }
     };
+    // Close on the tap itself: on a slow connection, or when the link is the page already open, the path does not change.
+    const onLink = (e: MouseEvent) => {
+      if ((e.target as Element).closest("a[href]") && ref.current) ref.current.open = false;
+    };
+    const el = ref.current;
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    el?.addEventListener("click", onLink);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      el?.removeEventListener("click", onLink);
+    };
   }, []);
 
   const item = "flex min-h-12 items-center justify-between rounded-2xl px-4 text-xl font-bold tracking-[-0.02em] text-navy-900 transition-transform duration-200 ease-spring hover:bg-hue-soft active:scale-[0.97] aria-[current=page]:bg-hue-soft aria-[current=page]:text-hue-ink";

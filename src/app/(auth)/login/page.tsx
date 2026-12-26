@@ -2,14 +2,16 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/server/auth/session";
 import { Alert, Card } from "@/components/ui";
+import { parseStartPath, startDestination, withStartPath } from "@/lib/start-path";
 import { LoginForm } from "./login-form";
 
 export const metadata = { title: "Sign in" };
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ reason?: string }> }) {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ reason?: string; path?: string | string[] }> }) {
+  const { reason, path: rawPath } = await searchParams;
+  const path = parseStartPath(rawPath);
   const session = await getSession();
-  if (session?.context) redirect("/app");
-  const { reason } = await searchParams;
+  if (session?.context) redirect(startDestination(path, "/app"));
   return (
     <Card className="p-6 sm:p-8">
       <h1 className="text-title-lg text-navy-900">Sign in</h1>
@@ -25,7 +27,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         </div>
       )}
       <div className="mt-6">
-        <LoginForm />
+        <LoginForm path={path} />
       </div>
       <p className="mt-4 text-center text-sm">
         <Link href="/forgot-password" className="inline-flex min-h-11 items-center font-medium text-accent-700 hover:underline">
@@ -34,7 +36,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       </p>
       <p className="mt-4 border-t border-graphite-200 pt-5 text-center text-sm text-graphite-600">
         New to DigiTechzo Commerce?{" "}
-        <Link href="/signup" className="font-medium text-accent-700 hover:underline">
+        <Link href={withStartPath("/signup", path)} className="font-medium text-accent-700 hover:underline">
           Create an account
         </Link>
       </p>
