@@ -6,6 +6,7 @@ import { requireSession, readSessionToken, setSessionCookie } from "@/server/aut
 import { getDb } from "@/server/db/client";
 import { signOut } from "@/server/modules/accounts";
 import { issueEmailVerification, requestPasswordReset, resetPassword, verifyEmail } from "@/server/modules/account-recovery";
+import { logger } from "@/server/logging";
 import { kickEmailOutbox } from "@/server/modules/email-outbox";
 import { DomainError } from "@/server/modules/errors";
 import { acceptInvitationAsNewUser, acceptInvitationAsSignedInUser, acceptInvitationWithPassword, type AcceptedInvitation } from "@/server/modules/team";
@@ -103,7 +104,16 @@ export async function acceptInviteNewAction(_prev: FormState, fd: FormData): Pro
   try {
     const token = String(fd.get("token") ?? "");
     await inviteThrottle(token);
-    await startSession(await acceptInvitationAsNewUser(await getDb(), token, { name: values.name!, password: String(fd.get("password") ?? "") }));
+    const db = await getDb();
+    const joined = await acceptInvitationAsNewUser(db, token, { name: values.name!, password: String(fd.get("password") ?? "") });
+    await startSession(joined);
+    // Never blocks joining: if this fails the banner offers "Send again".
+    try {
+      await issueEmailVerification(db, joined.userId);
+      await kickEmailOutbox(db);
+    } catch (e) {
+      logger.warn("could not queue the verification email after an invitation", { error: e });
+    }
   } catch (e) {
     return toFormState(e, values);
   }

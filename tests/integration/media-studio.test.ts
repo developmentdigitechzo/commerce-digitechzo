@@ -23,7 +23,7 @@ import { IMAGE_RESERVE_UNITS, reserveImageUse } from "@/server/ai/image-usage";
 import { setAiLimits } from "@/server/ai/service";
 import { getStudioJob, getStudioOptions, retryStudioJob, runNextStudioItem, runStudioJob, startStudioJob } from "@/server/modules/studio";
 import { draftProductCopy } from "@/server/modules/product-copy";
-import { completeStudioDraft, createStudioDraft, discardStudioDraft, getStudioDraft, saveSizeGuide, saveStudioDraft } from "@/server/modules/product-studio";
+import { completeStudioDraft, createStudioDraft, listOpenStudioDrafts, discardStudioDraft, getStudioDraft, saveSizeGuide, saveStudioDraft } from "@/server/modules/product-studio";
 import { TRY_ON_RESULT_LABEL, getAiFeaturesOverview, isTryOnLive, runTryOn, setAiFeature } from "@/server/modules/ai-features";
 import { TRY_ON_KEY } from "@/server/modules/industry-ai";
 import { getTenantUsage } from "@/server/modules/usage-limits";
@@ -644,13 +644,14 @@ describe("AI features and virtual try-on", () => {
 });
 
 describe("blank product drafts do not pile up", () => {
-  it("reuses this person's old or limit-blocking blank draft, never one with content or someone else's", async () => {
+  it("reuses this person's old or limit-blocking blank draft, never one with content or one just taken by another tab", async () => {
     const { ctx, store } = await setup("blank");
     const a = await createStudioDraft(db, ctx, store.id);
     const b = await createStudioDraft(db, ctx, store.id);
     expect(b.id).not.toBe(a.id); // fresh: another tab may be using it
     await db.update(productStudioDrafts).set({ updatedAt: new Date(Date.now() - 3_600_000) }).where(eq(productStudioDrafts.id, a.id));
     expect((await createStudioDraft(db, ctx, store.id)).id).toBe(a.id);
+    expect((await createStudioDraft(db, ctx, store.id)).id).not.toBe(a.id); // a second tab right after
     await saveStudioDraft(db, ctx, store.id, a.id, { name: "Kurta" });
     await db.update(productStudioDrafts).set({ updatedAt: new Date(Date.now() - 3_600_000) }).where(eq(productStudioDrafts.id, a.id));
     expect((await createStudioDraft(db, ctx, store.id)).id).not.toBe(a.id);
@@ -658,6 +659,7 @@ describe("blank product drafts do not pile up", () => {
     const open = await db.select().from(productStudioDrafts).where(and(eq(productStudioDrafts.storeId, store.id), eq(productStudioDrafts.status, "open")));
     expect(open.length).toBeLessThanOrEqual(20);
     for (const d of open) await saveStudioDraft(db, ctx, store.id, d.id, { name: `P ${d.id.slice(0, 4)}` });
-    if (open.length === 20) await expect(createStudioDraft(db, ctx, store.id)).rejects.toMatchObject({ code: "limit_reached" });
+    while ((await listOpenStudioDrafts(db, ctx, store.id)).length < 20) await saveStudioDraft(db, ctx, store.id, (await createStudioDraft(db, ctx, store.id)).id, { name: "Full" });
+    await expect(createStudioDraft(db, ctx, store.id)).rejects.toMatchObject({ code: "limit_reached" });
   });
 });

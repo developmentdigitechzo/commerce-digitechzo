@@ -98,7 +98,15 @@ export async function createStudioDraft(db: Db, ctx: TenantContext, storeId: str
   // A visit that ended before the first photo leaves a blank draft: use this person's old ones again instead of piling
   // them up. Fresh ones are left alone (another tab may be working in one) unless the limit is reached.
   const blank = open.find((d) => d.createdBy === ctx.userId && isBlankDraft(d.data) && (open.length >= MAX_OPEN_DRAFTS || Date.now() - d.updatedAt.getTime() > BLANK_REUSE_MS));
-  if (blank) return toView(blank);
+  if (blank) {
+    // Taken by touching it: a second tab opening at the same moment, or right after, does not get the same draft.
+    const [mine] = await db
+      .update(productStudioDrafts)
+      .set({ updatedAt: new Date() })
+      .where(and(eq(productStudioDrafts.tenantId, ctx.tenantId), eq(productStudioDrafts.storeId, store.id), eq(productStudioDrafts.id, blank.id), eq(productStudioDrafts.status, "open"), sql`date_trunc('milliseconds', ${productStudioDrafts.updatedAt}) = ${blank.updatedAt.toISOString()}::timestamptz`))
+      .returning();
+    if (mine) return toView(mine);
+  }
   if (open.length >= MAX_OPEN_DRAFTS) throw new DomainError("limit_reached", `You have ${MAX_OPEN_DRAFTS} unfinished product drafts. Finish or discard one first.`);
   const [row] = await db.insert(productStudioDrafts).values({ tenantId: ctx.tenantId, storeId: store.id, createdBy: ctx.userId, data: studioDraftData.parse({}) }).returning();
   return toView(row!);

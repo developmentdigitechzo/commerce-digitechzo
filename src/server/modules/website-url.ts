@@ -9,6 +9,6 @@ export function parseSiteUrl(value: string): URL | null {
   if (!URL.canParse(value)) return null;
   const u = new URL(value);
   if (u.username || u.password) return null;
-  if (u.hostname === "localhost" || (process.env.NODE_ENV !== "production" && u.hostname === "127.0.0.1")) return u;
+  if (u.hostname === "localhost" || u.hostname === "127.0.0.1") return u;
   return /^(?:[a-z0-9_](?:[a-z0-9_-]*[a-z0-9_])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]+)$/.test(u.hostname) ? u : null;
 }

@@ -17,7 +17,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { productStatusMeta, stockLevel, stockLevelMeta } from "@/lib/catalogue-status";
 import { formatDateTime } from "@/lib/format";
 import { formatMinor } from "@/lib/money";
-import { listOpenStudioDrafts } from "@/server/modules/product-studio";
+import { MAX_OPEN_DRAFTS, listOpenStudioDrafts } from "@/server/modules/product-studio";
 import { CategoryForm } from "./category-form";
 
 export const metadata = { title: "Products" };
@@ -131,7 +131,7 @@ export default async function ProductsPage({
         }
       />
       <div className="hue-marigold">
-        {one(sp.drafts) === "full" && (
+        {one(sp.drafts) === "full" && drafts.length >= MAX_OPEN_DRAFTS && (
           <div className="mb-4"><Alert tone="warning" title="Too many unfinished products">Finish or discard one below, then add a new product with a photo.</Alert></div>
         )}
         {drafts.length > 0 && (

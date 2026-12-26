@@ -166,14 +166,17 @@ function priceIn(t: string): string | undefined {
   return undefined;
 }
 
-/** "-50", "₹-50", "Rs.-50", "minus 50". The minus touches the amount: in "Kurta price - 500" the dash only separates. */
-const isNegative = (t: string) => /(?:^|[\s₹$€£]|rs\.?)[-−][₹$€£]?\d|(?<![a-z])(?:minus|negative)\s+[₹$€£]?\s*\d/.test(t);
+/** "-50", "to - 50", "-Rs 50", "₹-50", "minus 50". In "Kurta price - 500" the dash only separates, and "Trousers-32" is a name. */
+const CUR = "(?:[₹$€£]|(?<![a-z])(?:rs\\.?|inr))";
+const NEGATIVE = new RegExp(`(?:^|\\s)[-−](?:${CUR}\\s*)?\\d|(?<![a-z])(?:to|at)\\s+[-−]\\s*(?:${CUR}\\s*)?\\d|${CUR}\\s*[-−]\\s*\\d|(?<![a-z])(?:minus|negative)\\s+(?:${CUR}\\s*)?\\d`);
+const isNegative = (t: string) => NEGATIVE.test(t);
 
 /** Words before "product" that describe the request, not the thing: "add my first product Blue Kurta". */
-const LEAD = "(?:my|our|the|an?|first|1st|second|another|one|more|some|brand|new|next|test|en|mudhal|mudhalla|முதல்|முதலாவது)";
+const LEAD = "(?:my|our|the|an?|first|1st|second|another|one|more|some|brand|new|next|en|mudhal|mudhalla|முதல்|முதலாவது)";
 function withoutLead(m: Masked): Masked {
-  const lead = new RegExp(`(?<![\\p{L}\\p{M}])(?:${LEAD}\\s+)+(?=${L.product.source})`, "iu");
-  return { ...m, raw: m.raw.replace(lead, "").replace(/\s(?:to|in|into)\s+(?:my|the|our)\s+(?:store|shop|catalogue|catalog)\b/i, "") };
+  // Only right after "add" or at the start: "Classic One" in "add Classic One product" is a name.
+  const lead = new RegExp(`(^|${L.add.source})(\\s*)(?:${LEAD}\\s+)+(?=${L.product.source})`, "iu");
+  return { ...m, raw: m.raw.replace(lead, "$1$2").replace(/\s(?:to|in|into)\s+(?:my|the|our)\s+(?:store|shop|catalogue|catalog)\b/i, "") };
 }
 
 /** The number that is a stock quantity. A number already used as the price is never the stock. */

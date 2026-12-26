@@ -171,6 +171,11 @@ export function AssistantChat({ variant = "page", autoFocus = false, initialProm
         const kept = prev.filter((m) => m.id !== replaceLocalId && !res.messages.some((n) => n.id === m.id));
         return [...kept, ...res.messages];
       });
+      if (res.createdStoreId) {
+        // The next step ("add your first product") belongs to the new store, so the screen moves there too.
+        storeRef.current = res.createdStoreId;
+        if (variant === "panel") router.push(`/app/stores/${res.createdStoreId}`);
+      }
       const last = res.messages.at(-1);
       if (last?.role === "assistant") {
         if (prefsRef.current.readAloud) speak(last.text, prefsRef.current.lang);
@@ -178,7 +183,7 @@ export function AssistantChat({ variant = "page", autoFocus = false, initialProm
         if (last.status === "done" && last.steps?.length) router.refresh();
       }
     },
-    [router],
+    [router, variant],
   );
 
   const send = useCallback(

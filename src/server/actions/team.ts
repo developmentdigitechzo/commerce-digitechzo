@@ -1,5 +1,6 @@
 "use server";
 
+import { emailDeliveryState } from "@/server/email/provider";
 import { revalidatePath } from "next/cache";
 import { requireContext } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
@@ -27,7 +28,7 @@ export async function inviteAction(_prev: FormState, fd: FormData): Promise<Form
     revalidatePath("/app/team");
     return {
       ok: true,
-      message: `Invitation saved for ${inv.email} as ${ROLE_LABELS[inv.role]}. See its email status in the pending list below.`,
+      message: `Invitation saved for ${inv.email} as ${ROLE_LABELS[inv.role]}. ${emailDeliveryState() === "not_configured" ? "No email is sent: copy the link and share it yourself." : "See its email status in the pending list below."}`,
       data: { link: inv.acceptUrl, email: inv.email },
     };
   } catch (e) {

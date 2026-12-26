@@ -66,6 +66,8 @@ export interface AssistantMessageView {
 export interface AssistantTurnResponse {
   conversationId: string;
   messages: AssistantMessageView[];
+  /** A store this turn created: the next message is about it. */
+  createdStoreId?: string;
 }
 
 export interface AssistantHistoryResponse {

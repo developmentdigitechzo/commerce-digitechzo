@@ -115,13 +115,17 @@ export async function POST(req: Request) {
   try {
     const db = await getDb();
     const { sessionId } = session;
+    let createdStoreId: string | undefined;
     const res = await runTurn(
       db,
       session.context,
-      { activeStoreId: await storeForTurn(db, session.context, parsed.data.storeId, session.activeStoreId), onStoreCreated: (storeId) => setActiveStore(db, sessionId, storeId) },
+      { activeStoreId: await storeForTurn(db, session.context, parsed.data.storeId, session.activeStoreId), onStoreCreated: async (storeId) => {
+        createdStoreId = storeId;
+        await setActiveStore(db, sessionId, storeId);
+      } },
       { conversationId: parsed.data.conversationId ?? null, text: parsed.data.text, clientMessageId: parsed.data.clientMessageId, confirm: parsed.data.confirm },
     );
-    return json(res);
+    return json({ ...res, createdStoreId });
   } catch (e) {
     return fail(e, "turn");
   }

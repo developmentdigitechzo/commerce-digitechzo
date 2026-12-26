@@ -109,6 +109,18 @@ test("two tabs: the assistant works on the store shown in its own tab, and every
   await expect(page.getByTestId("msg-assistant").last()).toContainText("Alpha Shop");
   const foreign = await page.evaluate(async () => (await fetch("/api/app/assistant", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "add product X price 5", storeId: crypto.randomUUID() }) })).status);
   expect(foreign).toBe(404);
+  if (isMobile) return;
+  // A store made in the side panel is the one the next message is about.
+  await page.goto(alpha);
+  await page.getByTestId("assistant-launcher").click();
+  await expect(page.getByTestId("assistant-store")).toContainText("Alpha Shop");
+  await page.getByTestId("assistant-input").fill('create a store called "Gamma Shop"');
+  await page.getByTestId("assistant-send").click();
+  await expect(page.getByTestId("msg-assistant").last()).toContainText("country");
+  await page.getByTestId("assistant-input").fill("India");
+  await page.getByTestId("assistant-send").click();
+  await expect(page.getByTestId("assistant-store")).toContainText("Gamma Shop");
+  await expect(page).not.toHaveURL(alpha);
 });
 
 test("a tab left on the earlier workspace is stopped after a switch", async ({ page, context }) => {
@@ -117,6 +129,8 @@ test("a tab left on the earlier workspace is stopped after a switch", async ({ p
   const other = await context.newPage();
   await other.goto("/pricing"); // a public page: an app page would write its own workspace
   await other.evaluate(() => localStorage.setItem("dtz_workspace", crypto.randomUUID())); // what the other tab writes when it opens another workspace
+  await expect(page.getByTestId("workspace-guard")).toBeVisible();
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Escape"); // cannot be waved away
   await expect(page.getByTestId("workspace-guard")).toBeVisible();
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page).toHaveURL(/\/app(\/onboarding)?$/);

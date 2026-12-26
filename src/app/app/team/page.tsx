@@ -37,7 +37,7 @@ export default async function TeamPage() {
       {delivery === "not_configured" && (
         <div className="mb-4">
           <Alert tone="warning" title="Email sending is not connected yet">
-            Invitation emails stay queued and nobody receives them. After you invite someone, copy the link shown once and send it yourself.
+            No invitation email is sent. After you invite someone, copy the link shown once and send it yourself.
           </Alert>
         </div>
       )}

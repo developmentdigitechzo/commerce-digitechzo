@@ -135,6 +135,7 @@ async function createReturn(db: Db, order: Order, input: ReturnInput, by: { acto
       return prior;
     }
     if (by.enforceWindow) {
+      if (locked.paymentStatus === "refunded") throw new DomainError("conflict", "This order was fully refunded.");
       const [s] = await t.select({ days: storeCommerceSettings.returnWindowDays }).from(storeCommerceSettings).where(and(eq(storeCommerceSettings.tenantId, scope.tenantId), eq(storeCommerceSettings.storeId, scope.storeId))).limit(1);
       const w = returnWindow(locked, s?.days ?? null, new Date());
       if (!w.open) throw new DomainError("conflict", w.reason ?? "A return cannot be requested for this order.");

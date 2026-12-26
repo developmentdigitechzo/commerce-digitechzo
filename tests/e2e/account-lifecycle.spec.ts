@@ -120,8 +120,8 @@ test("verification banner, invite, accept, limited member view, role change and 
   await mem.page.getByRole("button", { name: "Create account and join" }).click();
   await expect(mem.page).toHaveURL(/\/app$|\/app\/onboarding$/);
   await expect(mem.page.getByTestId("workspace-name")).toHaveText("Aurora Retail");
-  // Their address came from the invitation link, so no "unverified" banner.
-  await expect(mem.page.getByTestId("verify-banner")).toHaveCount(0);
+  // The inviter was shown the same link, so joining does not confirm the address.
+  await expect(mem.page.getByTestId("verify-banner")).toBeVisible();
 
   // Limited UI: no Team link, and the Team page says why.
   await openNavIfMobile(mem.page);

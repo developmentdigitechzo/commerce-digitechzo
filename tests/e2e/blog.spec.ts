@@ -157,7 +157,7 @@ test.describe.serial("blog: write, preview, publish, read, unpublish", () => {
     await shopper.getByRole("link", { name: "Caring for handloom scarves", exact: true }).click();
     await expect(shopper.getByRole("heading", { level: 1 })).toHaveText("Caring for handloom scarves");
     await expect(shopper.getByTestId("preview-banner")).toHaveCount(0);
-    expect(await shopper.title()).toBe("Scarf care guide | Lotus Goods");
+    await expect(shopper).toHaveTitle("Scarf care guide | Lotus Goods");
     await expect(shopper.locator('meta[name="description"]')).toHaveAttribute("content", "How to wash and store handloom scarves.");
     await expect(shopper.locator('link[rel="canonical"]')).toHaveAttribute("href", new RegExp(`/blog/${postSlug}$`));
     await expect(shopper.locator('meta[property="og:type"]')).toHaveAttribute("content", "article");

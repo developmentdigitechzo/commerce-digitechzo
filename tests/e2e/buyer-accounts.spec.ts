@@ -209,6 +209,27 @@ test.describe.serial("shopper account: sign up, confirm, order, wishlist, review
     await expect(page.getByTestId("product-card")).toHaveCount(1);
   });
 
+  test("a heart tapped before signing in is saved on return, and a later removal stays removed", async ({ browser }, testInfo) => {
+    const u = testInfo.project.use;
+    const fresh = await browser.newContext({ baseURL: u.baseURL, viewport: u.viewport ?? undefined, isMobile: u.isMobile, hasTouch: u.hasTouch });
+    const p = await fresh.newPage();
+    await p.goto(`${shop}/products/brass-lamp`);
+    await expect(p.getByTestId("wishlist-toggle")).toBeEnabled();
+    await p.waitForLoadState("networkidle");
+    await p.getByTestId("wishlist-toggle").click();
+    await expect(p).toHaveURL(/\/account\/login/);
+    await p.getByLabel("Email").fill(email);
+    await p.getByLabel("Password").fill(PW);
+    await p.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(p).toHaveURL(/\/products\/brass-lamp$/);
+    await expect(p.getByTestId("wishlist-toggle")).toHaveAttribute("aria-pressed", "true");
+    await p.getByTestId("wishlist-toggle").click();
+    await expect(p.getByTestId("wishlist-toggle")).toHaveAttribute("aria-pressed", "false");
+    await p.goto(`${shop}/account/wishlist`);
+    await expect(p.getByTestId("product-card")).toHaveCount(1);
+    await fresh.close();
+  });
+
   test("saved address fills checkout; a signed-in COD order lands in order history", async ({}, testInfo) => {
     await page.goto(`${shop}/account/addresses`);
     await expect(page.getByTestId("account-empty")).toBeVisible();

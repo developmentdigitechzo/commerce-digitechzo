@@ -36,7 +36,14 @@ function ensureLoaded(slug: string) {
   if (s.state.loaded || s.loading) return;
   s.loading = true;
   void buyerWishlistStateAction({ slug })
-    .then((res) => publish(slug, res.ok ? { loaded: true, signedIn: res.data.signedIn, slugs: new Set(res.data.slugs) } : { ...EMPTY, loaded: true }))
+    .then(async (res) => {
+      if (!res.ok) return publish(slug, { ...EMPTY, loaded: true });
+      const slugs = new Set(res.data.slugs);
+      // Back from sign-in on the page whose heart was tapped: finish that save first.
+      const wish = res.data.signedIn ? takeWish(slug) : null;
+      if (wish && !slugs.has(wish) && (await buyerWishlistToggleAction({ slug, productSlug: wish, on: true }).catch(() => null))?.ok) slugs.add(wish);
+      publish(slug, { loaded: true, signedIn: res.data.signedIn, slugs });
+    })
     .catch(() => publish(slug, { ...EMPTY, loaded: true }))
     .finally(() => {
       s.loading = false;
@@ -68,6 +75,18 @@ function rememberWish(slug: string, productSlug: string) {
   }
 }
 
+/** Reads the remembered heart and forgets it, so it can only ever be used once. */
+function takeWish(slug: string): string | null {
+  try {
+    const raw = localStorage.getItem(wishKey(slug)) ?? "null";
+    localStorage.removeItem(wishKey(slug));
+    const w = JSON.parse(raw) as { p?: unknown; t?: unknown } | null;
+    return typeof w?.p === "string" && typeof w.t === "number" && Date.now() - w.t <= WISH_TTL_MS ? w.p : null;
+  } catch {
+    return null;
+  }
+}
+
 /** On the account pages (signed in): saves the product whose heart led to sign-in, once. */
 export function SavePendingWish({ slug }: { slug: string }) {
   const router = useRouter();
@@ -75,18 +94,9 @@ export function SavePendingWish({ slug }: { slug: string }) {
   useEffect(() => {
     if (ran.current) return;
     ran.current = true;
-    const read = (): { p?: unknown; t?: unknown } | null => {
-      try {
-        const raw = localStorage.getItem(wishKey(slug)) ?? "null";
-        localStorage.removeItem(wishKey(slug));
-        return JSON.parse(raw) as { p?: unknown; t?: unknown } | null;
-      } catch {
-        return null;
-      }
-    };
-    const wish = read();
-    if (typeof wish?.p !== "string" || typeof wish.t !== "number" || Date.now() - wish.t > WISH_TTL_MS) return;
-    void buyerWishlistToggleAction({ slug, productSlug: wish.p, on: true })
+    const wish = takeWish(slug);
+    if (!wish) return;
+    void buyerWishlistToggleAction({ slug, productSlug: wish, on: true })
       .then((r) => r.ok && router.refresh())
       .catch(() => undefined);
   }, [slug, router]);
@@ -111,6 +121,7 @@ export function WishlistToggle({ slug, productSlug, productName, loginHref, vari
     try {
       const res = await buyerWishlistToggleAction({ slug, productSlug, on: !on });
       if (res.ok) {
+        takeWish(slug); // what was just chosen by hand wins over an older tap
         const next = new Set(storeFor(slug).state.slugs);
         if (res.data.on) next.add(productSlug);
         else next.delete(productSlug);

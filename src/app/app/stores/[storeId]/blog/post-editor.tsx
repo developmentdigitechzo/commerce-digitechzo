@@ -54,8 +54,12 @@ export function PostEditor({
 }) {
   const [state, form, saves] = useKeptForm(savePostAction);
   // Read by the status panel, so an older saved text is not published by mistake.
-  const [editedAt, setEditedAt] = useState(-1);
-  const unsaved = editedAt === saves;
+  // Counts edits, so text typed while a save is still running stays "unsaved" after that save succeeds.
+  const [edits, setEdits] = useState(0);
+  const [sent, setSent] = useState(0);
+  const [saved, setSaved] = useState({ saves, edits: 0 });
+  if (saved.saves !== saves) setSaved({ saves, edits: sent });
+  const unsaved = edits !== saved.edits;
   const fe = state.fieldErrors ?? {};
   const [title, setTitle] = useState(initial.title);
   const [excerpt, setExcerpt] = useState(initial.excerpt);
@@ -66,7 +70,7 @@ export function PostEditor({
   const slug = initial.slug;
   const preview = buildSeoPreview({ title: seoTitle, description: seoDesc, url: `${publicUrlBase}/blog/${slug || "your-post"}`, fallbackTitle: title, fallbackDescription: excerpt });
   return (
-    <form {...form} onInput={() => setEditedAt(saves)} data-unsaved={unsaved || undefined} className="flex flex-col gap-5" noValidate data-testid="blog-form">
+    <form {...form} onSubmit={(e) => { setSent(edits); form.onSubmit(e); }} onInput={() => setEdits((n) => n + 1)} data-unsaved={unsaved || undefined} className="flex flex-col gap-5" noValidate data-testid="blog-form">
       <input type="hidden" name="storeId" value={storeId} />
       <input type="hidden" name="postId" value={postId ?? ""} />
 

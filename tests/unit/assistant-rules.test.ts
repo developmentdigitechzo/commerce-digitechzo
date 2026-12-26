@@ -230,12 +230,15 @@ describe("bug-hunt regressions", () => {
       expect(JSON.stringify(parseIntent(t)), t).not.toMatch(/"name":"/);
     }
     expect(JSON.stringify(parseIntent("add my first product Blue Kurta at 499"))).toContain('"name":"Blue Kurta"');
+    expect(JSON.stringify(parseIntent("add product Classic One item price 200"))).toContain("Classic One");
+    expect(JSON.stringify(parseIntent("add Classic One product at 500"))).toContain('"name":"Classic One"');
+    expect(JSON.stringify(parseIntent("add Test product price 100"))).toContain('"name":"Test"');
     expect(JSON.stringify(parseIntent("add product Next price 200"))).toContain('"name":"Next"');
     expect(JSON.stringify(parseIntent("add product called First price 200"))).toContain('"name":"First"');
   });
   it("a dash between name and price is not a minus sign", () => {
-    for (const t of ["Kurta price - 500", "change price of Kurta - 500"]) expect(JSON.stringify(parseIntent(t)), t).toMatch(/"price":"500"/);
-    for (const t of ["change price of Kurta to ₹-50", "change price of Kurta to Rs.-50", "change price of Kurta to minus 50", "add product Kurta price -50"]) {
+    for (const t of ["Kurta price - 500", "change price of Kurta - 500", "change price of Trousers-32 to 500", "add product Slippers-9 price 500"]) expect(JSON.stringify(parseIntent(t)), t).toMatch(/"price":"500"/);
+    for (const t of ["change price of Kurta to ₹-50", "change price of Kurta to Rs.-50", "change price of Kurta to minus 50", "change price of Kurta to - 50", "change price of Kurta to - ₹50", "change price of Kurta to -₹ 50", "change price of Kurta to -Rs 50", "add product Kurta price -50"]) {
       const turn = JSON.stringify(parseIntent(t));
       expect(turn, t).not.toMatch(/"price":"50"/);
       expect(turn, t).not.toMatch(/minus/);

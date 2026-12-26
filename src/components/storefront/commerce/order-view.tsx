@@ -115,6 +115,11 @@ export function OrderView({ ctx: base, orderNumber, token, signedIn = false, tim
           Your private order link is the best way back to your order. If you lost it, enter your order number and the email or phone number you used at checkout. This shows the status only, not your address.
         </p>
         {view.message && <p role="alert" className="mt-4 rounded-sf border border-sf-border bg-sf-surface px-4 py-3 text-sm text-sf-text" data-testid="lookup-error">{view.message}</p>}
+        {token && lost && (
+          <button type="button" onClick={() => void readToken()} className={`${sfOutline} mt-3`}>
+            Try again
+          </button>
+        )}
         <form onSubmit={onLookup} className="mt-6 flex flex-col gap-4" noValidate>
           <SfField label="Order number" name="orderNumber">
             <SfInput name="orderNumber" inputMode="numeric" maxLength={12} defaultValue={orderNumber} required />
