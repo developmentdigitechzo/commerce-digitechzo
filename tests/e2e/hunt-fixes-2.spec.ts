@@ -173,5 +173,7 @@ test.describe.serial("second bug hunt regressions", () => {
     await expect(page.getByText("The customer collects this order from the store.")).toBeVisible();
     await expect(page.getByText(/ready to collect/i).first()).toBeVisible();
     await expect(page.getByLabel("Carrier (optional)")).toHaveCount(0);
+    await page.getByRole("button", { name: "Mark as ready to collect" }).click();
+    await expect(page.getByText(/Order marked as ready to collect\. Invoice number/)).toBeVisible();
   });
 });

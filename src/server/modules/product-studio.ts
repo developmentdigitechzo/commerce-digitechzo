@@ -8,6 +8,7 @@
  */
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
+import { cut } from "@/lib/cut";
 import { parseMajorToMinor } from "@/lib/money";
 import type { Db } from "@/server/db/factory";
 import { mediaAssets, productExtras, productStudioDrafts, products, variants, type ProductExtras, type ProductStudioDraft, type SizeGuide, type Store } from "@/server/db/schema";
@@ -351,10 +352,10 @@ export async function completeStudioDraft(db: Db, ctx: TenantContext, storeId: s
     const alt = d.altText.trim();
     await attachProductImages(db, ctx, store.id, productId, d.selected.map((assetId) => ({ assetId, altText: alt })));
   }
-  const features = lines(d.features, 8).map((f) => f.slice(0, 160));
+  const features = lines(d.features, 8).map((f) => cut(f, 160));
   if (features.length || Object.values(d.attributes).some((v) => v.trim())) await saveProductExtras(db, ctx, store.id, productId, { attributes: d.attributes, features });
   if ((d.metaTitle.trim() || d.metaDescription.trim()) && can(ctx.role, "seo.manage")) {
-    await upsertSeoMeta(db, ctx, store.id, { entityType: "product", entityId: productId, metaTitle: d.metaTitle.trim().slice(0, 70), metaDescription: d.metaDescription.trim().slice(0, 170), robots: "index", ogTitle: "", ogDescription: "" });
+    await upsertSeoMeta(db, ctx, store.id, { entityType: "product", entityId: productId, metaTitle: cut(d.metaTitle.trim(), 70), metaDescription: cut(d.metaDescription.trim(), 170), robots: "index", ogTitle: "", ogDescription: "" });
   }
   if (d.status === "active") {
     const { updateProduct } = await import("./catalogue");

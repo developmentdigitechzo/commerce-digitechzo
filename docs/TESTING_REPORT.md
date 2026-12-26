@@ -1,6 +1,19 @@
 # Testing report
 
-Run on the final tree on 2026-12-25 (embedded PGlite database, no network, no live providers).
+## Latest run, 2026-12-26 (after the second full bug hunt)
+
+| Check | Real result |
+|---|---|
+| Typecheck, lint, production build | no errors |
+| `npx vitest run` | Test Files 79 passed, 5 skipped (84); Tests 1460 passed, 8 skipped (1468) |
+| Postgres-only suites | orders, worker, automation passed; orders rerun after the last fixes |
+| End to end, full run on commit `06755b1` | desktop 105 passed; phone 103 passed, 2 skipped; 0 failed |
+| End to end after the last five fixes | `hunt-fixes`, `hunt-fixes-2`, `commerce-essentials`, `catalogue` on both sizes: 38 passed |
+| Second full bug hunt | 20 bugs, all fixed with tests |
+| Fresh review of those fixes | 11 findings (1 High: a shopper with a full address could end with a pickup order), all fixed |
+| Second pass by the same reviewer | the High, all Medium and most Low findings confirmed closed; 5 new (1 Medium), fixed with tests or by a store lock; those last fixes were tested but not reviewed again |
+
+## Earlier run, 2026-12-25 (embedded PGlite database, no network, no live providers)
 
 | Check | Command | Real result |
 |---|---|---|

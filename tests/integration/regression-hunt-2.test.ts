@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { and, desc, eq } from "drizzle-orm";
 import type { Db } from "@/server/db/factory";
-import { emailOutbox, mediaAssets, mediaRenditions, productMedia, productStudioDrafts, products, stores } from "@/server/db/schema";
+import { cut } from "@/lib/cut";
+import { categories, emailOutbox, mediaAssets, mediaRenditions, productMedia, productStudioDrafts, products, stores } from "@/server/db/schema";
 import { archiveCategory, archiveVariant, createCategory, createProduct, createVariant, getProduct, restoreVariant, updateCategory, updateProduct, updateVariant } from "@/server/modules/catalogue";
 import { claimGuestOrders, getBuyerOrder, requestBuyerReturn } from "@/server/modules/buyer-account";
 import { BUYER_RESET_MAX_PER_HOUR, buyerSignUp, buyerTokenUsable, buyerVerifyEmail, requestBuyerPasswordReset, resolveBuyerSession } from "@/server/modules/buyer-auth";
@@ -130,6 +131,8 @@ describe("category names and studio options", () => {
     expect(b.slug).not.toBe(a.slug);
     await expect(createCategory(db, s.ctx, s.store.id, { name: "tops" })).rejects.toMatchObject({ code: "conflict" });
     await expect(updateCategory(db, s.ctx, s.store.id, b.id, { name: "Tops" })).rejects.toMatchObject({ code: "conflict" });
+    await db.update(categories).set({ name: "Tops" }).where(eq(categories.id, b.id)); // a twin saved by an older version
+    await expect(updateCategory(db, s.ctx, s.store.id, b.id, { name: "Tops", taxRateBp: 500 })).resolves.toMatchObject({ taxRateBp: 500 });
     await archiveCategory(db, s.ctx, s.store.id, b.id);
     await expect(updateCategory(db, s.ctx, s.store.id, b.id, { name: "Gone" })).rejects.toMatchObject({ code: "not_found" });
   });
@@ -230,6 +233,19 @@ describe("pickup is always somebody's own choice", () => {
     expect(ready.text).toMatch(/Counter 2/);
     expect(ready.text).not.toMatch(/shipped|tracking details/);
     expect(emailTemplates.order_delivered.render(vars("order_delivered")).text).toMatch(/as collected/);
+  });
+});
+
+describe("long pickup instructions", () => {
+  it("an emoji where the email text ends never blocks the order, and 300 characters arrive whole", async () => {
+    for (const text of ["x".repeat(199) + "\u{1F600} open till late", "y".repeat(299)]) {
+      const s = await shop({ pickupEnabled: true, pickupInstructions: text });
+      const placed = await placeOrder(db, order(s, { shippingAddress: undefined, shippingOptionId: "pickup" }));
+      for (const to of ["confirmed", "packed", "shipped"] as const) await advanceOrderStatus(db, s.ctx, s.store.id, placed.order.id, to);
+      const [mail] = await db.select().from(emailOutbox).where(and(eq(emailOutbox.toEmail, placed.order.contactEmail!), eq(emailOutbox.templateId, "order_shipped")));
+      expect((mail!.variables as { carrierText: string }).carrierText).toBe(text);
+    }
+    expect(cut("ab\u{1F600}", 3)).toBe("ab");
   });
 });
 

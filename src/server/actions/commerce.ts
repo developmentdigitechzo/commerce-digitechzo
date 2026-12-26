@@ -6,6 +6,7 @@
  * are typed in major units and converted without floats), call the module. Every module function
  * authorizes and scopes by tenant; nothing here trusts an id from the browser beyond passing it on.
  */
+import { isPickup } from "@/lib/pickup-words";
 import { MAX_LINE_QUANTITY } from "@/server/modules/order-limits";
 import { CartNotOrderableError } from "@/server/modules/order-quote";
 import { revalidatePath } from "next/cache";
@@ -308,7 +309,7 @@ export async function shipOrderAction(_prev: FormState, fd: FormData): Promise<F
     const { ctx } = await requireContext();
     const o = await advanceOrderStatus(await getDb(), ctx, values.storeId!, values.orderId!, "shipped", { carrier: values.carrier, trackingNumber: values.trackingNumber, trackingUrl: values.trackingUrl });
     refreshOrder(values.storeId!, values.orderId!);
-    return { ok: true, message: `Order marked as shipped. Invoice number ${o.invoiceNumber ?? ""} was issued.` };
+    return { ok: true, message: `Order marked as ${isPickup(o) ? "ready to collect" : "shipped"}. Invoice number ${o.invoiceNumber ?? ""} was issued.` };
   } catch (e) {
     return toFormState(e, values);
   }

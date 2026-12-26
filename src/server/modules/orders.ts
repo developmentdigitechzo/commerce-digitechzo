@@ -858,8 +858,8 @@ export async function advanceOrderStatus(
       const common = { storeName: oneLine(store.name, "The store"), recipientName: oneLine(row.contactName), orderNumber: String(row.orderNumber) };
       const how = isPickup(row) ? { pickup: "yes" as const } : {};
       if (target === "shipped") {
-        const carrierText = isPickup(row) ? oneLine(row.shippingMethod?.etaText ?? "", "Collect it from the store.", 200) : [row.carrier ? `Carrier: ${row.carrier}.` : null, row.trackingNumber ? `Tracking number: ${row.trackingNumber}.` : null].filter(Boolean).join(" ") || "The store did not add tracking details.";
-        await enqueueEmail(t, { tenantId: ctx.tenantId, idempotencyKey: `order-shipped:${row.id}`, templateId: "order_shipped", to: row.contactEmail, variables: { ...common, ...how, carrierText: oneLine(carrierText, "Shipped.", 200), ...(row.trackingUrl ? { trackingUrl: row.trackingUrl } : {}) } }, now);
+        const carrierText = isPickup(row) ? oneLine(row.shippingMethod?.etaText ?? "", "Collect it from the store.", 300) : [row.carrier ? `Carrier: ${row.carrier}.` : null, row.trackingNumber ? `Tracking number: ${row.trackingNumber}.` : null].filter(Boolean).join(" ") || "The store did not add tracking details.";
+        await enqueueEmail(t, { tenantId: ctx.tenantId, idempotencyKey: `order-shipped:${row.id}`, templateId: "order_shipped", to: row.contactEmail, variables: { ...common, ...how, carrierText: oneLine(carrierText, "Shipped.", 300), ...(row.trackingUrl ? { trackingUrl: row.trackingUrl } : {}) } }, now);
       } else {
         const [st] = await t.select({ days: storeCommerceSettings.returnWindowDays }).from(storeCommerceSettings).where(and(eq(storeCommerceSettings.tenantId, ctx.tenantId), eq(storeCommerceSettings.storeId, storeId))).limit(1);
         const returnsText = st?.days ? `You can request a return from your private order page within ${st.days} days.` : "If something is wrong with your order, contact the store.";

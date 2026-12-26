@@ -235,6 +235,13 @@ const audit = (tx: unknown, ctx: TenantContext, storeId: string, action: string,
 
 /** Two shelves with one name cannot be told apart by the merchant or the shopper. */
 async function assertCategoryNameFree(tx: Db, ctx: TenantContext, storeId: string, name: string, exceptId?: string): Promise<void> {
+  // One at a time per store: names without Latin letters get a random handle, so no unique rule would catch the second.
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`category:${storeId}`}))`);
+  if (exceptId) {
+    // An unchanged name is not checked, so older twins can still have their tax corrected.
+    const [own] = await tx.select({ name: categories.name }).from(categories).where(and(eq(categories.tenantId, ctx.tenantId), eq(categories.storeId, storeId), eq(categories.id, exceptId))).limit(1);
+    if (own?.name.toLowerCase() === name.toLowerCase()) return;
+  }
   const [twin] = await tx
     .select({ id: categories.id })
     .from(categories)

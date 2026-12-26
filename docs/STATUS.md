@@ -50,8 +50,8 @@ Merchants can sign up, create a store, add products with photos, design the home
 | Check | Result |
 |---|---|
 | Type check, lint on changed files, production build | Passed on 2026-12-25 (one known file-tracing warning in the build) |
-| Automated tests (`npx vitest run`) | 1428 passed, 7 skipped, 0 failed on 2026-12-25 (embedded database and a real PostgreSQL 16) |
-| Browser tests | Full run on 2026-12-25, desktop and phone size: 158 passed, 0 failed. Details: [TESTING_REPORT.md](TESTING_REPORT.md) |
+| Automated tests (`npx vitest run`) | 1460 passed, 8 skipped, 0 failed on 2026-12-26 (embedded database). The full suite last ran on a real PostgreSQL 16 on 2026-12-25; the order, worker and automation suites on 2026-12-26 |
+| Browser tests | Full run on 2026-12-26: desktop 105 passed; phone size 103 passed, 2 skipped; 0 failed. Five small fixes came after it; the 38 related journeys were rerun and passed. Details: [TESTING_REPORT.md](TESTING_REPORT.md) |
 | Real PostgreSQL 16 server | Unit and integration suite run locally (see TESTING_REPORT.md). **NOT VERIFIED:** browser journeys on it, and any hosted Postgres |
 | Live AI, real WooCommerce store, screen readers, printed receipts | **NOT VERIFIED** |
 

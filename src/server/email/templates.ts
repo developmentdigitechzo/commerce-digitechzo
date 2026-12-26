@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cut } from "@/lib/cut";
 
 /**
  * Transactional templates. Variables are validated before anything is queued, so user input can never
@@ -195,7 +196,7 @@ export const emailTemplates = {
     }),
   }),
   order_shipped: def({
-    vars: z.object({ storeName: line(120), recipientName: line(120), orderNumber: line(12), carrierText: line(200), trackingUrl: link.optional(), pickup: z.literal("yes").optional() }).strict(),
+    vars: z.object({ storeName: line(120), recipientName: line(120), orderNumber: line(12), carrierText: line(300), trackingUrl: link.optional(), pickup: z.literal("yes").optional() }).strict(),
     secretVariables: [],
     ttlMs: 72 * HOUR,
     render: (v) => ({
@@ -241,6 +242,6 @@ export type EmailVariables<T extends EmailTemplateId> = z.input<(typeof emailTem
 
 /** Makes arbitrary stored text (a name) safe for a template variable: one line, bounded, never empty. */
 export function oneLine(value: string, fallback = "there", max = 120): string {
-  const v = value.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").trim().slice(0, max).trim();
+  const v = cut(value.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").trim(), max).trim();
   return v || fallback;
 }
