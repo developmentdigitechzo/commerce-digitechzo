@@ -81,8 +81,10 @@ async function supersedeAndCount(tx: Tx, a: BuyerAccount, purpose: BuyerTokenPur
 }
 
 async function issueVerification(tx: Tx, store: BuyerStore, a: BuyerAccount, linkBase: string, now: Date, keepOld = false): Promise<void> {
-  const recent = await supersedeAndCount(tx, a, "email_verify", 24 * 60 * 60 * 1000, now, keepOld);
+  // Count first: a refused resend must not kill the link already in the mailbox.
+  const recent = await supersedeAndCount(tx, a, "email_verify", 24 * 60 * 60 * 1000, now, true);
   if (recent >= BUYER_VERIFY_MAX_PER_DAY) return; // silently bounded: same response, no new mail
+  if (!keepOld) await supersedeAndCount(tx, a, "email_verify", 0, now);
   const token = randomToken(32);
   const [row] = await tx
     .insert(buyerTokens)
@@ -279,8 +281,10 @@ export async function requestBuyerPasswordReset(db: Db, store: BuyerStore, email
     return;
   }
   await db.transaction(async (tx) => {
-    const recent = await supersedeAndCount(tx, account, "password_reset", 60 * 60 * 1000, now);
+    // Over the limit nothing is sent, so the links already in the mailbox must keep working.
+    const recent = await supersedeAndCount(tx, account, "password_reset", 60 * 60 * 1000, now, true);
     if (recent >= BUYER_RESET_MAX_PER_HOUR) return;
+    await supersedeAndCount(tx, account, "password_reset", 0, now);
     const [row] = await tx
       .insert(buyerTokens)
       .values({ tenantId: account.tenantId, storeId: account.storeId, accountId: account.id, purpose: "password_reset", tokenHash: sha256(token), email: account.email, expiresAt: new Date(now.getTime() + BUYER_RESET_TTL_MS) })

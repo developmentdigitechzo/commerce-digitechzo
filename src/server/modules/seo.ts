@@ -417,6 +417,26 @@ export async function getPublicSeo(db: Db, store: PublicStoreRef & Pick<Store, "
   return { metaTitle: row.metaTitle, metaDescription: row.metaDescription, canonicalUrl, robots: row.robots, ogTitle: row.ogTitle, ogDescription: row.ogDescription, ogImageUrl: row.ogImageUrl };
 }
 
+/** Plain notes for a redirect that is saved but will not do what the merchant expects. Never blocks: a page may be added later. */
+export async function redirectNotes(db: Db, store: PublicStoreRef, r: Pick<StoreRedirect, "fromPath" | "toPath">): Promise<string[]> {
+  const shows = async (path: string): Promise<boolean> => {
+    const [first, second, third] = path.split("?")[0]!.split("/").filter(Boolean);
+    if (third && first !== "account") return false;
+    if (!first) return true;
+    if (!second) return ["shop", "cart", "checkout", "order", "blog", "account"].includes(first);
+    if (first === "account" || first === "order") return true;
+    const of = <T extends { slug: string }>(rows: T[]) => rows.length > 0;
+    if (first === "products") return of(await db.select({ slug: products.slug }).from(products).where(and(eq(products.tenantId, store.tenantId), eq(products.storeId, store.id), eq(products.slug, second), eq(products.status, "active"))).limit(1));
+    if (first === "pages") return of(await db.select({ slug: storePages.slug }).from(storePages).where(and(eq(storePages.tenantId, store.tenantId), eq(storePages.storeId, store.id), eq(storePages.slug, second), eq(storePages.published, true))).limit(1));
+    if (first === "blog") return of(await db.select({ slug: blogPosts.slug }).from(blogPosts).where(and(eq(blogPosts.tenantId, store.tenantId), eq(blogPosts.storeId, store.id), eq(blogPosts.slug, second), eq(blogPosts.status, "published"))).limit(1));
+    return false;
+  };
+  const notes: string[] = [];
+  if (await shows(r.fromPath)) notes.push(`${r.fromPath} still shows a page, so visitors stay there until you remove or rename that page.`);
+  if (!(await shows(r.toPath)) && !(await findPublicRedirect(db, store, r.toPath.split("?")[0]!))) notes.push(`${r.toPath} does not show a page yet, so visitors will see "page not found". Check the new path.`);
+  return notes;
+}
+
 /** Redirect for an unknown public path, or null. Path is the request path without the store base path. */
 export async function findPublicRedirect(db: Db, store: PublicStoreRef, path: string): Promise<{ toPath: string; status: 301 | 302 } | null> {
   const p = normalizeFromPath(path.length > 1 ? path.replace(/\/+$/, "") : path);

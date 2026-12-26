@@ -36,7 +36,7 @@ export function ProductPicture({ name, src, className, eager }: { name: string; 
       <path d="M52 62h56l7 54a7 7 0 0 1-7 8H52a7 7 0 0 1-7-8z" fill="#fff" />
       <path d="M66 70V56a14 14 0 0 1 28 0v14" fill="none" stroke="var(--h-ink)" strokeWidth="5" strokeLinecap="round" />
       <text x="80" y="110" textAnchor="middle" fontSize="34" fontWeight="800" fill="var(--h-ink)" fontFamily="inherit">
-        {(name.trim()[0] ?? "?").toUpperCase()}
+        {([...name.trim()][0] ?? "?").toUpperCase()}
       </text>
     </svg>
   );

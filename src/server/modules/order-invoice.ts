@@ -64,6 +64,8 @@ export interface InvoiceView {
   paymentStatus: Order["paymentStatus"];
   /** "counter" = billed at the shop counter: shown as a receipt without a delivery address. */
   source: Order["source"];
+  /** True when the buyer collects the order: there is no delivery address to print. */
+  pickup: boolean;
   /** How staff recorded the money for a counter bill. */
   counterTender: "cash" | "card" | "upi" | null;
 }
@@ -116,6 +118,7 @@ async function build(db: Db, o: Order, store: { name: string; timezone: string |
     paymentMethod: o.paymentMethod,
     paymentStatus: o.paymentStatus,
     source: o.source,
+    pickup: o.shippingMethod?.kind === "pickup",
     counterTender: (counterRow?.tender as "cash" | "card" | "upi" | undefined) ?? null,
   };
 }

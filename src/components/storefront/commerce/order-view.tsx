@@ -9,6 +9,7 @@ import { Icon } from "@/components/icons";
 import { PageTitle, SfButtonLink, makeHref, sfOutline, sfPrimary, type SfClientContext } from "../parts";
 import { ProductArt } from "../product-art";
 import { EmptyScene, PlacedMark } from "../scenes";
+import { PICKUP_STATUS_TEXT } from "@/lib/pickup-words";
 import { OrderJourney } from "./journey";
 import { SfField, SfInput } from "./fields";
 import { BuyerReturns } from "./order-returns";
@@ -138,6 +139,8 @@ export function OrderView({ ctx: base, orderNumber, token, signedIn = false, tim
   const o = view.order;
   const headline = headlineFor(o, timezone);
   const a = o.shippingAddress;
+  const pickup = o.shippingMethod?.kind === "pickup";
+  const statusText = pickup ? { ...STATUS_TEXT, ...PICKUP_STATUS_TEXT } : STATUS_TEXT;
   // Party only for an order that stands: never for one that is cancelled, failed or still waiting for its payment.
   const happy = o.status !== "cancelled" && o.paymentStatus !== "awaiting_payment" && o.paymentStatus !== "failed";
   return (
@@ -182,12 +185,12 @@ export function OrderView({ ctx: base, orderNumber, token, signedIn = false, tim
         </button>
         {lost && <p role="alert" className="mt-2 text-sm text-sf-text">{LOST}</p>}
         </div>
-        {o.status !== "cancelled" && <div className="mt-6 rounded-sf bg-sf-bg px-1 pb-4 pt-3 sm:px-4"><OrderJourney status={o.status} testId="order-journey" /></div>}
+        {o.status !== "cancelled" && <div className="mt-6 rounded-sf bg-sf-bg px-1 pb-4 pt-3 sm:px-4"><OrderJourney status={o.status} testId="order-journey" pickup={pickup} /></div>}
       </div>
 
       <dl className="stagger mt-5 grid gap-2 text-sm sm:grid-cols-3 sm:gap-3">
-        <Meta label="Order status" value={STATUS_TEXT[o.status] ?? o.status} testId="order-status" />
-        <Meta label="Payment" value={`${o.paymentMethod === "cod" ? "Cash on delivery" : "Online"}: ${PAYMENT_TEXT[o.paymentStatus] ?? o.paymentStatus}`} testId="order-payment" />
+        <Meta label="Order status" value={statusText[o.status] ?? o.status} testId="order-status" />
+        <Meta label="Payment" value={`${o.paymentMethod === "cod" ? (pickup ? "Pay at the store" : "Cash on delivery") : "Online"}: ${(pickup && o.paymentStatus === "pay_on_delivery" ? "nothing paid yet" : PAYMENT_TEXT[o.paymentStatus]) ?? o.paymentStatus}`} testId="order-payment" />
         <Meta label="Placed" value={formatDateTime(o.placedAt, timezone)} />
       </dl>
 
@@ -240,9 +243,13 @@ export function OrderView({ ctx: base, orderNumber, token, signedIn = false, tim
         </p>
       )}
 
-      <h2 className="mt-8 font-sf-display text-xl text-sf-text">Delivery</h2>
-      {a ? (
-        <address className="mt-2 text-sm not-italic text-sf-text">
+      <h2 className="mt-8 font-sf-display text-xl text-sf-text">{pickup ? "Pickup" : "Delivery"}</h2>
+      {pickup ? (
+        <p className="mt-2 whitespace-pre-line text-sm text-sf-text [overflow-wrap:anywhere]" data-testid="order-pickup">
+          {`You collect this order from ${ctx.storeName}.`}{o.shippingMethod?.etaText ? `\n${o.shippingMethod.etaText}` : ""}
+        </p>
+      ) : a ? (
+        <address className="mt-2 [overflow-wrap:anywhere] text-sm not-italic text-sf-text">
           {o.contactName}<br />
           {a.line1}{a.line2 ? `, ${a.line2}` : ""}<br />
           {a.city}{a.state ? `, ${a.state}` : ""} {a.postalCode}<br />
@@ -252,7 +259,7 @@ export function OrderView({ ctx: base, orderNumber, token, signedIn = false, tim
         <p className="mt-2 text-sm text-sf-muted" data-testid="delivery-hidden">For your privacy, the delivery address is only shown on your private order link.</p>
       )}
 
-      {o.shippingMethod?.etaText && o.status !== "delivered" && o.status !== "cancelled" && (
+      {!pickup && o.shippingMethod?.etaText && o.status !== "delivered" && o.status !== "cancelled" && (
         <p className="mt-2 text-sm text-sf-muted">Estimate given by the store: {o.shippingMethod.etaText}</p>
       )}
       {o.tracking && (
@@ -273,6 +280,7 @@ export function OrderView({ ctx: base, orderNumber, token, signedIn = false, tim
         slug={ctx.slug}
         token={token}
         order={o}
+        timezone={timezone}
         onUpdated={(next) => setLoaded({ kind: "order", order: next })}
       />
 
@@ -284,7 +292,7 @@ export function OrderView({ ctx: base, orderNumber, token, signedIn = false, tim
               <li key={i} className="relative pl-5">
                 <span aria-hidden="true" className={`absolute -left-[7px] top-1 size-3 rounded-full ring-4 ring-sf-bg ${i === o.timeline.length - 1 ? "bg-sf-primary" : "bg-sf-accent"}`} />
                 <span className="block text-xs tabular-nums text-sf-muted">{formatDateTime(t.at, timezone)}</span>{" "}
-                {t.status ? STATUS_TEXT[t.status] ?? t.status : t.paymentStatus ? PAYMENT_TEXT[t.paymentStatus] ?? t.paymentStatus : "Order placed"}
+                {t.status ? statusText[t.status] ?? t.status : t.paymentStatus ? PAYMENT_TEXT[t.paymentStatus] ?? t.paymentStatus : "Order placed"}
               </li>
             ))}
           </ol>
@@ -311,7 +319,7 @@ export function OrderView({ ctx: base, orderNumber, token, signedIn = false, tim
 }
 
 /** Headline wording comes from persisted state only; nothing is called "paid" unless it is. */
-export function headlineFor(o: Pick<BuyerOrderDto, "status" | "paymentMethod" | "paymentStatus"> & Partial<Pick<BuyerOrderDto, "attention" | "paymentExpired" | "paymentDeadline">>, timezone: string | null = null): { title: string; body: string } {
+export function headlineFor(o: Pick<BuyerOrderDto, "status" | "paymentMethod" | "paymentStatus"> & Partial<Pick<BuyerOrderDto, "shippingMethod" | "attention" | "paymentExpired" | "paymentDeadline">>, timezone: string | null = null): { title: string; body: string } {
   if (o.status === "cancelled") {
     if (o.attention === "paid_after_expiry") {
       return {
@@ -335,12 +343,17 @@ export function headlineFor(o: Pick<BuyerOrderDto, "status" | "paymentMethod" | 
       const by = o.paymentDeadline ? ` Unpaid orders are cancelled automatically after ${formatDateTime(o.paymentDeadline, timezone)}.` : "";
       return { title: "Awaiting payment", body: `Your order is saved but it is not paid yet. It moves forward once the payment is confirmed.${by}` };
     }
-    if (o.paymentStatus === "paid" && o.status === "delivered") return { title: "Order delivered", body: "Your payment was confirmed and the store marked this order as delivered." };
+    if (o.paymentStatus === "paid" && o.status === "delivered") return o.shippingMethod?.kind === "pickup" ? { title: "Order collected", body: "Your payment was confirmed and the store marked this order as collected." } : { title: "Order delivered", body: "Your payment was confirmed and the store marked this order as delivered." };
     if (o.paymentStatus === "paid") return { title: "Payment confirmed", body: "Your payment was confirmed. The store will process your order." };
     if (o.paymentStatus === "failed") return { title: "Payment failed", body: "The payment did not go through." };
   }
   if (o.paymentMethod === "cod") {
     if (o.paymentStatus === "paid") return { title: "Cash received", body: "The store recorded the cash payment for this order." };
+    if (o.shippingMethod?.kind === "pickup") {
+      if (o.status === "delivered") return { title: "Order collected", body: "The store marked this order as collected. It has not recorded your payment yet." };
+      if (o.status === "shipped") return { title: "Ready to collect", body: "You pay at the store when you collect it. Nothing has been charged." };
+      return { title: "Order placed, pay at the store", body: "You pay when you collect the order. Nothing has been charged." };
+    }
     if (o.status === "delivered") return { title: "Order delivered", body: "The store marked this order as delivered. It has not recorded your cash payment yet." };
     return { title: "Order placed, pay on delivery", body: "You pay in cash when the order arrives. Nothing has been charged." };
   }

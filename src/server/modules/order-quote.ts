@@ -16,7 +16,7 @@ import { DEFAULT_COMMERCE_SETTINGS, readCommerceSettings, type CommerceSettingsV
 import { couponProblemMessage, findCouponForCart } from "./discounts";
 import { computeOrderMoney, summarizeTax, type TaxComponent, type TaxContext } from "./pricing-engine";
 import { readShippingConfig } from "./shipping";
-import { pickZone, ratePrice } from "./shipping-rules";
+import { needsMoreAddress, pickZone, ratePrice } from "./shipping-rules";
 import { matchTaxRate, readTaxRates } from "./tax";
 
 export const cartLinesSchema = z
@@ -379,7 +379,7 @@ export async function priceCart(
   const selected = wanted ?? (mode === "flat" || dest ? options[0] : undefined) ?? null;
   const shipping: QuoteShipping = {
     mode,
-    status: selected ? "ok" : mode === "zones" && !dest ? "address_needed" : "undeliverable",
+    status: selected ? "ok" : mode === "zones" && (!dest || needsMoreAddress(zones, dest)) ? "address_needed" : "undeliverable",
     options,
     selectedId: selected?.id ?? null,
   };

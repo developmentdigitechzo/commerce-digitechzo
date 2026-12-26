@@ -61,8 +61,8 @@ export function InvoiceDocument({ invoice: v, backHref }: { invoice: InvoiceView
       </header>
 
       <section className="mt-4">
-        <h2 className="font-semibold">{counter ? "Customer" : "Bill to / ship to"}</h2>
-        {counter ? (
+        <h2 className="font-semibold">{counter || v.pickup ? "Customer" : "Bill to / ship to"}</h2>
+        {counter || v.pickup ? (
           <p>{v.buyer.name}</p>
         ) : (
         <address className="not-italic">

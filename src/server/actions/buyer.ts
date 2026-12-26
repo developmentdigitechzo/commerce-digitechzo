@@ -29,6 +29,7 @@ import {
   deleteBuyerAddress,
   listWishlistSlugs,
   reorderLines,
+  requestBuyerReturn,
   requestOrderCancel,
   saveBuyerAddress,
   setDefaultBuyerAddress,
@@ -40,6 +41,7 @@ import { quoteCart } from "@/server/modules/order-quote";
 import { submitReview } from "@/server/modules/reviews";
 import { listPublicProducts, type PublicProductCard } from "@/server/modules/storefront";
 import { getPublicStoreBySlug } from "@/server/modules/stores";
+import { checkoutLimiters } from "@/server/security/public-limiters";
 import { buyerLimiters } from "@/server/security/buyer-limiters";
 import { clientIp, type RateLimiter } from "@/server/security/rate-limit";
 import { formValues, toFormState, type FormState } from "./result";
@@ -316,6 +318,18 @@ export type BuyerResult<T> = { ok: true; data: T } | { ok: false; message: strin
 function fail(e: unknown): BuyerResult<never> {
   const s = toFormState(e);
   return { ok: false, message: s.message ?? "Something went wrong.", code: isDomainError(e) ? e.code : "internal" };
+}
+
+/** Return request from the signed-in order page. The service checks ownership, the window and the quantities. */
+export async function buyerReturnAction(input: { slug: string; orderNumber: number; items: { orderItemId: string; quantity: number }[]; reason: string; resolution: "refund" | "exchange"; idempotencyKey: string }): Promise<BuyerResult<null>> {
+  try {
+    await take(checkoutLimiters.place, await ip());
+    const { buyer } = await signedIn(String(input?.slug ?? ""));
+    await requestBuyerReturn(await getDb(), buyer, Number(input?.orderNumber), { items: input?.items, reason: input?.reason, resolution: input?.resolution, idempotencyKey: input?.idempotencyKey });
+    return { ok: true, data: null };
+  } catch (e) {
+    return fail(e);
+  }
 }
 
 /** "Buy again": lines of a past order that can be bought NOW (re-quoted from the live catalogue; old prices are never reused). */

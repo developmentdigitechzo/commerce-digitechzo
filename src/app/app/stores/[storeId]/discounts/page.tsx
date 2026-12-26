@@ -76,6 +76,7 @@ export default async function DiscountsPage({ params }: { params: Promise<{ stor
                         <p className="text-xs text-graphite-700">
                           Used {d.usedCount}
                           {d.usageLimit !== null ? ` of ${d.usageLimit}` : ""} time{d.usedCount === 1 && d.usageLimit === null ? "" : "s"}
+                          {state === "Scheduled" && d.startsAt ? <span className="block">Starts {formatDateTime(d.startsAt, timezone)}</span> : ""}
                           {d.endsAt ? <span className="block">Ends {formatDateTime(d.endsAt, timezone)}</span> : ""}
                         </p>
                         {canManage && (

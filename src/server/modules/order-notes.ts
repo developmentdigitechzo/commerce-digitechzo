@@ -8,7 +8,7 @@ import { DomainError } from "./errors";
 import { assertUuid, auditOrder, merchantNativeStore, parse } from "./order-core";
 
 export const NOTE_LIMITS = { maxNotesPerOrder: 100, maxTags: 10, maxTagLength: 24 } as const;
-const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f]/;
+const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 
 const noteInput = z.object({
   body: z.string().trim().min(1, "Write a note.").max(1000, "Use 1000 characters at most.").refine((v) => !CONTROL.test(v), "Remove special control characters."),

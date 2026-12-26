@@ -7,16 +7,19 @@ import { requireContext } from "@/server/auth/session";
 import { getStore } from "@/server/modules/stores";
 import {
   adjustStock,
+  archiveCategory,
   archiveProduct,
   archiveVariant,
   createCategory,
   createProduct,
   createVariant,
+  restoreVariant,
+  updateCategory,
   updateProduct,
   updateVariant,
 } from "@/server/modules/catalogue";
 import { DomainError } from "@/server/modules/errors";
-import { parseMajorToMinor } from "@/lib/money";
+import { currencyExponent, formatMinor, parseMajorToMinor } from "@/lib/money";
 import { formValues, toFormState, type FormState } from "./result";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "");
@@ -36,9 +39,15 @@ function parseOptions(raw: string): Record<string, string> {
   return out;
 }
 
+const MAX_PRICE = 2_147_483_647;
+
 function priceToMinor(raw: string, currency: string, field: string): number {
   const minor = parseMajorToMinor(raw, currency);
   if (minor === null) {
+    const plain = raw.trim().replace(/,/g, "");
+    if (/^\d+(\.\d+)?$/.test(plain) && Number(plain) * 10 ** currencyExponent(currency) > MAX_PRICE) {
+      throw new DomainError("validation", "Check the highlighted fields.", { [field]: `This price is too high. The highest is ${formatMinor(MAX_PRICE, currency)}.` });
+    }
     throw new DomainError("validation", "Check the highlighted fields.", {
       [field]: `Enter an amount in ${currency}, like 199.50 (no symbols).`,
     });
@@ -121,6 +130,13 @@ export async function restoreProductAction(_prev: FormState, fd: FormData): Prom
   }
 }
 
+/** A price of its own must be a real price: at 0 the variant would silently vanish from the shop. */
+function variantPrice(raw: string, currency: string): number {
+  const minor = priceToMinor(raw, currency, "price");
+  if (minor === 0) throw new DomainError("validation", "Check the highlighted fields.", { price: "Enter a price above 0, or leave it empty to use the base price." });
+  return minor;
+}
+
 const variantKeys = ["sku", "title", "options", "price", "trackStock", "allowNegative", "initialStock", "weightGrams"];
 
 export async function saveVariantAction(_prev: FormState, fd: FormData): Promise<FormState> {
@@ -133,11 +149,12 @@ export async function saveVariantAction(_prev: FormState, fd: FormData): Promise
     const common = {
       sku: values.sku!,
       title: values.title!,
-      optionValues: parseOptions(values.options!),
-      priceOverrideMinor: values.price!.trim() ? priceToMinor(values.price!, currency, "price") : null,
+      // An untouched text is not re-read: a value with a comma in it would come back changed.
+      ...(values.variantId && values.options === str(fd, "optionsWas") ? {} : { optionValues: parseOptions(values.options!) }),
+      priceOverrideMinor: values.price!.trim() ? variantPrice(values.price!, currency) : null,
       trackStock: fd.get("trackStock") === "on",
       allowNegative: fd.get("allowNegative") === "on",
-      ...(values.weightGrams!.trim() ? { weightGrams: intOrThrow(values.weightGrams!, "weightGrams", "Weight") } : {}),
+      weightGrams: values.weightGrams!.trim() ? intOrThrow(values.weightGrams!, "weightGrams", "Weight") : null,
     };
     if (values.variantId) {
       await updateVariant(db, ctx, store.id, values.variantId, common);
@@ -153,20 +170,6 @@ export async function saveVariantAction(_prev: FormState, fd: FormData): Promise
   }
 }
 
-/** Sets or clears the shipping weight of one variant (used by weight-based delivery rates). */
-export async function saveVariantWeightAction(_prev: FormState, fd: FormData): Promise<FormState> {
-  const values = formValues(fd, ["storeId", "variantId", "weightGrams"]);
-  try {
-    const { ctx } = await requireContext();
-    const raw = values.weightGrams!.trim();
-    await updateVariant(await getDb(), ctx, values.storeId!, values.variantId!, { weightGrams: raw ? intOrThrow(raw, "weightGrams", "Weight") : null });
-    revalidatePath(`/app/stores/${values.storeId}`, "layout");
-    return { ok: true, message: raw ? "Weight saved." : "Weight cleared.", values };
-  } catch (e) {
-    return toFormState(e, values);
-  }
-}
-
 export async function archiveVariantAction(_prev: FormState, fd: FormData): Promise<FormState> {
   try {
     const { ctx } = await requireContext();
@@ -174,6 +177,18 @@ export async function archiveVariantAction(_prev: FormState, fd: FormData): Prom
     await archiveVariant(await getDb(), ctx, storeId, str(fd, "variantId"));
     revalidatePath(`/app/stores/${storeId}`, "layout");
     return { ok: true, message: "Variant archived." };
+  } catch (e) {
+    return toFormState(e);
+  }
+}
+
+export async function restoreVariantAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const { ctx } = await requireContext();
+    const storeId = str(fd, "storeId");
+    await restoreVariant(await getDb(), ctx, storeId, str(fd, "variantId"));
+    revalidatePath(`/app/stores/${storeId}`, "layout");
+    return { ok: true, message: "Variant restored." };
   } catch (e) {
     return toFormState(e);
   }
@@ -214,5 +229,34 @@ export async function createCategoryAction(_prev: FormState, fd: FormData): Prom
     return { ok: true, message: "Category added." };
   } catch (e) {
     return toFormState(e, values);
+  }
+}
+
+export async function saveCategoryAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  const values = formValues(fd, ["storeId", "categoryId", "name", "slug", "hsnCode", "taxPercent"]);
+  try {
+    const { ctx } = await requireContext();
+    await updateCategory(await getDb(), ctx, values.storeId!, values.categoryId!, {
+      name: values.name!,
+      ...(values.slug ? { slug: values.slug } : {}),
+      hsnCode: values.hsnCode!.trim() ? values.hsnCode!.trim() : null,
+      taxRateBp: optionalPercentBp(values.taxPercent, "taxPercent"),
+    });
+    revalidatePath(`/app/stores/${values.storeId}`, "layout");
+    return { ok: true, message: "Category saved.", values };
+  } catch (e) {
+    return toFormState(e, values);
+  }
+}
+
+export async function archiveCategoryAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const { ctx } = await requireContext();
+    const storeId = str(fd, "storeId");
+    await archiveCategory(await getDb(), ctx, storeId, str(fd, "categoryId"));
+    revalidatePath(`/app/stores/${storeId}`, "layout");
+    return { ok: true, message: "Category removed." };
+  } catch (e) {
+    return toFormState(e);
   }
 }

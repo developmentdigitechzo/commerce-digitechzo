@@ -6,9 +6,11 @@ import {
   archiveProductAction,
   archiveVariantAction,
   restoreProductAction,
+  restoreVariantAction,
   saveVariantAction,
 } from "@/server/actions/catalogue";
 import { Alert, Field, Input, Select, cx, inputClass } from "@/components/ui";
+import { useFreshMessage } from "@/components/use-fresh-message";
 import { useKeptForm } from "@/components/use-kept-form";
 import { SubmitButton } from "@/components/submit-button";
 
@@ -56,6 +58,71 @@ export function AddVariantForm({ storeId, productId, currency }: { storeId: stri
       <div className="sm:col-span-2 xl:col-span-3">
         <SubmitButton pendingLabel="Adding…" className="max-sm:w-full">Add variant</SubmitButton>
       </div>
+    </form>
+  );
+}
+
+export interface EditableVariant {
+  id: string;
+  sku: string;
+  title: string;
+  options: string;
+  price: string;
+  weightGrams: string;
+  trackStock: boolean;
+  allowNegative: boolean;
+}
+
+export function EditVariantForm({ storeId, currency, variant }: { storeId: string; currency: string; variant: EditableVariant }) {
+  const [state, form, saves] = useKeptForm(saveVariantAction);
+  const v = state.ok ? variant : { ...variant, ...(state.values ?? {}) };
+  const fe = state.fieldErrors ?? {};
+  const id = (k: string) => `ev-${variant.id}-${k}`;
+  return (
+    <form key={saves} {...form} className="grid gap-x-3 gap-y-4 sm:grid-cols-2" noValidate aria-label={`Edit ${variant.sku}`} data-testid="edit-variant-form">
+      <input type="hidden" name="storeId" value={storeId} />
+      <input type="hidden" name="variantId" value={variant.id} />
+      <input type="hidden" name="optionsWas" value={variant.options} />
+      {state.message && <div className="sm:col-span-2"><Alert tone={state.ok ? "success" : "danger"}>{state.message}</Alert></div>}
+      <Field label="SKU" name={id("sku")} error={fe.sku}>
+        <Input name="sku" id={id("sku")} defaultValue={v.sku} invalid={!!fe.sku} required maxLength={64} className={cx(inputClass(!!fe.sku), "font-mono uppercase")} />
+      </Field>
+      <Field label="Variant title" name={id("title")} error={fe.title}>
+        <Input name="title" id={id("title")} defaultValue={v.title} invalid={!!fe.title} required maxLength={120} />
+      </Field>
+      <Field label="Options" name={id("options")} error={fe.options ?? fe.optionValues} hint="Optional. Name: value pairs">
+        <Input name="options" id={id("options")} defaultValue={v.options} invalid={!!(fe.options ?? fe.optionValues)} />
+      </Field>
+      <Field label={`Price override (${currency})`} name={id("price")} error={fe.price} hint="Blank uses the base price">
+        <Input name="price" id={id("price")} inputMode="decimal" defaultValue={v.price} invalid={!!fe.price} placeholder="Optional" />
+      </Field>
+      <Field label="Weight (grams)" name={id("weight")} error={fe.weightGrams} hint="Needed for delivery rates priced by weight.">
+        <Input name="weightGrams" id={id("weight")} inputMode="numeric" defaultValue={v.weightGrams} invalid={!!fe.weightGrams} placeholder="Optional" />
+      </Field>
+      <div className="flex flex-wrap gap-2 sm:col-span-2">
+        <label className={TICK}>
+          <input type="checkbox" name="trackStock" defaultChecked={variant.trackStock} className="h-5 w-5 accent-accent-700" /> Track stock
+        </label>
+        <label className={TICK}>
+          <input type="checkbox" name="allowNegative" defaultChecked={variant.allowNegative} className="h-5 w-5 accent-accent-700" /> Allow negative stock (backorders)
+        </label>
+        {fe.allowNegative && <p className="w-full text-xs font-medium text-danger-700" role="alert">{fe.allowNegative}</p>}
+      </div>
+      <div className="sm:col-span-2">
+        <SubmitButton pendingLabel="Saving…" className="max-sm:w-full">Save variant</SubmitButton>
+      </div>
+    </form>
+  );
+}
+
+export function RestoreVariantForm({ storeId, variantId }: { storeId: string; variantId: string }) {
+  const [state, action] = useActionState(restoreVariantAction, { ok: false });
+  return (
+    <form action={action} className="flex flex-wrap items-center gap-2">
+      <input type="hidden" name="storeId" value={storeId} />
+      <input type="hidden" name="variantId" value={variantId} />
+      <SubmitButton variant="secondary" size="sm" pendingLabel="Restoring…">Restore</SubmitButton>
+      {state.message && !state.ok && <span className="text-xs text-danger-700" role="alert">{state.message}</span>}
     </form>
   );
 }
@@ -132,13 +199,14 @@ export function ArchiveVariantForm({ storeId, variantId }: { storeId: string; va
   );
 }
 
-export function ArchiveProductForm({ storeId, productId, archived }: { storeId: string; productId: string; archived: boolean }) {
+export function ArchiveProductForm({ storeId, productId, archived, stamp }: { storeId: string; productId: string; archived: boolean; stamp: string }) {
   const [state, action] = useActionState(archived ? restoreProductAction : archiveProductAction, { ok: false });
+  const message = useFreshMessage(state, stamp);
   return (
     <form action={action} className="flex flex-col gap-2">
       <input type="hidden" name="storeId" value={storeId} />
       <input type="hidden" name="productId" value={productId} />
-      {state.message && <Alert tone={state.ok ? "success" : "danger"}>{state.message}</Alert>}
+      {message && <Alert tone={state.ok ? "success" : "danger"}>{message}</Alert>}
       <div>
         <SubmitButton variant={archived ? "secondary" : "danger"} pendingLabel={archived ? "Restoring…" : "Archiving…"}>
           {archived ? "Restore as draft" : "Archive product"}

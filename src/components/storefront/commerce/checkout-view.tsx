@@ -120,9 +120,16 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
   const chosen = methods[method] ? method : methods.cod ? "cod" : methods.online ? "online" : "";
   if (chosen && chosen !== method) setMethod(chosen);
   const ship = quote.shipping;
+  // Collecting it from the store: no address is asked for, sent or stored.
+  // The shopper's click shows at once; the new total follows from the server.
+  const selectedId = ship.options.some((o) => o.id === shippingChoice) ? shippingChoice : ship.selectedId;
+  const collecting = ship.options.find((o) => o.id === selectedId)?.kind === "pickup";
+  const hideAddress = collecting && shippingChoice === "pickup";
   const undeliverable = ship.status === "undeliverable";
-  const blocked = noMethods(quote) || !quote.orderable || ship.status !== "ok" || Boolean(coupon && !quote.coupon && quote.couponError);
   const quoting = state.status === "loading";
+  const blocked = noMethods(quote) || !quote.orderable || ship.status !== "ok" || Boolean(coupon && !quote.coupon && quote.couponError)
+    // A new delivery choice is priced first, so the order never goes in with the old total.
+    || (quoting && selectedId !== ship.selectedId);
   const badCoupon = Boolean(coupon && !quote.coupon && quote.couponError);
   /** Said right above the button: a grey button without a reason looks broken. */
   const why = noMethods(quote) ? null : !quote.orderable ? "Some items in your cart cannot be ordered as they are. Fix your cart to continue." : badCoupon ? `The code ${coupon} was not applied: ${quote.couponError}` : undeliverable ? "We do not deliver to this address yet." : ship.status === "address_needed" ? "Enter your address to see the delivery charge." : null;
@@ -144,7 +151,7 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
         idempotencyKey: getCheckoutKey(ctx.slug),
         lines,
         customer: { name: s("name"), email: opt("email"), phone: opt("phone"), marketingConsent: fd.get("marketingConsent") === "on" },
-        shippingAddress: {
+        ...(collecting ? {} : { shippingAddress: {
           line1: s("line1"),
           line2: opt("line2"),
           city: s("city"),
@@ -152,10 +159,10 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
           ...(country === "IN" && stateCode ? { stateCode } : {}),
           postalCode: s("postalCode"),
           country,
-        },
+        } }),
         paymentMethod: chosen,
         ...(quote.coupon ? { couponCode: quote.coupon.code } : {}),
-        ...(ship.selectedId ? { shippingOptionId: ship.selectedId } : {}),
+        ...(selectedId ? { shippingOptionId: selectedId } : {}),
         expectedTotalMinor: quote.totalMinor,
       });
       if (res.ok) {
@@ -227,8 +234,17 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
             </label>
           </fieldset>
 
-          <fieldset key={addressId} className="rounded-[calc(var(--sf-radius)*1.2)] border border-sf-border bg-sf-bg p-4 sm:p-6 min-w-0 grid gap-4 sm:grid-cols-2">
+          {hideAddress && (
+            <fieldset className="rounded-[calc(var(--sf-radius)*1.2)] border border-sf-border bg-sf-bg p-4 sm:p-6 min-w-0 flex flex-col items-start gap-3" data-testid="pickup-note">
+              <StepLegend n={2} done>Collect from the store</StepLegend>
+              <p className="text-sm text-sf-text">You collect this order from {ctx.storeName}, so no address is needed.</p>
+              <button type="button" onClick={() => setShippingChoice("")} className="inline-flex min-h-11 items-center text-sm font-medium underline text-sf-text">Have it delivered instead</button>
+            </fieldset>
+          )}
+          {/* Hidden, not removed: what was typed is still there if the shopper switches back to delivery. */}
+          <fieldset key={addressId} hidden={hideAddress} className="rounded-[calc(var(--sf-radius)*1.2)] border border-sf-border bg-sf-bg p-4 sm:p-6 min-w-0 grid gap-4 sm:grid-cols-2">
             <StepLegend n={2} done={filled.address}>Shipping address</StepLegend>
+            {collecting && <p className="text-sm text-sf-muted sm:col-span-2" data-testid="pickup-hint">Store pickup is chosen below. You need an address only if you want this order delivered.</p>}
             {saved.length > 0 && (
               <div className="sm:col-span-2">
                 <SfField label="Use a saved address" name="savedAddress">
@@ -329,7 +345,7 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
                   key={o.id}
                   id={`ship-${o.id}`}
                   group="shippingOption"
-                  checked={ship.selectedId === o.id}
+                  checked={selectedId === o.id}
                   onSelect={() => setShippingChoice(o.id)}
                   title={`${o.name} · ${o.priceMinor === 0 ? "No charge" : formatMinor(o.priceMinor, quote.currency)}`}
                   body={[o.etaText, o.kind === "pickup" ? "Collect it from the store." : null, o.codFeeMinor > 0 ? `Cash on delivery adds ${formatMinor(o.codFeeMinor, quote.currency)}.` : null].filter(Boolean).join(" ")}
@@ -341,7 +357,7 @@ export function CheckoutView({ ctx: base, defaultCountry, onlineIsTest, prefill 
           <fieldset className="rounded-[calc(var(--sf-radius)*1.2)] border border-sf-border bg-sf-bg p-4 sm:p-6 min-w-0 flex flex-col gap-3">
             <StepLegend n={4} done={chosen !== ""}>Payment</StepLegend>
             {methods.cod && (
-              <PayOption id="pay-cod" checked={chosen === "cod"} onSelect={() => setMethod("cod")} title="Cash on delivery" body="Pay when your order arrives. Nothing is charged now." />
+              <PayOption id="pay-cod" checked={chosen === "cod"} onSelect={() => setMethod("cod")} title={collecting ? "Pay at the store" : "Cash on delivery"} body={collecting ? "Pay when you collect your order. Nothing is charged now." : "Pay when your order arrives. Nothing is charged now."} />
             )}
             {methods.online && (
               <PayOption

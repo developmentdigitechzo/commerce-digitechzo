@@ -11,14 +11,14 @@ import { isDomainError } from "@/server/modules/errors";
 import { Alert, ButtonLink, EmptyState, PageHeader, Select, buttonClass, cx } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { hueFor } from "@/components/commerce/look";
-import { Pager, Panel, ProductPicture, SearchField, ViewSwitch } from "@/components/commerce/pieces";
+import { Fold, Pager, Panel, ProductPicture, SearchField, ViewSwitch } from "@/components/commerce/pieces";
 import { publicImagesByProduct } from "@/server/modules/media";
 import { StatusBadge } from "@/components/status-badge";
 import { productStatusMeta, stockLevel, stockLevelMeta } from "@/lib/catalogue-status";
 import { formatDateTime } from "@/lib/format";
 import { formatMinor } from "@/lib/money";
 import { MAX_OPEN_DRAFTS, listOpenStudioDrafts } from "@/server/modules/product-studio";
-import { CategoryForm } from "./category-form";
+import { CategoryEditor, CategoryForm } from "./category-form";
 
 export const metadata = { title: "Products" };
 const PAGE_SIZE = 24;
@@ -299,6 +299,17 @@ export default async function ProductsPage({
             <p className="text-sm text-graphite-700">
               {categories.length === 0 ? "No categories yet. Categories are optional." : "Each category is a shelf at the top of this page and a section in your shop."}
             </p>
+            {canWrite && categories.length > 0 && (
+              <ul className="mt-4 flex flex-col gap-2" data-testid="category-editors">
+                {categories.map((c) => (
+                  <li key={c.id}>
+                    <Fold summary={c.name} icon="settings">
+                      <CategoryEditor storeId={store.id} category={{ id: c.id, name: c.name, hsnCode: c.hsnCode ?? "", taxPercent: c.taxRateBp === null ? "" : String(c.taxRateBp / 100) }} />
+                    </Fold>
+                  </li>
+                ))}
+              </ul>
+            )}
             {canWrite && <CategoryForm storeId={store.id} />}
           </Panel>
         )}

@@ -11,6 +11,7 @@ import { DesignEditor } from "./design-editor";
 import { PackChooser } from "./pack-chooser";
 import { toPackCards } from "./pack-cards";
 import { S } from "./strings";
+import { formatDateTime } from "@/lib/format";
 
 export const metadata = { title: "Homepage design" };
 
@@ -77,7 +78,7 @@ export default async function HomeDesignPage({ params }: { params: Promise<{ sto
             states={view.states.map((s) => ({ key: s.key, show: s.visibility.show, reason: s.visibility.reason ?? null }))}
             liveVersion={view.published?.version ?? null}
             unpublishedChanges={view.unpublishedChanges}
-            versions={view.versions.map((v) => ({ version: v.version, action: v.action, restoredFrom: v.restoredFrom, createdAt: v.createdAt.toISOString(), isLive: v.isLive }))}
+            versions={view.versions.map((v) => ({ version: v.version, action: v.action, restoredFrom: v.restoredFrom, when: formatDateTime(v.createdAt, store.timezone), isLive: v.isLive }))}
             canPublish={view.canPublish}
             storeIsLive={store.status === "active"}
           />

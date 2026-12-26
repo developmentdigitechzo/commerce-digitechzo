@@ -12,6 +12,8 @@ import { SubmitButton } from "@/components/submit-button";
 
 export interface OrderActionFlags {
   /** Next forward step the state machine allows, or null (terminal / cancelled). */
+  /** The customer collects the order: no carrier or tracking is asked for. */
+  pickup?: boolean;
   next: { to: "confirmed" | "packed" | "shipped" | "delivered"; label: string } | null;
   /** Why the forward step is not possible right now (shown instead of a dead button). */
   nextBlockedReason: string | null;
@@ -54,6 +56,8 @@ export function OrderActions({ storeId, orderId, flags }: { storeId: string; ord
         <form {...ship} className="flex flex-col gap-3" data-testid="ship-form" noValidate>
           <input type="hidden" name="storeId" value={storeId} />
           <input type="hidden" name="orderId" value={orderId} />
+          {!flags.pickup && (
+          <>
           <Field label="Carrier (optional)" name="ship-carrier">
             <Input id="ship-carrier" name="carrier" maxLength={80} defaultValue={shipState.values?.carrier ?? ""} />
           </Field>
@@ -63,7 +67,9 @@ export function OrderActions({ storeId, orderId, flags }: { storeId: string; ord
           <Field label="Tracking link (optional)" name="ship-url" error={sfe.trackingUrl}>
             <Input id="ship-url" name="trackingUrl" type="url" inputMode="url" maxLength={500} placeholder="https://" defaultValue={shipState.values?.trackingUrl ?? ""} invalid={!!sfe.trackingUrl} />
           </Field>
-          <p className="text-xs text-graphite-700">The customer sees these on the order page. Marking as shipped also issues the invoice number; a shipped order can no longer be cancelled.</p>
+          </>
+          )}
+          <p className="text-xs text-graphite-700">{flags.pickup ? "The customer sees this on the order page. It also issues the invoice number; the order can no longer be cancelled after this." : "The customer sees these on the order page. Marking as shipped also issues the invoice number; a shipped order can no longer be cancelled."}</p>
           <SubmitButton pendingLabel="Saving…" className={BIG}>{flags.next.label}</SubmitButton>
         </form>
       )}

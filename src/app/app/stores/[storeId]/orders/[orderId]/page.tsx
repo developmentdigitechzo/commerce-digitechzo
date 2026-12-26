@@ -20,6 +20,7 @@ import { addOrderNoteAction, partialRefundAction, setOrderTagsAction, updateTrac
 import { orderTaxSummary } from "@/server/modules/orders";
 import { REFUND_RECORDED_NOTE } from "@/server/modules/order-refunds";
 import { AField, ATextarea, ActionForm } from "@/components/commerce/action-form";
+import { PICKUP_STATUS_TEXT } from "@/lib/pickup-words";
 import { SubmitButton } from "@/components/submit-button";
 import { ReturnCard } from "../../returns/return-card";
 
@@ -31,6 +32,8 @@ const NEXT = {
   packed: { to: "shipped", label: "Mark as shipped" },
   shipped: { to: "delivered", label: "Mark as delivered" },
 } as const;
+
+const PICKUP_NEXT: Record<string, string | undefined> = { shipped: "Mark as ready to collect", delivered: "Mark as collected" };
 
 const EVENT_ICON: Record<string, IconName> = {
   placed: "orders",
@@ -93,8 +96,10 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ st
   const writable = can(ctx.role, "orders.write");
   const next = NEXT[order.status as keyof typeof NEXT] ?? null;
   const unpaidOnline = order.paymentMethod === "online" && order.paymentStatus !== "paid";
+  const pickup = order.shippingMethod?.kind === "pickup" && order.source !== "counter";
   const flags: OrderActionFlags = {
-    next: next && !unpaidOnline ? { to: next.to, label: next.label } : null,
+    pickup,
+    next: next && !unpaidOnline ? { to: next.to, label: (pickup ? PICKUP_NEXT[next.to] : undefined) ?? next.label } : null,
     nextBlockedReason:
       next && unpaidOnline ? "Waiting for the online payment to be confirmed. The order can move forward once it is paid." : null,
     canCancel: canTransition(orderTransitions, order.status, "cancelled"),
@@ -104,11 +109,14 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ st
       (order.status === "shipped" || order.status === "delivered" || (order.source === "manual" && order.status !== "cancelled")),
     cashHint:
       order.paymentMethod === "cod" && order.paymentStatus === "pay_on_delivery" && order.source !== "manual" && order.status !== "cancelled" && order.status !== "shipped" && order.status !== "delivered"
-        ? "Cash can be marked as collected once the order has shipped."
+        ? pickup
+          ? "Cash can be marked as collected once the order is ready to collect."
+          : "Cash can be marked as collected once the order has shipped."
         : null,
     canRefund: order.paymentStatus === "paid" && canRefundRole,
   };
   const a = order.shippingAddress;
+  const statusMeta = pickup && PICKUP_STATUS_TEXT[order.status] ? { ...orderStatusMeta[order.status], label: PICKUP_STATUS_TEXT[order.status]! } : orderStatusMeta[order.status];
 
   return (
     <>
@@ -117,7 +125,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ st
         title={
           <span className="flex flex-wrap items-center gap-2" data-testid="order-title">
             Order #{order.orderNumber}
-            <StatusBadge meta={orderStatusMeta[order.status]} />
+            <StatusBadge meta={statusMeta} />
             <StatusBadge meta={paymentStatusMeta[order.paymentStatus]} />
           </span>
         }
@@ -272,17 +280,19 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ st
               <dl className="grid gap-3 p-4 sm:px-5">
                 <KeyValue label="Email"><span className="break-all">{order.contactEmail ?? "—"}</span></KeyValue>
                 <KeyValue label="Phone">{order.contactPhone ?? "—"}</KeyValue>
-                <KeyValue label="Ship to">
+                <KeyValue label={pickup ? "Pickup" : "Ship to"}>
+                  {pickup ? "The customer collects this order from the store." : (
                   <address className="not-italic">
                     {a.line1}{a.line2 ? `, ${a.line2}` : ""}<br />
                     {a.city}{a.state ? `, ${a.state}` : ""} {a.postalCode}<br />
                     {a.country}
                   </address>
+                  )}
                 </KeyValue>
               </dl>
             </section>
 
-            {(order.status === "shipped" || order.status === "delivered") && (
+            {!pickup && (order.status === "shipped" || order.status === "delivered") && (
               <Panel title="Tracking" icon="shipping" hue="hue-sky">
                 <dl className="grid gap-3 text-sm" data-testid="tracking-details">
                   <KeyValue label="Carrier">{order.carrier ?? "—"}</KeyValue>

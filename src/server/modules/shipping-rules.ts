@@ -40,6 +40,19 @@ export function zoneSpecificity(zone: ZoneLike, dest: Destination): number {
   return score;
 }
 
+/** True when an enabled zone in this country could still match once the shopper gives a state or postal code. */
+export function needsMoreAddress(zones: readonly ZoneLike[], dest: Destination): boolean {
+  return zones.some((z) => {
+    if (!z.enabled || !z.countries.includes(dest.country.toUpperCase())) return false;
+    const stateOpen = z.states.length > 0 && !dest.stateCode;
+    const postalOpen = z.postalPrefixes.length > 0 && !compactPostal(dest.postalCode);
+    const stateOk = z.states.length === 0 || stateOpen || z.states.includes(dest.stateCode!.toUpperCase());
+    const postal = compactPostal(dest.postalCode);
+    const postalOk = z.postalPrefixes.length === 0 || postalOpen || z.postalPrefixes.some((p) => postal.startsWith(compactPostal(p)));
+    return (stateOpen || postalOpen) && stateOk && postalOk;
+  });
+}
+
 export function pickZone<Z extends ZoneLike>(zones: readonly Z[], dest: Destination): Z | null {
   let best: { zone: Z; score: number } | null = null;
   const ordered = [...zones].sort((a, b) => (a.createdAt?.getTime() ?? 0) - (b.createdAt?.getTime() ?? 0) || (a.id < b.id ? -1 : 1));

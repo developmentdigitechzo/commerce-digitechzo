@@ -19,6 +19,8 @@ import { loadCardQuick, type SearchParams } from "../load";
 import { EmptyState, makeHref, monogram, PageTitle, ProductGrid, SfButtonLink, Squiggle, type SfContext } from "../parts";
 import { ProductArt } from "../product-art";
 import { ShyBag, type SceneKind } from "../scenes";
+import { PICKUP_STATUS_TEXT } from "@/lib/pickup-words";
+import { BuyerReturns } from "../commerce/order-returns";
 import { OrderJourney } from "../commerce/journey";
 import type { StorefrontTarget } from "../render";
 import { StorefrontShell } from "../shell";
@@ -317,7 +319,7 @@ async function Overview({ ctx, buyer, welcome, timezone }: { ctx: SfContext; buy
       <div className="grid gap-6 md:grid-cols-2">
         <Panel id="ov-address" title="Default address" action={<Link href={ctx.href("/account/addresses")} className={inlineLink}>Manage</Link>}>
           {def ? (
-            <address className="text-sm not-italic text-sf-text">
+            <address className="min-w-0 text-sm not-italic text-sf-text [overflow-wrap:anywhere]">
               {def.recipientName}<br />
               {def.line1}{def.line2 ? `, ${def.line2}` : ""}<br />
               {def.city}{def.state ? `, ${def.state}` : ""} {def.postalCode}<br />
@@ -364,24 +366,26 @@ async function OrderDetail({ ctx, buyer, orderNumber, timezone }: { ctx: SfConte
   });
   const o = detail.view;
   const a = o.shippingAddress;
+  const pickup = o.shippingMethod?.kind === "pickup";
+  const statusText = pickup ? { ...ORDER_STATUS, ...PICKUP_STATUS_TEXT } : ORDER_STATUS;
   return (
     <div className="flex flex-col gap-6" data-testid="buyer-order">
       <Link href={ctx.href("/account/orders")} className={`${inlineLink} self-start gap-1`}><Icon name="prev" size="sm" /> All orders</Link>
       <Panel id="od-title" title={`Order #${o.orderNumber}`}>
         <dl className="grid gap-4 text-sm sm:grid-cols-3">
-          <div><dt className="text-sf-muted">Status</dt><dd className="font-medium text-sf-text" data-testid="buyer-order-status">{ORDER_STATUS[o.status] ?? o.status}</dd></div>
-          <div><dt className="text-sf-muted">Payment</dt><dd className="font-medium text-sf-text">{o.paymentMethod === "cod" ? "Cash on delivery" : "Online"}: {PAYMENT_STATUS[o.paymentStatus] ?? o.paymentStatus}</dd></div>
+          <div><dt className="text-sf-muted">Status</dt><dd className="font-medium text-sf-text" data-testid="buyer-order-status">{statusText[o.status] ?? o.status}</dd></div>
+          <div><dt className="text-sf-muted">Payment</dt><dd className="font-medium text-sf-text">{o.paymentMethod === "cod" ? (pickup ? "Pay at the store" : "Cash on delivery") : "Online"}: {PAYMENT_STATUS[o.paymentStatus] ?? o.paymentStatus}</dd></div>
           <div><dt className="text-sf-muted">Placed</dt><dd className="font-medium text-sf-text">{formatDateTime(o.placedAt, timezone)}</dd></div>
         </dl>
         {o.status !== "cancelled" && (
-          <div className="mt-6 rounded-sf bg-sf-surface px-1 pb-4 pt-3 sm:px-4"><OrderJourney status={o.status} testId="order-progress" /></div>
+          <div className="mt-6 rounded-sf bg-sf-surface px-1 pb-4 pt-3 sm:px-4"><OrderJourney status={o.status} testId="order-progress" pickup={pickup} /></div>
         )}
         {o.timeline.length > 0 && (
           <ol className="mt-5 flex flex-col gap-1 border-t border-sf-border pt-4 text-sm text-sf-text" data-testid="buyer-order-timeline">
             {o.timeline.map((t, i) => (
               <li key={i}>
                 <span className="tabular-nums text-sf-muted">{formatDateTime(t.at, timezone)}</span>{" "}
-                {t.status ? (ORDER_STATUS[t.status] ?? t.status) : t.paymentStatus ? (PAYMENT_STATUS[t.paymentStatus] ?? t.paymentStatus) : "Updated"}
+                {t.status ? (statusText[t.status] ?? t.status) : t.paymentStatus ? (PAYMENT_STATUS[t.paymentStatus] ?? t.paymentStatus) : "Updated"}
               </li>
             ))}
           </ol>
@@ -409,14 +413,36 @@ async function OrderDetail({ ctx, buyer, orderNumber, timezone }: { ctx: SfConte
         <div className="mt-5"><BuyAgainButton slug={ctx.slug} orderNumber={o.orderNumber} cartHref={ctx.href("/cart")} /></div>
       </Panel>
 
-      <Panel id="od-delivery" title="Delivery">
-        <address className="text-sm not-italic text-sf-text">
+      <Panel id="od-delivery" title={pickup ? "Pickup" : "Delivery"}>
+        {pickup ? (
+          <p className="whitespace-pre-line text-sm text-sf-text [overflow-wrap:anywhere]">{`You collect this order from ${ctx.storeName}.`}{o.shippingMethod?.etaText ? `\n${o.shippingMethod.etaText}` : ""}</p>
+        ) : (
+        <address className="min-w-0 text-sm not-italic text-sf-text [overflow-wrap:anywhere]">
           {o.contactName}<br />
           {a.line1}{a.line2 ? `, ${a.line2}` : ""}<br />
           {a.city}{a.state ? `, ${a.state}` : ""} {a.postalCode}<br />
           {a.country}
         </address>
+        )}
+        {o.tracking && (
+          <div className="mt-4 rounded-sf bg-sf-surface px-4 py-3 text-sm text-sf-text [overflow-wrap:anywhere]" data-testid="buyer-order-tracking">
+            <p className="font-medium">Tracking</p>
+            <p>{[o.tracking.carrier, o.tracking.number].filter(Boolean).join(" · ") || "The store added a tracking link."}</p>
+            {o.tracking.url && <a href={o.tracking.url} target="_blank" rel="noopener noreferrer nofollow" className={inlineLink}>Track this parcel on the carrier&apos;s site</a>}
+          </div>
+        )}
       </Panel>
+
+      <BuyerReturns
+        slug={ctx.slug}
+        accountOrder={o.orderNumber}
+        timezone={timezone}
+        order={{
+          currency: o.currency,
+          returns: o.returns.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })),
+          returnPolicy: { ...o.returnPolicy, until: o.returnPolicy.until?.toISOString() ?? null },
+        }}
+      />
 
       {o.status === "delivered" && detail.products.some((p) => p.slug) && (
         <Panel id="od-review" title="Review what you bought">
@@ -484,9 +510,9 @@ async function Addresses({ ctx, buyer, arg, saved, country }: { ctx: SfContext; 
       ) : (
         <ul className="grid gap-4 md:grid-cols-2" data-testid="buyer-addresses">
           {list.map((a) => (
-            <li key={a.id} className={`rounded-sf border-2 p-4 ${a.isDefault ? "border-sf-primary bg-sf-surface" : "border-sf-border"}`} data-testid="buyer-address">
+            <li key={a.id} className={`min-w-0 rounded-sf border-2 p-4 ${a.isDefault ? "border-sf-primary bg-sf-surface" : "border-sf-border"}`} data-testid="buyer-address">
               {a.isDefault && <span className="mb-2 inline-block rounded-full bg-sf-primary px-2.5 py-0.5 text-xs font-semibold text-sf-on-primary">Default</span>}
-              <address className="text-sm not-italic text-sf-text">
+              <address className="min-w-0 text-sm not-italic text-sf-text [overflow-wrap:anywhere]">
                 {a.recipientName}{a.phone ? ` · ${a.phone}` : ""}<br />
                 {a.line1}{a.line2 ? `, ${a.line2}` : ""}<br />
                 {a.city}{a.state ? `, ${a.state}` : ""} {a.postalCode}<br />

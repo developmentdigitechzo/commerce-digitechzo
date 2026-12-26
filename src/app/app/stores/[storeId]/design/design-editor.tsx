@@ -23,7 +23,8 @@ export interface VersionRow {
   version: number;
   action: string;
   restoredFrom: number | null;
-  createdAt: string;
+  /** Ready to show, in the store's time zone (the browser's own zone would differ from the server's page). */
+  when: string;
   isLive: boolean;
 }
 export interface SectionVis {
@@ -478,7 +479,7 @@ function VersionHistory({ storeId, versions, canPublish }: { storeId: string; ve
               {versions.map((v) => (
                 <li key={v.version} className={cx("flex min-h-14 flex-wrap items-center gap-3 rounded-2xl px-4 py-2.5", v.isLive ? "bg-hue-soft" : "bg-graphite-50")} data-testid={`version-${v.version}`}>
                   <span className="text-sm font-medium text-graphite-900">Version {v.version}</span>
-                  <span className="text-xs text-graphite-500">{v.action === "rollback" ? S.historyRollback(v.restoredFrom) : S.historyPublish} · {new Date(v.createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</span>
+                  <span className="text-xs text-graphite-500">{v.action === "rollback" ? S.historyRollback(v.restoredFrom) : S.historyPublish} · {v.when}</span>
                   {v.isLive && <span className="rounded-md border border-success-700/20 bg-success-50 px-2 py-0.5 text-xs font-medium text-success-700">{S.historyLive}</span>}
                   {canPublish && !v.isLive && (
                     <form action={action} className="ml-auto">

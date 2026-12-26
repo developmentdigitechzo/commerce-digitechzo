@@ -154,7 +154,7 @@ export async function loadStorefrontView(store: Store, segments: string[], sp: S
     const product = await getPublicProduct(db, store, decodeSeg(second!));
     if (!product) return null;
     const wanted = one(sp.variant);
-    const variantId = product.variants.find((v) => v.id === wanted)?.id ?? product.variants[0]!.id;
+    const variantId = product.variants.find((v) => v.id === wanted)?.id ?? (product.variants.find((v) => v.availability !== "sold_out") ?? product.variants[0]!).id;
     const [methods, tryOnLive] = await Promise.all([getPublicPaymentMethods(db, store), opts.preview ? false : isTryOnLive(db, store)]);
     return {
       theme,

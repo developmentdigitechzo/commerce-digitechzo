@@ -8,7 +8,7 @@
  * Alt text rule: alt text is optional. An image without it is described by the product name on the
  * storefront; the merchant screen points out images that still need a description. It never blocks publishing.
  */
-import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/server/db/factory";
 import {
@@ -649,7 +649,7 @@ export async function publicImagesByProduct(db: Db, store: PublicStoreRef, produ
         opts.primaryOnly ? eq(productMedia.isPrimary, true) : undefined,
       ),
     )
-    .orderBy(asc(productMedia.position), asc(productMedia.createdAt))
+    .orderBy(desc(productMedia.isPrimary), asc(productMedia.position), asc(productMedia.createdAt))
     .limit(48 * MAX_PRODUCT_IMAGES);
   const rs = await renditionsFor(db, { tenantId: store.tenantId, storeId: store.id }, rows.map((r) => r.assetId));
   for (const r of rows) {

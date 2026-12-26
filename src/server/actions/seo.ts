@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/server/db/client";
 import { requireContext } from "@/server/auth/session";
-import { createRedirect, deleteRedirect, upsertSeoMeta } from "@/server/modules/seo";
+import { createRedirect, deleteRedirect, redirectNotes, upsertSeoMeta } from "@/server/modules/seo";
 import { SEO_ENTITY_TYPES } from "@/server/db/schema-seo";
 import { formValues, toFormState, type FormState } from "./result";
 
@@ -37,9 +37,11 @@ export async function createRedirectAction(_prev: FormState, fd: FormData): Prom
   const values = formValues(fd, ["storeId", "fromPath", "toPath", "status"]);
   try {
     const { ctx } = await requireContext();
-    await createRedirect(await getDb(), ctx, values.storeId!, { fromPath: values.fromPath!, toPath: values.toPath!, status: values.status === "302" ? 302 : 301 });
+    const db = await getDb();
+    const row = await createRedirect(db, ctx, values.storeId!, { fromPath: values.fromPath!, toPath: values.toPath!, status: values.status === "302" ? 302 : 301 });
+    const notes = await redirectNotes(db, { id: row.storeId, tenantId: row.tenantId }, row);
     revalidatePath(page(values.storeId!));
-    return { ok: true, message: "Redirect added." };
+    return { ok: true, message: ["Redirect added.", ...notes].join(" ") };
   } catch (e) {
     return toFormState(e, values);
   }

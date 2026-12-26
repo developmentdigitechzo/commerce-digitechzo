@@ -76,6 +76,7 @@ export function ChipInput({
           aria-describedby={`${id}-hint`}
           className={inputClass(!!error)}
           onChange={(e) => setDraft(e.target.value)}
+          onBlur={add} // text left in the box counts: pressing Save must not lose it
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();

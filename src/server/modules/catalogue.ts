@@ -6,12 +6,13 @@
  * Money is integer minor units; the currency always comes from the store.
  */
 import { randomBytes } from "node:crypto";
-import { and, asc, desc, eq, exists, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, ilike, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/server/db/factory";
 import {
   categories,
   inventoryLevels,
+  productMedia,
   products,
   stockMovements,
   variants,
@@ -202,6 +203,21 @@ async function assertCategory(db: Db, ctx: TenantContext, storeId: string, categ
   if (c.archivedAt) throw new DomainError("validation", "That category is archived.", { categoryId: "That category is archived." });
 }
 
+/** The same choice twice ("Size: M" and "size: m") would leave shoppers with two identical buttons. */
+const optionKey = (o: Record<string, string>) => JSON.stringify(Object.entries(o).map(([k, v]) => [k.trim().toLowerCase(), v.trim().toLowerCase()]).sort((a, b) => (a[0]! < b[0]! ? -1 : 1)));
+
+/** Locks the product row, so two saves at the same moment cannot both add the same choice. */
+async function assertOptionsFree(tx: Db, ctx: TenantContext, storeId: string, productId: string, options: Record<string, string>, exceptId?: string): Promise<void> {
+  if (Object.keys(options).length === 0) return;
+  await tx.select({ id: products.id }).from(products).where(and(eq(products.tenantId, ctx.tenantId), eq(products.storeId, storeId), eq(products.id, productId))).for("no key update");
+  const rows = await tx
+    .select({ id: variants.id, sku: variants.sku, options: variants.optionValues })
+    .from(variants)
+    .where(and(eq(variants.tenantId, ctx.tenantId), eq(variants.storeId, storeId), eq(variants.productId, productId), isNull(variants.archivedAt)));
+  const twin = rows.find((r) => r.id !== exceptId && optionKey(r.options) === optionKey(options));
+  if (twin) throw new DomainError("conflict", `Another variant (${twin.sku}) already has these options.`, { options: `Already used by ${twin.sku}. Change an option.` });
+}
+
 const audit = (tx: unknown, ctx: TenantContext, storeId: string, action: string, targetType: string, targetId: string, summary?: Record<string, unknown>) =>
   recordAudit(tx as Db, {
     tenantId: ctx.tenantId,
@@ -224,6 +240,16 @@ export async function createCategory(db: Db, ctx: TenantContext, storeId: string
   const slug = data.slug ?? (slugify(data.name) || `category-${randomBytes(3).toString("hex")}`);
   try {
     return await db.transaction(async (tx) => {
+      // A removed category still holds its handle. Adding it again brings that one back, with the details typed now.
+      const [back] = await tx
+        .update(categories)
+        .set({ name: data.name, hsnCode: data.hsnCode ?? null, taxRateBp: data.taxRateBp ?? null, archivedAt: null, updatedAt: new Date() })
+        .where(and(eq(categories.tenantId, ctx.tenantId), eq(categories.storeId, storeId), eq(categories.slug, slug), isNotNull(categories.archivedAt)))
+        .returning();
+      if (back) {
+        await audit(tx, ctx, storeId, "category.restored", "category", back.id, { slug });
+        return back;
+      }
       const [row] = await tx
         .insert(categories)
         .values({ tenantId: ctx.tenantId, storeId, name: data.name, slug, hsnCode: data.hsnCode ?? null, taxRateBp: data.taxRateBp ?? null })
@@ -325,6 +351,8 @@ export async function archiveCategory(db: Db, ctx: TenantContext, storeId: strin
       if (!existing) throw new DomainError("not_found", "Category not found.");
       return existing;
     }
+    // Products leave the category so no hidden category keeps deciding their tax.
+    await tx.update(products).set({ categoryId: null, updatedAt: new Date() }).where(and(eq(products.tenantId, ctx.tenantId), eq(products.storeId, storeId), eq(products.categoryId, row.id)));
     await audit(tx, ctx, storeId, "category.archived", "category", row.id);
     return row;
   });
@@ -591,6 +619,7 @@ export async function createVariant(
   }
   try {
     return await db.transaction(async (tx) => {
+      await assertOptionsFree(tx as unknown as Db, ctx, storeId, product.id, data.optionValues);
       const [variant] = await tx
         .insert(variants)
         .values({
@@ -646,10 +675,14 @@ export async function updateVariant(
   authorize(ctx, "catalogue.write");
   await nativeStore(db, ctx, storeId);
   const existing = await loadVariant(db, ctx, storeId, variantId);
-  if (existing.archivedAt) throw new DomainError("validation", "This variant is archived. Create a new variant instead.");
+  if (existing.archivedAt) throw new DomainError("validation", "This variant is archived. Restore it before changing it.");
   const data = onlyProvided(parse(variantPatch, patch), patch);
   try {
     return await db.transaction(async (tx) => {
+      // Only a changed choice is checked, so older twins can still have their price or SKU corrected.
+      if (data.optionValues !== undefined && optionKey(data.optionValues) !== optionKey(existing.optionValues)) {
+        await assertOptionsFree(tx as unknown as Db, ctx, storeId, existing.productId, data.optionValues, existing.id);
+      }
       if (data.allowNegative !== undefined) {
         const lvl = await tx
           .select()
@@ -699,7 +732,29 @@ export async function archiveVariant(db: Db, ctx: TenantContext, storeId: string
       .set({ archivedAt: new Date(), updatedAt: new Date() })
       .where(and(eq(variants.tenantId, ctx.tenantId), eq(variants.storeId, storeId), eq(variants.id, existing.id)))
       .returning();
+    // Its photos stay with the product; they no longer belong to a choice nobody can pick.
+    await tx.update(productMedia).set({ variantId: null }).where(and(eq(productMedia.tenantId, ctx.tenantId), eq(productMedia.storeId, storeId), eq(productMedia.variantId, existing.id)));
     await audit(tx, ctx, storeId, "variant.archived", "variant", existing.id, { sku: existing.sku });
+    return row!;
+  });
+}
+
+/** Brings an archived variant back with its SKU, price and stock as they were. */
+export async function restoreVariant(db: Db, ctx: TenantContext, storeId: string, variantId: string): Promise<Variant> {
+  authorize(ctx, "catalogue.write");
+  await nativeStore(db, ctx, storeId);
+  const existing = await loadVariant(db, ctx, storeId, variantId);
+  if (!existing.archivedAt) return existing;
+  const product = await loadProduct(db, ctx, storeId, existing.productId);
+  if (product.status === "archived") throw new DomainError("validation", "Restore this archived product before restoring its variants.");
+  return db.transaction(async (tx) => {
+    await assertOptionsFree(tx as unknown as Db, ctx, storeId, existing.productId, existing.optionValues, existing.id);
+    const [row] = await tx
+      .update(variants)
+      .set({ archivedAt: null, updatedAt: new Date() })
+      .where(and(eq(variants.tenantId, ctx.tenantId), eq(variants.storeId, storeId), eq(variants.id, existing.id)))
+      .returning();
+    await audit(tx, ctx, storeId, "variant.restored", "variant", existing.id, { sku: existing.sku });
     return row!;
   });
 }

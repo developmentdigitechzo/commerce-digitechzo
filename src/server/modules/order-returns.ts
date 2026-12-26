@@ -24,7 +24,7 @@ import { lineRefundMinor } from "./pricing-engine";
 import { assertTransition, returnTransitions } from "./state-machines";
 
 export const RETURN_LIMITS = { maxPerOrder: 20, listPage: 100 } as const;
-const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f]/;
+const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 const text = (min: number, max: number, msg: string) => z.string().trim().min(min, msg).max(max, `Use ${max} characters at most.`).refine((v) => !CONTROL.test(v), "Remove special control characters.");
 
 const returnInput = z.object({
@@ -172,6 +172,11 @@ async function createReturn(db: Db, order: Order, input: ReturnInput, by: { acto
 /** Buyer request from the private order link. The token is the proof; the store's return window is enforced. */
 export async function requestReturnByToken(db: Db, storeId: string, token: string, input: ReturnInput): Promise<ReturnWithItems> {
   const order = await findOrderByAccessToken(db, storeId, token);
+  return createReturn(db, order, input, { actor: { type: "buyer" }, requestedBy: "buyer", enforceWindow: true });
+}
+
+/** Request from a signed-in buyer. The caller (buyer-account) has already proved the order is theirs. */
+export async function requestReturnForOwnOrder(db: Db, order: Order, input: ReturnInput): Promise<ReturnWithItems> {
   return createReturn(db, order, input, { actor: { type: "buyer" }, requestedBy: "buyer", enforceWindow: true });
 }
 

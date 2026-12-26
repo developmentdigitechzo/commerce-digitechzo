@@ -4,11 +4,14 @@ import { saveProductAction } from "@/server/actions/catalogue";
 import { Alert, Field, Input, Select, cx, inputClass, StickyActions } from "@/components/ui";
 import { Fold, ProductPicture } from "@/components/commerce/pieces";
 import { ShelfPreview } from "@/components/commerce/ticket";
+import { useFreshMessage } from "@/components/use-fresh-message";
 import { useKeptForm } from "@/components/use-kept-form";
 import { SubmitButton } from "@/components/submit-button";
 
 export interface ProductFormDefaults {
   productId?: string;
+  /** Last-changed time of the stored product. */
+  stamp?: string;
   name: string;
   slug: string;
   description: string;
@@ -39,6 +42,7 @@ export function ProductForm({
   // Typed values matter after a refusal only; after a save the stored product is the truth.
   const v = { ...defaults, ...(state.ok ? {} : state.values) } as ProductFormDefaults;
   const fe = state.fieldErrors ?? {};
+  const message = useFreshMessage(state, defaults.stamp ?? "");
   const editing = Boolean(defaults.productId);
   return (
     <form key={`${state.ok}|${state.message ?? ""}|${defaults.status}`} {...form} className={cx("gap-6", preview ? "grid md:grid-cols-[14rem_1fr] md:items-start" : "flex flex-col")} noValidate>
@@ -50,7 +54,7 @@ export function ProductForm({
       <div className="flex min-w-0 flex-col gap-4">
       <input type="hidden" name="storeId" value={storeId} />
       {defaults.productId && <input type="hidden" name="productId" value={defaults.productId} />}
-      {state.message && <Alert tone={state.ok ? "success" : "danger"}>{state.message}</Alert>}
+      {message && <Alert tone={state.ok ? "success" : "danger"}>{message}</Alert>}
       <fieldset disabled={readOnly} className="flex flex-col gap-4">
         <Field label="Product name" name="name" error={fe.name}>
           <Input name="name" defaultValue={v.name} invalid={!!fe.name} required maxLength={120} placeholder="e.g. Handloom cotton scarf" />

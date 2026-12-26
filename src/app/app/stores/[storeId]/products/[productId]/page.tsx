@@ -14,15 +14,12 @@ import { Icon } from "@/components/icons";
 import { hueFor } from "@/components/commerce/look";
 import { Fold, Panel, ProductPicture, Shelf } from "@/components/commerce/pieces";
 import { ProductForm } from "../product-form";
-import { saveVariantWeightAction } from "@/server/actions/catalogue";
-import { AField, ActionForm } from "@/components/commerce/action-form";
-import { SubmitButton } from "@/components/submit-button";
 import { ProductPhotos, SizeGuideForm } from "../product-photos";
 import { MAX_PRODUCT_IMAGES, listProductImages } from "@/server/modules/media";
 import { getProductExtras } from "@/server/modules/product-studio";
 import { storeLineage } from "@/server/modules/studio";
 import { resolveIndustryAi } from "@/server/modules/industry-ai";
-import { AddVariantForm, AdjustStockForm, ArchiveProductForm, ArchiveVariantForm } from "../variant-forms";
+import { AddVariantForm, AdjustStockForm, ArchiveProductForm, ArchiveVariantForm, EditVariantForm, RestoreVariantForm } from "../variant-forms";
 
 export const metadata = { title: "Product" };
 
@@ -43,8 +40,12 @@ export default async function ProductPage({
   };
   const store = await getStore(db, ctx, storeId).catch(notFoundOn);
   if (store.mode !== "native") redirect(`/app/stores/${store.id}/products`);
-  const detail = await getProduct(db, ctx, store.id, productId).catch(notFoundOn);
-  const { product, variants } = detail;
+  const detail = await getProduct(db, ctx, store.id, productId, { includeArchivedVariants: true }).catch(notFoundOn);
+  const { product } = detail;
+  const variants = detail.variants.filter((v) => !v.archivedAt);
+  const archivedVariants = detail.variants.filter((v) => v.archivedAt);
+  // Shoppers never see something priced 0, so say it here instead of leaving the merchant to wonder.
+  const unpriced = variants.filter((v) => (v.priceOverrideMinor ?? product.basePriceMinor) <= 0);
   const canWrite = can(ctx.role, "catalogue.write");
   const currency = product.currency;
   const archived = product.status === "archived";
@@ -117,6 +118,11 @@ export default async function ProductPage({
                   : "Product created. Add at least one variant to track stock, and set the status to Active to complete the catalogue step."}
             </Alert>
           )}
+          {product.status === "active" && unpriced.length > 0 && (
+            <Alert tone="warning">
+              <span data-testid="unpriced-note">{unpriced.length === variants.length ? "Shoppers cannot see this product: its price is 0." : `Shoppers cannot see ${unpriced.map((v) => v.title).join(", ")}: the price is 0.`} Enter a price above 0 to show it.</span>
+            </Alert>
+          )}
           {!canWrite && <Alert tone="info">Your role can view the catalogue but not change it.</Alert>}
 
           <Panel id="stock" title="Variants and stock" icon="inventory" aside={`${variants.length} active variant${variants.length === 1 ? "" : "s"}`}>
@@ -186,19 +192,23 @@ export default async function ProductPage({
                             )}
                           </Fold>
                         )}
-                        {canWrite && !v.archivedAt && (
-                          <Fold summary={v.weightGrams === null ? "Weight and archive" : `Weight ${v.weightGrams} g, and archive`} icon="settings">
-                            <div className="flex flex-wrap items-end justify-between gap-4">
-                              <ActionForm action={saveVariantWeightAction} className="flex flex-wrap items-end gap-2">
-                                <input type="hidden" name="storeId" value={store.id} />
-                                <input type="hidden" name="variantId" value={v.id} />
-                                <div className="w-40">
-                                  <AField label="Weight (grams)" name="weightGrams" defaultValue={v.weightGrams === null ? "" : String(v.weightGrams)} inputMode="numeric" />
-                                </div>
-                                <SubmitButton variant="secondary" pendingLabel="Saving…">Save weight</SubmitButton>
-                              </ActionForm>
-                              <ArchiveVariantForm storeId={store.id} variantId={v.id} />
-                            </div>
+                        {canWrite && !archived && (
+                          <Fold summary="Edit variant" icon="settings">
+                            <EditVariantForm
+                              storeId={store.id}
+                              currency={currency}
+                              variant={{
+                                id: v.id,
+                                sku: v.sku,
+                                title: v.title,
+                                options: Object.entries(v.optionValues).map(([k, val]) => `${k}: ${val}`).join(", "),
+                                price: v.priceOverrideMinor === null ? "" : minorToMajorString(v.priceOverrideMinor, currency),
+                                weightGrams: v.weightGrams === null ? "" : String(v.weightGrams),
+                                trackStock: v.trackStock,
+                                allowNegative: v.allowNegative,
+                              }}
+                            />
+                            <div className="mt-4 border-t border-graphite-200 pt-4"><ArchiveVariantForm storeId={store.id} variantId={v.id} /></div>
                           </Fold>
                         )}
                       </div>
@@ -206,6 +216,18 @@ export default async function ProductPage({
                   );
                 })}
               </ul>
+            )}
+            {archivedVariants.length > 0 && (
+              <Fold summary={`Archived variants (${archivedVariants.length})`} icon="layers" className="mt-3">
+                <ul className="flex flex-col gap-2" data-testid="archived-variants">
+                  {archivedVariants.map((v) => (
+                    <li key={v.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 text-sm">
+                      <span className="min-w-0 break-words">{v.title} <code className="break-all font-mono text-xs text-graphite-700">{v.sku}</code></span>
+                      {canWrite && !archived && <RestoreVariantForm storeId={store.id} variantId={v.id} />}
+                    </li>
+                  ))}
+                </ul>
+              </Fold>
             )}
             {canWrite && !archived && (
               <div className="mt-4 rounded-[1.25rem] border-2 border-dashed border-graphite-300 p-4">
@@ -234,6 +256,7 @@ export default async function ProductPage({
               readOnly={!canWrite}
               defaults={{
                 productId: product.id,
+                stamp: product.updatedAt.toISOString(),
                 name: product.name,
                 slug: product.slug,
                 description: product.description,
@@ -280,7 +303,7 @@ export default async function ProductPage({
                     : "Hide this product from the default list. Stock history and audit records are kept."}
                 </p>
               </div>
-              <ArchiveProductForm storeId={store.id} productId={product.id} archived={archived} />
+              <ArchiveProductForm storeId={store.id} productId={product.id} archived={archived} stamp={product.updatedAt.toISOString()} />
             </div>
           )}
         </div>

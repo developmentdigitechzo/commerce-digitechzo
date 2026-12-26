@@ -34,7 +34,7 @@ const minor = (what: string) =>
     .min(0, "Cannot be negative.")
     .max(MAX_MINOR, "Amount is too large.");
 
-const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f]/;
+const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 /** Free text shown on invoices: trimmed, no control characters, blank = null. */
 const optionalLine = (max: number) =>
   z

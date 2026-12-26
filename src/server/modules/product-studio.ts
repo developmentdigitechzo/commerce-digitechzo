@@ -22,7 +22,7 @@ import { getStore } from "./stores";
 import { storeLineage } from "./studio";
 
 export const MAX_OPEN_DRAFTS = 20;
-const short = (n: number) => z.string().max(n).transform((v) => v.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ""));
+const short = (n: number) => z.string().max(n).transform((v) => v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ""));
 
 const variantDraft = z.object({ title: short(120), sku: short(64), options: short(200).default(""), price: short(20).default(""), stock: short(10).default("") });
 

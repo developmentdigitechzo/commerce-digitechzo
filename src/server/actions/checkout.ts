@@ -73,7 +73,7 @@ const placeInput = z.object({
     stateCode: short(4).optional(),
     postalCode: short(20),
     country: short(2),
-  }),
+  }).optional(),
   paymentMethod: z.enum(["cod", "online"]),
   couponCode: couponSchema,
   shippingOptionId: optionIdSchema,
@@ -85,7 +85,7 @@ const returnRequestInput = z.object({
   slug: slugSchema,
   token: short(64),
   items: z.array(z.object({ orderItemId: short(40), quantity: z.number().int().min(1).max(1000) })).min(1).max(30),
-  reason: z.string().max(500).refine((v) => !/[\u0000-\u0008\u000B-\u001F\u007F]/.test(v), "Remove control characters."),
+  reason: z.string().max(500).refine((v) => !/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(v), "Remove control characters."),
   resolution: z.enum(["refund", "exchange"]),
   idempotencyKey: short(128).refine((v) => v.length >= 8, "Too short."),
 });

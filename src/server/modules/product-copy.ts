@@ -227,7 +227,7 @@ export function parseAiCopy(text: string, facts: Facts, cx: CopyContext): CopyDr
   }
   const r = aiSchema.safeParse(raw);
   if (!r.success) return null;
-  const strip = (s: string) => s.replace(/<[^>]*>/g, "").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim();
+  const strip = (s: string) => s.replace(/<[^>]*>/g, "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim();
   const base = buildTemplateDraft(facts, cx);
   const draft = {
     title: cut(strip(r.data.title), 120),

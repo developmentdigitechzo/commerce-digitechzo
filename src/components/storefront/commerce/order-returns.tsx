@@ -1,10 +1,12 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { formatDateTime } from "@/lib/format";
 import { newActionKey } from "@/lib/cart-storage";
 import { formatMinor } from "@/lib/money";
 import { requestReturnAction, type BuyerOrderDto } from "@/server/actions/checkout";
+import { buyerReturnAction } from "@/server/actions/buyer";
 import { sfOutline, sfPrimary } from "../parts";
 import { sfInput } from "./fields";
 
@@ -18,7 +20,11 @@ const RETURN_TEXT: Record<string, string> = {
 };
 
 /** Return requests for one order: what was asked and where it stands, plus the request form while the window is open. */
-export function BuyerReturns({ slug, token, order: o, onUpdated }: { slug: string; token: string; order: BuyerOrderDto; onUpdated: (o: BuyerOrderDto) => void }) {
+export type ReturnsOrder = Pick<BuyerOrderDto, "returns" | "returnPolicy" | "currency">;
+
+/** Two ways in: the private order link (`token`), or a signed-in buyer's own order (`accountOrder`, its number). */
+export function BuyerReturns({ slug, token = "", accountOrder, order: o, timezone = null, onUpdated }: { slug: string; token?: string; accountOrder?: number; order: ReturnsOrder; timezone?: string | null; onUpdated?: (o: BuyerOrderDto) => void }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -42,12 +48,14 @@ export function BuyerReturns({ slug, token, order: o, onUpdated }: { slug: strin
     setMessage(null);
     if (!key.current) key.current = newActionKey("ret");
     try {
-      const res = await requestReturnAction({ slug, token, items, reason, resolution: fd.get("resolution") === "exchange" ? "exchange" : "refund", idempotencyKey: key.current });
+      const request = { items, reason, resolution: fd.get("resolution") === "exchange" ? ("exchange" as const) : ("refund" as const), idempotencyKey: key.current };
+      const res = accountOrder ? await buyerReturnAction({ slug, orderNumber: accountOrder, ...request }) : await requestReturnAction({ slug, token, ...request });
       if (res.ok) {
         key.current = "";
         setOpen(false);
         setSent(true);
-        onUpdated(res.data);
+        if (res.data && onUpdated) onUpdated(res.data);
+        else router.refresh();
       } else setMessage(res.message);
     } catch {
       setMessage("We could not reach the store. Check your connection and try again.");
@@ -64,7 +72,7 @@ export function BuyerReturns({ slug, token, order: o, onUpdated }: { slug: strin
             <li key={r.id} className="rounded-sf border border-sf-border bg-sf-surface px-4 py-3 text-sm text-sf-text">
               <p className="font-medium" data-testid="return-status">{RETURN_TEXT[r.status] ?? r.status}</p>
               <p className="text-sf-muted">
-                {r.resolution === "exchange" ? "Exchange" : "Refund"} requested {formatDateTime(r.createdAt)}: {r.items.map((i) => `${i.productName} × ${i.quantity}`).join(", ")}
+                {r.resolution === "exchange" ? "Exchange" : "Refund"} requested {formatDateTime(r.createdAt, timezone)}: {r.items.map((i) => `${i.productName} × ${i.quantity}`).join(", ")}
               </p>
               {r.merchantNote && <p className="mt-1">Note from the store: {r.merchantNote}</p>}
               {r.status === "refunded" && r.refundMinor > 0 && (
@@ -77,14 +85,14 @@ export function BuyerReturns({ slug, token, order: o, onUpdated }: { slug: strin
         </ul>
       )}
       {sent && <p role="status" className="mt-3 text-sm text-sf-text" data-testid="return-sent">Your request was sent to the store. Nothing is refunded until the store approves it and records the refund.</p>}
-      {!token ? (
+      {!token && !accountOrder ? (
         policy.windowDays !== null && <p className="mt-3 text-sm text-sf-muted">Open your private order link to request a return.</p>
       ) : !policy.canRequest ? (
         policy.reason && <p className="mt-3 text-sm text-sf-muted" data-testid="return-unavailable">{policy.reason}</p>
       ) : !open ? (
         <div className="mt-3">
           <p className="text-sm text-sf-muted">
-            This store accepts return requests for {policy.windowDays} day{policy.windowDays === 1 ? "" : "s"} after delivery{policy.until ? ` (until ${formatDateTime(policy.until)})` : ""}.
+            This store accepts return requests for {policy.windowDays} day{policy.windowDays === 1 ? "" : "s"} after delivery{policy.until ? ` (until ${formatDateTime(policy.until, timezone)})` : ""}.
           </p>
           <button type="button" onClick={() => setOpen(true)} className={`${sfOutline} mt-3`} data-testid="return-open">
             Request a return

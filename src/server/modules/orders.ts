@@ -81,6 +81,7 @@ import {
   loadOrderableStore,
   mergeCartLines,
   methodsAvailable,
+  PICKUP_OPTION_ID,
   priceCart,
   type Quote,
   type StoreForOrders,
@@ -137,7 +138,7 @@ const addressInput = z.object({
   stateCode: z.preprocess(blankToUndefined, z.string().trim().toUpperCase().max(10).optional()),
 });
 
-const placeOrderInput = z.object({
+const placeOrderFields = z.object({
   storeId: z.uuid("Store not found."),
   idempotencyKey: z
     .string()
@@ -147,7 +148,8 @@ const placeOrderInput = z.object({
     .regex(/^[A-Za-z0-9._:-]+$/, "Use letters, numbers and . _ : - only."),
   lines: cartLinesSchema,
   customer: customerInput,
-  shippingAddress: addressInput,
+  /** Left out only when the buyer collects the order from the store. */
+  shippingAddress: addressInput.optional(),
   paymentMethod: z.enum(["cod", "online"], { error: "Choose a payment method." }),
   /** Optional: the total the buyer saw. A different server total refuses the order instead of charging more. */
   expectedTotalMinor: z.number().int().min(0).max(MAX_MINOR).optional(),
@@ -155,6 +157,9 @@ const placeOrderInput = z.object({
   couponCode: z.preprocess(blankToUndefined, z.string().trim().max(64).optional()),
   /** The delivery method the buyer chose (rate id, "flat" or "pickup"). Omitted = the cheapest valid method. */
   shippingOptionId: z.preprocess(blankToUndefined, z.string().trim().max(40).optional()),
+});
+const placeOrderInput = placeOrderFields.superRefine((o, c) => {
+  if (!o.shippingAddress && o.shippingOptionId !== PICKUP_OPTION_ID) c.addIssue({ code: "custom", path: ["shippingAddress", "line1"], message: "Enter the street address." });
 });
 export type PlaceOrderInput = z.input<typeof placeOrderInput>;
 export type ManualOrderInput = Omit<PlaceOrderInput, "storeId" | "paymentMethod" | "expectedTotalMinor">;
@@ -321,9 +326,11 @@ async function placeOrderFrom(db: Db, input: PlaceOrderInput, origin: Origin): P
   const resolveStore = (d: Db) => (origin.kind === "manual" ? loadManualStore(d, origin.ctx, data.storeId) : loadOrderableStore(d, data.storeId));
   const actor = origin.kind === "manual" ? ({ type: "user", id: origin.ctx.userId } as const) : ({ type: "buyer" } as const);
   // India: a state typed as its code ("MH") counts as the chosen state.
-  const country = data.shippingAddress.country;
-  const typedState = (data.shippingAddress.state ?? "").trim().toUpperCase();
-  const stateCode = country === "IN" ? (data.shippingAddress.stateCode ?? (isIndiaStateCode(typedState) ? typedState : undefined)) : undefined;
+  const to = data.shippingAddress;
+  const pickup = data.shippingOptionId === PICKUP_OPTION_ID;
+  const country = to?.country;
+  const typedState = (to?.state ?? "").trim().toUpperCase();
+  const stateCode = country === "IN" ? (to?.stateCode ?? (isIndiaStateCode(typedState) ? typedState : undefined)) : undefined;
   if (stateCode !== undefined && !isIndiaStateCode(stateCode)) {
     throw new DomainError("validation", "Please correct the highlighted fields.", { "shippingAddress.state": "Choose your state from the list." });
   }
@@ -333,7 +340,7 @@ async function placeOrderFrom(db: Db, input: PlaceOrderInput, origin: Origin): P
       JSON.stringify({
         l: [...lines].sort((a, b) => (a.variantId < b.variantId ? -1 : 1)),
         c: [data.customer.name, data.customer.email ?? null, data.customer.phone ?? null],
-        a: data.shippingAddress,
+        a: to ?? null,
         m: data.paymentMethod,
         ...(data.couponCode ? { k: data.couponCode.toUpperCase() } : {}),
         ...(data.shippingOptionId ? { s: data.shippingOptionId } : {}),
@@ -362,12 +369,12 @@ async function placeOrderFrom(db: Db, input: PlaceOrderInput, origin: Origin): P
         throw new DomainError("unavailable", "Online payment is not available for this store.", { paymentMethod: "Choose another payment method." });
       }
 
-      if (settings.taxMode === "gst_india" && country === "IN" && !stateCode) {
+      if (!pickup && settings.taxMode === "gst_india" && country === "IN" && !stateCode) {
         throw new DomainError("validation", "Please correct the highlighted fields.", { "shippingAddress.state": "Choose your state from the list." });
       }
       const quoteOpts = {
         couponCode: data.couponCode,
-        destination: { country, stateCode, postalCode: data.shippingAddress.postalCode },
+        destination: to ? { country: to.country, stateCode, postalCode: to.postalCode } : undefined,
         shippingOptionId: data.shippingOptionId,
         paymentMethod: data.paymentMethod,
         contact: { email: data.customer.email ?? null, phone: data.customer.phone ?? null },
@@ -427,14 +434,16 @@ async function placeOrderFrom(db: Db, input: PlaceOrderInput, origin: Origin): P
 
       const providerId = data.paymentMethod === "cod" ? "cod" : onlinePaymentProviderId()!;
       const expectedPaymentStatus = data.paymentMethod === "cod" ? "pay_on_delivery" : "awaiting_payment";
-      const address: ShippingAddress = {
-        line1: data.shippingAddress.line1,
-        ...(data.shippingAddress.line2 && { line2: data.shippingAddress.line2 }),
-        city: data.shippingAddress.city,
-        ...(stateCode ? { state: indiaStateName(stateCode) ?? stateCode, stateCode } : data.shippingAddress.state ? { state: data.shippingAddress.state } : {}),
-        postalCode: data.shippingAddress.postalCode,
-        country,
-      };
+      const address: ShippingAddress = to
+        ? {
+            line1: to.line1,
+            ...(to.line2 && { line2: to.line2 }),
+            city: to.city,
+            ...(stateCode ? { state: indiaStateName(stateCode) ?? stateCode, stateCode } : to.state ? { state: to.state } : {}),
+            postalCode: to.postalCode,
+            country: to.country,
+          }
+        : { line1: "Collected from the store", city: "In store", postalCode: "-", country: store.country ?? "IN" };
       const [order] = await t
         .insert(orders)
         .values({

@@ -1,4 +1,5 @@
 import { Icon, type IconName } from "@/components/icons";
+import { PICKUP_STATUS_TEXT } from "@/lib/pickup-words";
 import { VanMark } from "../scenes";
 
 const STEPS: { key: string; label: string; icon: IconName }[] = [
@@ -13,7 +14,8 @@ const STEPS: { key: string; label: string; icon: IconName }[] = [
  * The order's road from shop to door. The van stops at the status the store has saved and nowhere else: it drives
  * there once when the page opens, then waits. A cancelled or unknown status shows no road at all.
  */
-export function OrderJourney({ status, testId }: { status: string; testId: string }) {
+export function OrderJourney({ status, testId, pickup = false }: { status: string; testId: string; pickup?: boolean }) {
+  const label = (s: (typeof STEPS)[number]) => (pickup ? PICKUP_STATUS_TEXT[s.key] : undefined) ?? s.label;
   const reached = STEPS.findIndex((s) => s.key === status);
   if (reached < 0) return null;
   const at = 10 + reached * 20;
@@ -37,7 +39,7 @@ export function OrderJourney({ status, testId }: { status: string; testId: strin
                 <Icon name={s.icon} size="sm" />
               </span>
               <span className={`text-[11px] leading-tight sm:text-sm ${i === reached ? "font-bold text-sf-text" : done ? "font-medium text-sf-text" : "text-sf-muted"}`}>
-                {s.label}
+                {label(s)}
                 <span className="sr-only">{done ? " (done)" : " (not yet)"}</span>
               </span>
             </li>

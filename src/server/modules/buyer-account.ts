@@ -3,6 +3,7 @@
  * "buy again" and the wishlist. Every function takes the server-resolved BuyerContext and filters by
  * tenant + store + account, so another store's data (even of the same merchant) reads as missing.
  */
+import { requestReturnForOwnOrder, type ReturnInput } from "./order-returns";
 import { and, asc, desc, eq, inArray, notExists, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/server/db/factory";
@@ -246,6 +247,11 @@ export async function requestOrderCancel(db: Db, ctx: BuyerContext, orderNumber:
     if (!row) return; // already requested
     await recordAudit(tx as unknown as Db, { tenantId: ctx.tenantId, storeId: ctx.storeId, actorType: "system", actorId: null, action: "order.cancel_requested_by_buyer", targetType: "order", targetId: o.id, summary: { orderNumber: o.orderNumber } });
   });
+}
+
+/** Return request for one of the buyer's own orders: same window and quantity rules as the private order link. */
+export async function requestBuyerReturn(db: Db, ctx: BuyerContext, orderNumber: number | string, input: ReturnInput): Promise<void> {
+  await requestReturnForOwnOrder(db, await ownedOrder(db, ctx, orderNumber), input);
 }
 
 /** Open buyer cancel request for an order (merchant order page). Caller has already authorised and scoped the order. */

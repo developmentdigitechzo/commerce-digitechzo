@@ -53,7 +53,7 @@ export function StorefrontShell({
       {banner}
       {theme.announcement && (
         <div className="relative bg-sf-ann-bg px-4 py-2 text-center text-xs font-medium tracking-wide text-sf-ann-text sm:text-sm" data-testid="announcement">
-          <span className="inline-block animate-rise-in">{theme.announcement}</span>
+          <span className="inline-block max-w-full animate-rise-in [overflow-wrap:anywhere]">{theme.announcement}</span>
         </div>
       )}
       <header className="sticky top-0 z-30 border-b border-sf-border bg-[color-mix(in_oklab,var(--sf-bg)_88%,transparent)] backdrop-blur-md">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { formatDateTime } from "@/lib/format";
 import { useKeptForm } from "@/components/use-kept-form";
 import { SubmitButton } from "@/components/submit-button";
 import { Alert, Card, Field, Input, KeyValue, Select } from "@/components/ui";
@@ -47,7 +48,7 @@ export function AiSettingsForm({ settings }: { settings: AiSettingsView }) {
               </span>
             </KeyValue>
             <KeyValue label="Last connection test">
-              <span data-testid="ai-last-test">{settings.lastTestResult ? `${AI_TEST_MESSAGES[settings.lastTestResult]}${settings.lastTestedAt ? ` (${new Date(settings.lastTestedAt).toLocaleString()})` : ""}` : "Not tested yet"}</span>
+              <span data-testid="ai-last-test">{settings.lastTestResult ? `${AI_TEST_MESSAGES[settings.lastTestResult]}${settings.lastTestedAt ? ` (${formatDateTime(settings.lastTestedAt)})` : ""}` : "Not tested yet"}</span>
             </KeyValue>
           </dl>
         )}
